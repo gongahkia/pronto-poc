@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { disposablePostgres } from "./test-fixtures/postgres";
 
 if (process.env.DATABASE_URL || process.env.PRONTO_TEST_DATABASE_URL) throw new Error("Unset existing database URLs; this preview owns a new disposable fixture.");
+const adminPreview = process.env.PRONTO_PILOT_PREVIEW_ADMIN === "1";
 const port = Number(process.env.PRONTO_PILOT_PREVIEW_PORT ?? 3091);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Choose an unprivileged preview port.");
 const fixture = await disposablePostgres();
@@ -38,7 +39,9 @@ function cleanup(): Promise<void> {
 try {
   await promisify(execFile)("pnpm", ["migrate:test"], { env, maxBuffer: 2000000 });
   const operatorId = randomUUID(), clientId = randomUUID();
-  await fixture.pool.query("insert into users(id,email,name,role,password_hash) values($1,'operator@pilot-preview.invalid','Preview Operator','operator','!')", [operatorId]);
+  const operatorPassword = adminPreview ? "Local admin preview only!2026" : null;
+  const { hashPassword } = await import("../src/lib/password");
+  await fixture.pool.query("insert into users(id,email,name,role,password_hash) values($1,'operator@pilot-preview.invalid','Preview Operator','operator',$2)", [operatorId, operatorPassword ? await hashPassword(operatorPassword) : "!"]);
   await fixture.pool.query("insert into clients(id,name,slug,vertical,brand_voice) values($1,'Private Pilot Preview','pilot-preview','fnb','Clear and helpful')", [clientId]);
   await fixture.pool.query("insert into agent_configs(client_id,prompt_preamble) values($1,'Use only approved business knowledge.')", [clientId]);
   await fixture.pool.query("insert into onboarding_stages(client_id,stage) select $1,stage from (values ('profile'),('communications'),('knowledge'),('testing'),('activation')) s(stage)", [clientId]);
@@ -47,9 +50,17 @@ try {
   const actor = { userId: operatorId, role: "operator" as const, clientId: null, name: "Preview Operator", email: "operator@pilot-preview.invalid" };
   await configurePrivatePilot(actor, { clientId, dailyCallLimit: 100, dailyTokenLimit: 100000 });
   const invitation = await inviteWorkspaceOwner(actor, { clientId, email: "owner@pilot-preview.invalid", name: "Preview Owner" });
+  if (adminPreview) {
+    const secondClient = randomUUID(), channelId = randomUUID(), conversationId = randomUUID();
+    await fixture.pool.query("insert into clients(id,name,slug,vertical,brand_voice) values($1,'Second Preview Business','second-preview','fnb','Formal')", [secondClient]);
+    await fixture.pool.query("insert into channels(id,client_id,kind,name,settings) values($1,$2,'instagram','Offline Instagram preview','{\"connectionState\":\"subscription_check_required\"}')", [channelId, clientId]);
+    await fixture.pool.query("insert into conversations(id,client_id,channel_id,external_thread_id,customer_name) values($1,$2,$3,'offline-preview','Private customer canary')", [conversationId, clientId, channelId]);
+    await fixture.pool.query("insert into messages(client_id,channel_id,conversation_id,external_message_id,sender_role,body) values($1,$2,$3,'offline-preview','customer','Synthetic support message: what are your opening hours?')", [clientId, channelId, conversationId]);
+    await fixture.pool.query("insert into outbound_messages(client_id,channel_id,conversation_id,external_thread_id,body,status,idempotency_key,last_error) values($1,$2,$3,'offline-preview','Offline reply canary','uncertain','offline-preview','Private provider error canary')", [clientId, channelId, conversationId]);
+  }
   const directory = resolve("output/pilot-preview"); await mkdir(directory, { recursive: true, mode: 0o700 });
   await writeFile(resolve(directory, "session.json"), JSON.stringify({ kind: "disposable-offline-preview", origin: env.APP_BASE_URL,
-    invitation: `${env.APP_BASE_URL}/invite#token=${invitation.token}`, email: "owner@pilot-preview.invalid" }), { mode: 0o600 });
+    invitation: `${env.APP_BASE_URL}/invite#token=${invitation.token}`, email: "owner@pilot-preview.invalid", ...(adminPreview ? { operatorEmail: actor.email, operatorPassword, clientId } : {}) }), { mode: 0o600 });
   server = spawn("pnpm", ["exec", "next", "dev", "--hostname", "127.0.0.1", "--port", String(port)], { env, stdio: "inherit", detached: true });
   process.once("SIGINT", () => { void cleanup(); }); process.once("SIGTERM", () => { void cleanup(); });
   console.log(`Disposable pilot preview: ${env.APP_BASE_URL}. Private invitation: output/pilot-preview/session.json. No live provider keys or worker enabled.`);
