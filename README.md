@@ -64,6 +64,14 @@ to finish in Render before checking the updated site.
 
 Technical guidance, checks and architecture references are in [AGENTS.md](AGENTS.md).
 
+The optional private Instagram pilot has separate authenticated merchant
+workspaces, owner invitations and Unified Login onboarding. Read the
+[agreed pilot scope](docs/product/private-instagram-pilot.md) and
+[private environment runbook](docs/ops/private-instagram-pilot.md).
+It requires migrations 065–067 and explicit private configuration; it does not
+convert the shared public demo into a private deployment. `pnpm pilot:preview`
+opens an isolated offline fixture for local UI checks.
+
 Huddle has been detached from Pronto: its widget, routes and SDK dependencies are removed. Existing feedback stays in PostgreSQL, with a complete private export retained. See [the removal record and tooling gap](docs/integrations/huddle-detachment.md).
 
 For a newly owned disposable regression database, use `pnpm fixtures:postgres`, then `pnpm test:isolated:db` or `pnpm test:isolated:db --eval`. These commands refuse existing database URLs and never reset hosted data.

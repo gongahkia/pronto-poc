@@ -66,6 +66,18 @@ below were moved from that README so they remain available to coding agents.
 
 ## Self-serve workspace
 
+The 29 November private Instagram pilot implementation is opt-in through
+`PRONTO_PRIVATE_PILOT_ENABLED=1` on an ordinary private deployment, with migrations
+065–067. Gabe and Keith own Pronto and have not registered an ACRA entity yet.
+Read `docs/product/private-instagram-pilot.md` and
+`docs/ops/private-instagram-pilot.md` before private rollout. The implementation
+does not provision hosting, submit Meta review or activate merchant traffic.
+Preserve the shared public demo. `pnpm pilot:preview` and
+`pnpm pilot:backup-drill` use newly owned disposable PostgreSQL only. Private
+production inference/delivery requires the marked environment, nonowner runtime
+role, verified TLS and explicit provider approval; demo flags are not permission
+to serve private merchants. Genuine Meta/model acceptance remains separate.
+
 The optional `PRONTO_SELF_SERVE_ENABLED=1` workspace replaces the owner entry with
 Home, Business rules, Brand voice, Handovers, Conversations and Settings. Migration 063 is required. Conversations displays external-channel history and decision traces; replies stay in the native messaging app. Channels navigation is omitted.
 Checked atomic rules publish automatically; conflicts are withheld. Voice has one

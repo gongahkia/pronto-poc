@@ -1,3 +1,4 @@
+import { assertPrivatePilotEnvironment, privatePilotOperationalStatus } from "@/lib/private-pilot-health";
 import { NextResponse } from "next/server";
 import { appBaseUrl, shouldUseMockAi } from "@/lib/env";
 import { getPool } from "@/lib/db";
@@ -64,6 +65,13 @@ export async function GET() {
     checks.push({ name: "Database", status: "fail", detail: "Database is unavailable." });
   }
   if (checks.at(-1)?.status === "pass") {
+    if (process.env.PRONTO_PRIVATE_PILOT_ENABLED === "1") {
+      try {
+        await assertPrivatePilotEnvironment();
+        const status = await privatePilotOperationalStatus();
+        checks.push({name:"Private pilot",status:status.stopped || status.connection_issues || status.allowances_reached ? "fail" : "pass",detail:"Private pilot aggregate prerequisites and operational state checked."});
+      } catch { checks.push({name:"Private pilot",status:"fail",detail:"Private pilot prerequisites are unavailable."}); }
+    }
     if (process.env.PRONTO_DEMO_INSTAGRAM_ENABLED === "1") {
       try { await assertDemoInstagramReady(); checks.push({ name: "Demo Instagram", status: "pass", detail: "Demo Instagram prerequisites are configured." }); }
       catch { checks.push({ name: "Demo Instagram", status: "fail", detail: "Demo Instagram prerequisites are unavailable." }); }

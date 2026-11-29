@@ -109,8 +109,9 @@ export async function disablePilotConnection(clientId: string, channelId: string
     const pilot = await db.query("select client_id from private_pilot_settings where client_id=$1 for update", [clientId]);
     if (!pilot.rowCount) return;
     const channel = (await db.query<Channel>("select * from channels where client_id=$1 and id=$2 for update", [clientId, channelId])).rows[0];
-    if (!channel || channel.settings.privatePilot !== true || channel.status === "disabled") return;
+    if (!channel || channel.settings.privatePilot !== true) return;
     await invalidateWork(db, clientId, channelId);
+    await db.query("update instagram_oauth_attempts set consumed_at=now() where client_id=$1 and channel_id=$2 and consumed_at is null", [clientId, channelId]);
     await db.query(`update channels set status='disabled',settings=settings||jsonb_build_object('connectionState',$3::text),
       credentials='{}',encrypted_credentials=null,credentials_encryption_nonce=null,credentials_encryption_tag=null,
       last_health_status='degraded',last_outbound_error='Instagram needs reconnection',updated_at=now() where client_id=$1 and id=$2`,

@@ -1,3 +1,4 @@
+import { assertPilotActivation } from "@/lib/private-pilot";
 import { recordAuditLog } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { decryptChannelCredentials } from "@/lib/channels/credentials";
@@ -20,7 +21,7 @@ export async function activateCustomerChannel(input: {
     if (revision !== input.revision) throw new Error("Channel changed; review current settings before activation.");
     if (channel.last_health_status !== "healthy" || !channel.last_health_check_at)
       throw new Error("A successful current channel health check is required.");
-    if (channel.settings.privatePilot === true && channel.settings.connectionState !== "connected") throw new Error("Confirm the Instagram message subscription before activation.");
+    await assertPilotActivation(db, input.clientId, channel.settings);
     const credentials = decryptChannelCredentials(channel).credentials;
     const localOnly = channel.kind === "email" && credentials.provider === "local_smtp" &&
       process.env.PRONTO_LOCAL_EMAIL_ENABLED === "1" && process.env.NODE_ENV !== "production";

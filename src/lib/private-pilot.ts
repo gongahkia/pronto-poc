@@ -30,6 +30,10 @@ export async function configurePrivatePilot(actor: SessionUser, input: unknown) 
 export async function pilotExecutionProfile(clientId: string): Promise<AiExecutionProfile | null> {
   const settings = await pilotSettings(clientId);
   if (!settings) return null;
+  if (process.env.NODE_ENV === "production") {
+    const { assertPrivatePilotEnvironment } = await import("@/lib/private-pilot-health");
+    await assertPrivatePilotEnvironment();
+  }
   if (process.env.PRONTO_PILOT_INFERENCE_APPROVED !== "1")
     throw new LlmConfigurationError("groq", "Approve the private pilot provider configuration before inference.");
   return { mode: "real", provider: settings.response_provider, model: settings.response_model,
@@ -67,4 +71,15 @@ export async function setPilotPaused(actor: SessionUser, clientId: string, pause
     await db.query("update outbound_messages set status='suppressed',last_error='Workspace reply state changed',updated_at=now() where client_id=$1 and status in ('pending','failed')", [clientId]);
     await recordAuditLog({ clientId, actorUserId: actor.userId, action: paused ? "pilot.paused" : "pilot.resumed", targetType: "client", targetId: clientId }, db);
   });
+}
+
+export async function assertPilotActivation(db: Queryable, clientId: string, settings: Record<string, unknown>) {
+  if (settings.privatePilot !== true) return;
+  requirePrivatePilot();
+  if (settings.connectionState !== "connected" || !await pilotExecutionProfile(clientId)) throw new Error("Confirm the private Instagram connection and inference configuration before activation.");
+  const ready = await db.query(`select s.client_id from selfserve_settings s where s.client_id=$1 and s.enabled=true
+    and exists(select 1 from selfserve_rules r join selfserve_sources source on source.client_id=r.client_id and source.id=r.source_id
+      where r.client_id=$1 and r.checked=true and r.deleted_at is null and source.deleted_at is null
+      and not exists(select 1 from selfserve_conflicts c where c.client_id=$1 and c.status='open' and (c.rule_a=r.id or c.rule_b=r.id)))`, [clientId]);
+  if (!ready.rowCount) throw new Error("Prepare the self-serve workspace and checked business rules before activation.");
 }

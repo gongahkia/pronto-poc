@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { query, getPool } from "@/lib/db";
 import { enterTenantContext } from "@/lib/tenant-context";
-import { configurePrivatePilot, pilotExecutionProfile, reservePilotModelCall, setPilotPaused } from "@/lib/private-pilot";
-import { withAiExecutionProfile } from "@/lib/llm/execution-mode";
+import { assertPilotActivation, configurePrivatePilot, pilotExecutionProfile, reservePilotModelCall, setPilotPaused } from "@/lib/private-pilot";
+import { aiExecutionProfile, withAiExecutionProfile } from "@/lib/llm/execution-mode";
 import { freeProviderApiKey } from "@/lib/llm/free-providers";
 import { withAgentTurn, runTurnModelCall } from "@/lib/agent/turn-budget";
 import { ingestInboundMessage } from "@/lib/channels/inbox";
@@ -61,5 +61,60 @@ suite("private tenant inference and reply controls", () => {
     expect((await flushOutboundMessage(outbound.id)).status).toBe("skipped"); expect(send).not.toHaveBeenCalled();
     expect((await query("select status from inbound_jobs where id=$1", [inbound.jobId])).rows[0].status).toBe("skipped");
     await expect(setPilotPaused({ ...actor, role: "client", clientId: other }, client, true)).rejects.toThrow("Permission");
+  });
+  it("retrieves different checked rules for the same enquiry without crossing business boundaries", async () => {
+    vi.stubEnv("PRONTO_SELF_SERVE_ENABLED", "1");
+    const { initializeSelfServe } = await import("@/lib/self-serve/store");
+    const { selfServeKnowledge } = await import("@/lib/self-serve/runtime");
+    await expect(assertPilotActivation({ query }, client, { privatePilot: true, connectionState: "connected" })).rejects.toThrow("checked business rules");
+    for (const [id, text] of [[client, "Opening hours are 10 am to 6 pm."], [other, "Opening hours are 2 pm to 11 pm."]]) {
+      await initializeSelfServe(id, actor.userId);
+      const source = (await query<{ id: string }>("insert into selfserve_sources(client_id,type,label,status) values($1,'text','Hours','ready') returning id", [id])).rows[0].id;
+      await query("insert into selfserve_rules(client_id,source_id,text,ref,position,checked,evidence) values($1,$2,$3,'Owner approved',0,true,$3)", [id, source, text]);
+    }
+    const a = await selfServeKnowledge(client, "opening hours", 5), b = await selfServeKnowledge(other, "opening hours", 5);
+    expect(a?.map(r => r.content)).toEqual(["Opening hours are 10 am to 6 pm."]);
+    expect(b?.map(r => r.content)).toEqual(["Opening hours are 2 pm to 11 pm."]);
+    expect(a?.every(r => r.client_id === client)).toBe(true); expect(b?.every(r => r.client_id === other)).toBe(true);
+    const { buildClientOffboardingExport } = await import("@/lib/offboarding");
+    const exported = await buildClientOffboardingExport(client);
+    expect(exported.privatePilot?.businessRules).toHaveLength(1);
+    expect(JSON.stringify(exported.privatePilot)).toContain("Opening hours are 10 am to 6 pm.");
+    expect(JSON.stringify(exported)).not.toContain("Opening hours are 2 pm to 11 pm.");
+    expect(JSON.stringify(exported.privatePilot)).not.toContain("transient_file");
+    await expect(assertPilotActivation({ query }, client, { privatePilot: true, connectionState: "connected" })).resolves.toBeUndefined();
+    await expect(assertPilotActivation({ query }, client, { privatePilot: true, connectionState: "subscription_check_required" })).rejects.toThrow("connection");
+  });
+  it("processes two private queues without a browser and keeps execution profiles and delivery scoped", async () => {
+    const { processInboundJob } = await import("@/lib/channels/inbox-worker");
+    const engine = await import("@/lib/agent/engine");
+    const { encryptedChannelCredentialValues } = await import("@/lib/channels/credentials");
+    const channels = [channel, randomUUID()];
+    await configurePrivatePilot(actor, { clientId: other, dailyCallLimit: 3, dailyTokenLimit: 10000 });
+    const encrypted = encryptedChannelCredentialValues({ accessToken: "fixture-only", appSecret: "fixture-only" });
+    for (const [index, id] of [client, other].entries()) {
+      await query(`insert into channels(id,client_id,kind,name,status,settings,encrypted_credentials,credentials_encryption_nonce,credentials_encryption_tag)
+        values($1,$2,'instagram','Private fixture','active','{"privatePilot":true,"authMode":"unified_login","connectionState":"connected"}',$3,$4,$5)`,
+        [channels[index], id, encrypted.encryptedCredentials, encrypted.nonce, encrypted.tag]);
+      await setPilotPaused(actor, id, false);
+    }
+    const generation = vi.spyOn(engine, "runAgentForMessage").mockImplementation(async input => {
+      expect(aiExecutionProfile()?.privatePilotClientId).toBe(input.clientId);
+      await query(`insert into messages(client_id,channel_id,conversation_id,external_message_id,sender_role,body,metadata)
+        values($1,$2,$3,$4,'agent',$5,$6)`, [input.clientId, input.channelId, input.conversationId, "answer-" + input.customerMessageId,
+        "Fixture answer for " + input.clientId, { customerMessageId: input.customerMessageId, generationMode: "real", responseProvider: "fixture", pilotVersion: aiExecutionProfile()?.pilotVersion }]);
+      return { action: "answered", responseText: "Fixture answer", reasonCode: "fixture", reasonDetail: "Offline fixture generation", confidence: 1, citedChunks: [] };
+    });
+    const jobs = await Promise.all([client, other].map((id, index) => ingestInboundMessage({ channelId: channels[index], channelKind: "instagram", externalMessageId: "same-message-id",
+      externalThreadId: "same-sender", customerHandle: "same-sender", text: "Hours?", raw: {} })));
+    await Promise.all(jobs.map(job => processInboundJob({ jobId: job.jobId })));
+    expect(generation).toHaveBeenCalledTimes(2);
+    expect(await processInboundJob({ jobId: jobs[0].jobId })).toBeNull();
+    const queued = (await query("select id,client_id,channel_id,body from outbound_messages where client_id=any($1::uuid[])", [[client, other]])).rows;
+    expect(queued).toHaveLength(2);
+    for (const row of queued) expect(row.body).toBe("Fixture answer for " + row.client_id);
+    await setPilotPaused(actor, client, true);
+    expect((await query("select status from outbound_messages where client_id=$1", [client])).rows[0].status).toBe("suppressed");
+    expect((await query("select status from outbound_messages where client_id=$1", [other])).rows[0].status).toBe("pending");
   });
 });

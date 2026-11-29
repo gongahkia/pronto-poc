@@ -1,3 +1,4 @@
+import { pilotSettings } from "@/lib/private-pilot";
 import { query, transaction } from "@/lib/db";
 import { decryptChannelCredentials } from "@/lib/channels/credentials";
 import type { Channel, Client, Conversation, Escalation, Message } from "@/lib/types";
@@ -5,6 +6,7 @@ import type { Channel, Client, Conversation, Escalation, Message } from "@/lib/t
 const SECRET_KEY_PATTERN = /(secret|token|password|key|credential)/i;
 
 export type OffboardingExport = {
+  privatePilot?: { configuration: unknown; businessRules: unknown[]; sources: unknown[]; conflicts: unknown[]; voice: unknown };
   exportedAt: string;
   client: Client;
   channels: Array<Omit<Channel, "credentials"> & { credentials: Record<string, unknown> }>;
@@ -69,7 +71,16 @@ export async function buildClientOffboardingExport(
     }),
   );
 
+  const pilot = await pilotSettings(clientId);
+  const privateData = pilot ? {
+    configuration: pilot,
+    sources: (await query("select id,client_id,type,label,status,revision,url,raw_text,extracted_text,segments,file_meta,error,deleted_at,created_at from selfserve_sources where client_id=$1 order by created_at,id", [clientId])).rows,
+    businessRules: (await query("select * from selfserve_rules where client_id=$1 order by source_id,position,id", [clientId])).rows,
+    conflicts: (await query("select * from selfserve_conflicts where client_id=$1 order by id", [clientId])).rows,
+    voice: (await query("select voice,handovers from selfserve_settings where client_id=$1", [clientId])).rows[0] ?? null,
+  } : undefined;
   return {
+    ...(privateData ? {privatePilot:privateData} : {}),
     exportedAt: new Date().toISOString(),
     client,
     channels: channelResult.rows.map(redactChannel),

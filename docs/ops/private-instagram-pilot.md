@@ -1,0 +1,226 @@
+# Private pilot operations
+
+Read [the agreed product scope](../product/private-instagram-pilot.md) first.
+This runbook prepares separate staging and private production deployments. It
+does not authorise altering the existing shared Render/Neon demo or activating
+real merchant traffic without recorded acceptance.
+
+## Local development and verification
+
+Use Node 24.21.0 and pnpm 10.33.0. On a machine managed by mise, prefix commands
+with `mise exec node@24.21.0 pnpm@10.33.0 --` rather than changing global versions.
+
+`pnpm pilot:preview` creates and migrates its own marked disposable PostgreSQL,
+creates a synthetic business and expiring owner invitation, and starts Next on
+127.0.0.1:3091. Read the invitation from private ignored
+`output/pilot-preview/session.json`. Accept it with the supplied fixture email
+and a new password, prepare the workspace, then open Settings → Set up Pronto.
+The preview deliberately has no real provider keys, Meta configuration or worker.
+Use the T3 browser for local UI checks. Ctrl+C stops its server and removes only
+the fixture it owns. Existing database URL variables are rejected.
+
+Existing preserved local databases and the US$5 evaluation ledger are separate.
+Do not run `seed`, reset commands or fixture setup against them.
+
+Verification commands:
+
+```sh
+pnpm typecheck
+pnpm lint
+pnpm test --maxWorkers=2
+pnpm test:isolated:db
+pnpm pilot:backup-drill
+pnpm build
+```
+
+`pilot:backup-drill` rejects existing database URLs. It creates a fixture,
+applies migrations, backs up with `pg_dump`, restores into a second database,
+and verifies a credential canary can be decrypted with the retained key.
+It does not prove a hosted provider's backup/restore configuration.
+
+## Environment separation
+
+Start from `deploy/private-pilot.env.example` outside Git with permissions 600.
+Staging and production must have different databases, authentication/encryption
+secrets, origins and Meta apps/configurations. Preserve the existing public demo.
+Production merchants connect the Pronto production Meta app, not a developer app
+they create themselves.
+
+Use the existing Dockerfile's `runner` and `worker` targets on continuously
+operated infrastructure. No paid resources are provisioned by these changes.
+The worker needs the same tenant configuration, encryption key and provider
+credentials as the web app. The runtime includes the established document/OCR
+tools. Database-backed inbound/outbound and self-serve jobs progress without an
+open browser. The separate 15-second heartbeat continues during model work.
+
+Apply migrations through **067**, using the migration/owner connection before
+starting the new app. Do not use the `migration` Docker target: it is tied to
+the protected demo. Run `pnpm migrate` explicitly against the verified private
+database through its migration connection. Never seed a hosted database.
+
+With the migration identity, set a unique database comment:
+`pronto:private-pilot:staging:<environment-uuid>` or
+`pronto:private-pilot:production:<environment-uuid>`. Set the matching
+`PRONTO_PILOT_DATABASE_MARKER` and `PRONTO_ENVIRONMENT` in that deployment.
+An existing public-demo marker is not a private-pilot marker; create separate
+private databases rather than relabelling the demo.
+
+Create a dedicated nonowner runtime role with only the application permissions
+it needs. The pilot preflight rejects superusers, BYPASSRLS and owners of public
+tables. Give the runtime role CONNECT/USAGE plus SELECT/INSERT/UPDATE/DELETE on
+application tables and USAGE/SELECT on sequences. Reapply grants for new tables
+or set appropriate default privileges under the migration owner. Keep migration
+credentials out of the web and worker. Require `sslmode=verify-full` and HTTPS.
+Application tenant enforcement remains required; database RLS is not introduced.
+
+Bootstrap the initial operator with `pnpm pilot:bootstrap --credentials-file
+<private-json-path>` using the migration identity and the new database marker.
+The private JSON contains `name`, `email` and a unique 16–128 character `password`.
+Bootstrap rejects an existing business/user database and never overwrites an
+account. Switch back to the nonowner runtime connection afterwards. Review
+`docs/ops/operator-cli.md` for authenticated operations and private input/output
+files. User/session/provider secrets stay outside Git and logs.
+
+Set `PRONTO_PILOT_INFERENCE_APPROVED=1` only after agreeing the provider account,
+data controls, overseas processing and spend budget. In this version private
+pilots use Groq `openai/gpt-oss-20b` with checked self-serve text rules and no
+embedding call. Demo/free-tier approval flags do not authorise customer inference.
+
+Run `pnpm pilot:preflight` with the private environment already loaded. It does
+not load `.env.local`, call Meta or invoke a model. It checks configuration,
+database marker, runtime role and safe operational counts. `/api/readiness`
+adds these prerequisites to the existing worker/health checks. A successful
+preflight is not evidence of Meta approval or genuine delivery.
+
+## Create and invite a business
+
+Use the existing authenticated `pnpm admin` CLI. Use private JSON files as
+`--json-file`/`--form-file` and save responses with `--output-file`; avoid printing
+invitation URLs into a shared terminal/log. API operations:
+
+1. `/api/operator/clients` creates a draft business and its existing agent,
+   triage, voice and onboarding records. Use the documented form fields. Omit
+   the initial user's password fields when using an owner invitation.
+2. POST JSON to `/api/operator/private-pilot` with `clientId`, integer
+   `dailyCallLimit` and `dailyTokenLimit`. Choose agreed limits; replies start
+   paused. Provision before attaching an active customer channel.
+3. POST JSON to `/api/operator/workspace-invitations` with `clientId`, owner
+   `email` and `name`. The response contains a 48-hour invitation URL. Deliver
+   it privately to that authorised owner. No email is automatically sent.
+4. To revoke an unused invitation, use the same endpoint with `action: revoke`,
+   `clientId` and invitation `id`. Issuing a replacement revokes older unused
+   invitations for the same business/email. Existing accounts use the established
+   staff-permission workflow; invitations never overwrite another account.
+
+Owner acceptance creates a tenant-scoped staff account with the six explicit
+owner capabilities. The raw invitation token is stored only as a SHA-256 hash
+in PostgreSQL. The URL fragment is removed after the browser captures it; GET
+does not accept an invitation or establish a session.
+
+## Meta setup and owner connection
+
+In the correct environment's Meta app, configure a minimal Instagram-compatible
+Unified Login configuration. Request `instagram_basic` and
+`instagram_manage_messages`, plus only genuinely required additional permissions.
+Do not mix Instagram User tokens and the `instagram_business_*` permission family
+with Unified Login's business integration system-user tokens.
+
+Configure these exact public HTTPS destinations:
+
+- OAuth redirect: `/api/client/instagram-unified/callback`
+- App-level Instagram webhook: `/api/webhooks/instagram`
+- Deauthorisation callback: `/api/webhooks/meta/deauthorize`
+
+Set the app's privacy-policy and data-deletion request URLs to the reviewed,
+published policies/request process. This change does not publish legal terms or
+claim automatic handling of a Meta data-deletion callback.
+
+The authorised owner prepares the self-serve workspace and opens Set up Pronto.
+They connect one professional Instagram account, select its business portfolio
+and grant message access. Multiple selected accounts are rejected with a retry
+instruction; this pilot supports one connected Instagram account per business.
+
+The callback validates session/state/one-time attempt, token/app, permissions,
+expiry and assigned account, then confirms the `messages` subscription while
+preserving existing fields. A failed/uncertain subscription leaves a visible draft;
+the owner can explicitly inspect/check it. Reconnection preserves account identity
+and always returns to a paused draft. Switching the receiving account requires
+operator review. Tokens and app secrets stay in encrypted channel credentials.
+
+The shared callback verifies the raw signature and routes each account entry
+through the existing tenant/channel checks and durable ingestion. Unknown and
+inactive accounts are ignored. Repeated events reuse existing identities.
+The existing channel-specific public-demo callback remains unchanged.
+
+## Review and activate
+
+Prepare factual sources with the merchant, let extraction/conflict checks finish,
+and have the owner review rules, voice and handovers. Use the existing onboarding
+stage API to save/submit profile, communications, knowledge and testing details
+with actual evidence; the owner reviews each pending revision on Set up Pronto.
+Stages retain their original ordering and permission requirements.
+
+The owner approves the exact channel revision with an explicit note. Record the
+existing ownership, permissions, local-test, provider-acceptance and observed-
+delivery evidence through `/api/operator/channels/activation`. Reuse authorised
+test/probe tooling or staging evidence; do not fabricate evidence to unlock a
+production channel. Activate with the existing operator action only after its
+health, onboarding and exact-revision approval checks pass. Complete the final
+onboarding activation stage using the named monitor/rollback contacts.
+
+Once operator activation is complete, the owner selects Start customer replies.
+The production record must include each merchant's genuine customer-initiated
+DM → grounded model reply → observed Instagram delivery, human handover/native
+reply, reconnect and disconnect. Check Meta Conversation Routing and other DM
+automations on that account. Non-role customer use also requires the applicable
+Live mode, Advanced Access/App Review and verified owning business. Standard
+Access/tester success is not acceptance for independent merchants.
+
+## Operations, limits and incidents
+
+Per-business daily UTC model allowances reserve one call and estimated input
+plus maximum output tokens before each attempt. Internal source/voice/triage and
+analytics work count too. Failed calls retain reservations. These are conservative
+application allowances, not provider invoices or a guaranteed monetary cap.
+Provider-reported usage remains recorded separately. Increase limits explicitly;
+do not reset usage to hide consumption. Configure provider billing alerts too.
+
+The owner can Pause customer replies. Pause/resume invalidates queued work;
+answers persisted before the version change remain suppressed, including after
+worker recovery. Paused inbound messages are retained but not replayed. Disconnect
+also erases saved channel/draft credentials and invalidates pending OAuth attempts.
+It does not erase transcripts or a provider's historical copies. Owners can revoke
+the integration in Meta. Signed deauthorisation, reported token expiry and outbound
+authentication failures disable the connection and require reconnection.
+
+Monitor `/api/readiness`, worker heartbeat, queue age/dead/uncertain rows, failed
+self-serve sources, provider errors and expired/revoked subscriptions. Configure
+the hosting/monitoring service to alert the named operator; no external alert
+destination is invented by this change. Existing operator inspection reports are
+available through the CLI. Public probes do not expose merchant transcripts.
+
+Keep the 24-hour customer-initiated send restriction currently implemented. Do
+not expand it to special ad windows without separate behaviour/policy acceptance.
+Ambiguous sends remain `uncertain`; reconcile Meta receipts before retrying.
+Do not use `outbox:retry` to replay uncertain acceptance.
+
+For rollback: pause pilot replies, stop/reconcile work, retain database and
+encryption-key backups, deploy the last tested compatible image, then verify
+readiness and a scoped acceptance case before resuming. Migrations 065–067 are
+additive; avoid destructive down-migrations. Older images lack pilot checks, so
+do not run them with active private channels or pending private outbox work.
+
+Before launch, agree transcript/log/backup retention, privacy contact and request
+handling, export/deletion procedure, breach response and the pilot end date.
+The existing operator offboarding export includes private-pilot configuration,
+self-serve source references/extracted text, rules, conflicts and active voice/
+handover settings. It excludes invitation/OAuth secrets and temporary style-upload
+samples; it is not a full physical database backup or a promise to erase backups. No automatic retention deadline
+is invented here, and the public demo's history/feedback must remain untouched.
+
+## Remaining external acceptance
+
+Registration/contracting identity, executed merchant agreements, published legal
+pages, Meta configuration/approval, infrastructure budget/provisioning, monitor
+destinations, hosted backup restoration and each genuine native-channel acceptance
+are operator/owner rollout work. Local fixture checks do not establish these.

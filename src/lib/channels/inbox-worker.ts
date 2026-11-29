@@ -1,3 +1,4 @@
+import { privatePilotEnabled } from "@/lib/pilot-policy";
 import { pilotSettings, pilotExecutionProfile } from "@/lib/private-pilot";
 import {runtimeConfig} from '@/lib/self-serve/runtime';
 import { query, transaction } from "@/lib/db";
@@ -58,6 +59,7 @@ async function execute(job: InboundJob, requestId?: string,
       channelRow.id !== message.channel_id || conversation.channel_id !== channelRow.id) {
     throw new Error("Inbound job has inconsistent tenant or conversation references.");
   }
+  if (channelRow.settings.privatePilot === true && !privatePilotEnabled()) return "skipped";
   if (channelRow.status !== "active" || (await pilotSettings(job.client_id))?.paused) return "skipped";
   if (channelRow.kind === "instagram" && channelRow.settings.authMode === "instagram_login" &&
       process.env.PRONTO_INSTAGRAM_LOGIN_ENABLED !== "1") return "skipped";

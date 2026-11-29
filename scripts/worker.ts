@@ -11,6 +11,8 @@ const intervalMs = positiveNumber("PRONTO_WORKER_OUTBOX_INTERVAL_MS", 15_000);
 const batchLimit = positiveNumber("PRONTO_WORKER_OUTBOX_LIMIT", 25);
 const inboundLimit = positiveNumber("PRONTO_WORKER_INBOUND_LIMIT", 25);
 let shuttingDown = false;
+let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+const heartbeat = () => getPool().query("insert into worker_heartbeats(name,updated_at) values('inbound-outbound',now()) on conflict(name) do update set updated_at=now()");
 
 async function main() {
   console.log(
@@ -25,6 +27,8 @@ async function main() {
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
 
+  heartbeatTimer = setInterval(() => { void heartbeat().catch(() => console.error(JSON.stringify({event:"worker.heartbeat_failed"}))); }, 15000);
+  await heartbeat();
   while (!shuttingDown) {
     const startedAt = Date.now();
     try {
@@ -66,6 +70,7 @@ async function main() {
     await sleep(Math.max(1_000, intervalMs - (Date.now() - startedAt)));
   }
 
+  clearInterval(heartbeatTimer);
   await getPool().end();
   console.log(JSON.stringify({ event: "worker.stopped" }));
 }
@@ -85,6 +90,7 @@ function positiveNumber(name: string, fallback: number): number {
 
 main().catch(async (error) => {
   console.error(redactErrorMessage(error));
+  clearInterval(heartbeatTimer);
   await getPool().end();
   process.exit(1);
 });

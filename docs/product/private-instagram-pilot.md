@@ -22,6 +22,26 @@ and webhook delivery through the receiving Instagram account. Demo identity
 switching is not customer onboarding. Keep the shared public demo intact and
 keep private customer data out of it.
 
+```mermaid
+flowchart LR
+  Owner[Business owner] --> Web[Private Pronto web app]
+  Web --> Login[Pronto production Meta app / Unified Login]
+  Login --> Account[Owner's Instagram account]
+  Customer[Instagram customer] --> Account
+  Account --> Callback[Signed shared webhook]
+  Callback --> DB[(Private PostgreSQL / client_id scope)]
+  Web --> DB
+  DB --> Worker[Continuous worker / per-business configuration]
+  Worker --> Model[Approved Groq model]
+  Worker --> Outbox[Durable outbox / ownership and pause checks]
+  Outbox --> Account
+```
+
+Staging has its own copy of these environment resources and credentials. A
+merchant needs an authorised account connection, not a copy of the application
+or a developer app. Per-business tokens remain independent even though the
+production app ID and webhook are shared.
+
 Default new onboarding to Meta's Unified Login: one Connect Instagram entry
 button followed by Meta's login, portfolio/account selection and consent screens.
 A Facebook Page is unnecessary; access to the owning business portfolio is

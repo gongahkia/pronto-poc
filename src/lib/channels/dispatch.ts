@@ -1,3 +1,4 @@
+import { privatePilotEnabled } from "@/lib/pilot-policy";
 import { pilotSettings } from "@/lib/private-pilot";
 import { query, type Queryable } from "@/lib/db";
 import { logWarn } from "@/lib/logger";
@@ -43,6 +44,13 @@ export async function sendChannelText(input: {
   const recordHealth = async (error?: unknown) => {
     if (!transactionDb) await safeRecordOutboundHealth(input.channelId, channel.client_id, error);
   };
+  if (channel.settings.privatePilot === true) {
+    if (!privatePilotEnabled()) throw new ChannelPolicyError("Private pilot delivery is disabled.");
+    if (process.env.NODE_ENV === "production") {
+      const { assertPrivatePilotEnvironment } = await import("@/lib/private-pilot-health");
+      await assertPrivatePilotEnvironment();
+    }
+  }
   if ((await pilotSettings(channel.client_id, db, true))?.paused) throw new ChannelPolicyError("Workspace replies are paused.");
   if (channel.status !== "active") {
     throw new Error("Channel is disabled or inactive; outbound send blocked.");

@@ -1,3 +1,4 @@
+import { assertPilotActivation } from "@/lib/private-pilot";
 import { recordAuditLog } from "@/lib/audit";
 import {
   decryptChannelCredentials,
@@ -191,6 +192,7 @@ export async function publishChannelDraft(input: {
       throw new Error("Run a successful live health check before activating the channel.");
     }
     if (draft.status === "active") {
+      await assertPilotActivation(db, input.clientId, draft.settings);
       const revision = new Date(draft.updated_at).toISOString();
       const candidate = decryptChannelCredentials({ ...live, settings: draft.settings,
         credentials: {}, encrypted_credentials: draft.encrypted_credentials,

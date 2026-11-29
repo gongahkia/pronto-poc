@@ -64,7 +64,11 @@
     "local:worker:bounded": "node --env-file=.env.local --import tsx scripts/budgeted-customer-worker.ts",
     "eval:languages": "node --import tsx scripts/audit-eval-languages.ts",
     "fixtures:postgres": "tsx scripts/test-postgres-runtime.ts",
-    "test:isolated:db": "tsx scripts/isolated-db-checks.ts"
+    "test:isolated:db": "tsx scripts/isolated-db-checks.ts",
+    "pilot:preview": "node --conditions=react-server --import tsx scripts/pilot-local-preview.ts",
+    "pilot:preflight": "tsx scripts/private-pilot-preflight.ts",
+    "pilot:backup-drill": "tsx scripts/pilot-backup-drill.ts",
+    "pilot:bootstrap": "tsx scripts/private-pilot-bootstrap.ts"
   },
   "dependencies": {
     "@vercel/functions": "^3.10.3",
