@@ -1,0 +1,304 @@
+import { z } from "zod";
+import type { SessionUser } from "@/lib/auth";
+import { query, transaction } from "@/lib/db";
+import { recordAuditLog } from "@/lib/audit";
+import { requirePrivatePilot } from "@/lib/pilot-policy";
+import { hashPassword } from "@/lib/password";
+import { getOperationsReport } from "@/lib/operations-report";
+import { getWorkspaceUsage } from "@/lib/analytics/usage";
+import { pilotSettings, setPilotPaused } from "@/lib/private-pilot";
+import { listOnboardingStages } from "@/lib/onboarding";
+import { getChannelActivationSummary } from "@/lib/managed-approvals";
+import { retrySource } from "@/lib/self-serve/settings";
+import { flushOutboundMessage } from "@/lib/channels/outbox";
+
+export function assertConsoleOperator(actor: SessionUser) {
+  requirePrivatePilot();
+  if (actor.role !== "operator")
+    throw new Error("Operator access is required.");
+}
+export type ConsoleBusiness = {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  paused: boolean | null;
+  daily_call_limit: number | null;
+  daily_token_limit: string | null;
+  calls: number;
+  reserved_tokens: string;
+  connections: number;
+  active_channels: number;
+  attention: number;
+};
+export async function consoleBusinesses(
+  actor: SessionUser,
+  search = "",
+  page = 1,
+) {
+  assertConsoleOperator(actor);
+  const filter = z.string().trim().max(100).parse(search);
+  const offset = (z.number().int().min(1).max(10000).parse(page) - 1) * 50;
+  return (
+    await query<ConsoleBusiness>(
+      `select c.id,c.name,c.slug,c.status,p.paused,p.daily_call_limit,p.daily_token_limit,
+    coalesce(u.calls,0)::int calls,coalesce(u.reserved_tokens,0)::text reserved_tokens,
+    (select count(*)::int from channels ch where ch.client_id=c.id) connections,
+    (select count(*)::int from channels ch where ch.client_id=c.id and ch.status='active') active_channels,
+    ((select count(*) from inbound_jobs j where j.client_id=c.id and j.status='dead')+
+     (select count(*) from outbound_messages o where o.client_id=c.id and o.status in ('failed','uncertain','dead'))+
+     (select count(*) from staff_notification_jobs n where n.client_id=c.id and n.status in ('failed','uncertain','dead'))+
+     (select count(*) from selfserve_sources s where s.client_id=c.id and s.status='failed' and s.deleted_at is null))::int attention
+    from clients c left join private_pilot_settings p on p.client_id=c.id
+    left join private_pilot_usage u on u.client_id=c.id and u.day=(now() at time zone 'UTC')::date
+    where position(lower($1) in lower(c.name || ' ' || c.slug))>0 order by c.created_at desc,c.id limit 51 offset $2`,
+      [filter, offset],
+    )
+  ).rows;
+}
+export async function consoleOperations(actor: SessionUser) {
+  assertConsoleOperator(actor);
+  const report = await getOperationsReport();
+  return {
+    inbound: report.inbound,
+    outbound: report.outbound,
+    staff: report.staff,
+    heartbeatAt: report.heartbeatAt,
+    workerFresh: report.workerFresh,
+    processingMode: report.processingMode,
+    stalledInbound: report.stalledInbound,
+    unacknowledgedErrors: report.errors.length,
+  };
+}
+export type ConsoleAttention = {
+  id: string;
+  client_id: string;
+  client_name: string;
+  kind: string;
+  status: string;
+  created_at: Date;
+};
+export async function consoleAttention(actor: SessionUser) {
+  assertConsoleOperator(actor);
+  return (
+    await query<ConsoleAttention>(`select * from (
+    select j.id,j.client_id,c.name client_name,'inbound' kind,j.status::text,j.created_at from inbound_jobs j join clients c on c.id=j.client_id where j.status='dead'
+    union all select o.id,o.client_id,c.name,'outbound',o.status::text,o.created_at from outbound_messages o join clients c on c.id=o.client_id where o.status in ('failed','uncertain','dead')
+    union all select n.id,n.client_id,c.name,'staff',n.status,n.created_at from staff_notification_jobs n join clients c on c.id=n.client_id where n.status in ('failed','uncertain','dead')
+    union all select s.id,s.client_id,c.name,'source',s.status,s.created_at from selfserve_sources s join clients c on c.id=s.client_id where s.status='failed' and s.deleted_at is null
+    ) attention order by created_at desc,id desc limit 100`)
+  ).rows;
+}
+export async function consoleBusiness(actor: SessionUser, clientId: string) {
+  assertConsoleOperator(actor);
+  z.uuid().parse(clientId);
+  const business = (
+    await query<{ id: string; name: string; slug: string; status: string }>(
+      "select id,name,slug,status from clients where id=$1",
+      [clientId],
+    )
+  ).rows[0];
+  if (!business) return null;
+  const [
+    settings,
+    stages,
+    channels,
+    invitations,
+    conversations,
+    audit,
+    usage,
+    reservation,
+    staff,
+  ] = await Promise.all([
+    pilotSettings(clientId),
+    listOnboardingStages(clientId),
+    query<{
+      id: string;
+      name: string;
+      kind: string;
+      status: string;
+      external_id: string | null;
+      last_health_status: string | null;
+      last_health_check_at: Date | null;
+      connection_state: string | null;
+    }>(
+      `select id,name,kind,status,external_id,last_health_status,last_health_check_at,settings->>'connectionState' connection_state from channels where client_id=$1 order by created_at limit 50`,
+      [clientId],
+    ),
+    query<{
+      id: string;
+      email: string;
+      name: string;
+      expires_at: Date;
+      accepted_at: Date | null;
+      revoked_at: Date | null;
+      expired: boolean;
+    }>(
+      "select id,email,name,expires_at,accepted_at,revoked_at,expires_at<=now() expired from workspace_invitations where client_id=$1 order by created_at desc limit 50",
+      [clientId],
+    ),
+    query<{ id: string; status: string; last_message_at: Date }>(
+      "select id,status,last_message_at from conversations where client_id=$1 order by last_message_at desc,id desc limit 50",
+      [clientId],
+    ),
+    query<{
+      id: string;
+      action: string;
+      target_type: string;
+      created_at: Date;
+      actor_name: string | null;
+    }>(
+      `select a.id,a.action,a.target_type,a.created_at,u.name actor_name from audit_logs a left join users u on u.id=a.actor_user_id where a.client_id=$1 order by a.created_at desc limit 50`,
+      [clientId],
+    ),
+    getWorkspaceUsage(clientId),
+    query<{ calls: number; reserved_tokens: string }>(
+      "select calls,reserved_tokens from private_pilot_usage where client_id=$1 and day=(now() at time zone 'UTC')::date",
+      [clientId],
+    ),
+    query<{ id: string; name: string; email: string; permissions: string[] }>(
+      `select u.id,u.name,u.email,coalesce(array_agg(g.permission) filter(where g.permission is not null),'{}') permissions
+      from users u left join staff_permission_grants g on g.user_id=u.id and g.client_id=u.client_id where u.client_id=$1 and u.role='client' group by u.id order by u.name limit 50`,
+      [clientId],
+    ),
+  ]);
+  const connections = await Promise.all(
+    channels.rows.map(async (channel) => ({
+      ...channel,
+      activation: await getChannelActivationSummary(clientId, channel.id),
+    })),
+  );
+  return {
+    business,
+    settings,
+    stages,
+    channels: connections,
+    invitations: invitations.rows,
+    conversations: conversations.rows,
+    audit: audit.rows,
+    usage,
+    reservation: reservation.rows[0] ?? { calls: 0, reserved_tokens: "0" },
+    staff: staff.rows,
+  };
+}
+export async function consoleOperators(actor: SessionUser) {
+  assertConsoleOperator(actor);
+  return (
+    await query<{ id: string; name: string; email: string; created_at: Date }>(
+      "select id,name,email,created_at from users where role='operator' order by created_at limit 100",
+    )
+  ).rows;
+}
+const supportInput = z.object({
+  clientId: z.uuid(),
+  conversationId: z.uuid(),
+  reason: z.string().trim().min(10).max(500),
+});
+export async function readSupportTranscript(
+  actor: SessionUser,
+  input: unknown,
+) {
+  assertConsoleOperator(actor);
+  const data = supportInput.parse(input);
+  return transaction(async (db) => {
+    const conversation = await db.query(
+      "select id from conversations where client_id=$1 and id=$2 for share",
+      [data.clientId, data.conversationId],
+    );
+    if (!conversation.rowCount)
+      throw new Error("Conversation not found in this business.");
+    await recordAuditLog(
+      {
+        clientId: data.clientId,
+        actorUserId: actor.userId,
+        action: "support.transcript_viewed",
+        targetType: "conversation",
+        targetId: data.conversationId,
+        metadata: { reason: data.reason, limit: 100 },
+      },
+      db,
+    );
+    const messages = await db.query<{
+      id: string;
+      sender_role: string;
+      body: string;
+      created_at: Date;
+    }>(
+      "select id,sender_role,body,created_at from messages where client_id=$1 and conversation_id=$2 order by created_at desc,id desc limit 101",
+      [data.clientId, data.conversationId],
+    );
+    return {
+      messages: messages.rows.slice(0, 100).reverse(),
+      truncated: messages.rows.length > 100,
+    };
+  });
+}
+export async function createConsoleOperator(
+  actor: SessionUser,
+  input: unknown,
+) {
+  assertConsoleOperator(actor);
+  const data = z
+    .object({
+      name: z.string().trim().min(1).max(100),
+      email: z
+        .email()
+        .max(254)
+        .transform((v) => v.toLowerCase()),
+      password: z.string().min(16).max(128),
+    })
+    .parse(input);
+  const password = await hashPassword(data.password);
+  return transaction(async (db) => {
+    const user = await db.query<{ id: string }>(
+      "insert into users(name,email,role,password_hash) values($1,$2,'operator',$3) returning id",
+      [data.name, data.email, password],
+    );
+    await recordAuditLog(
+      {
+        clientId: null,
+        actorUserId: actor.userId,
+        action: "operator.created",
+        targetType: "user",
+        targetId: user.rows[0].id,
+      },
+      db,
+    );
+    return { id: user.rows[0].id };
+  });
+}
+export async function consoleAction(actor: SessionUser, input: unknown) {
+  assertConsoleOperator(actor);
+  const data = z
+    .object({
+      action: z.enum(["pause", "retry_source", "retry_outbound"]),
+      clientId: z.uuid(),
+      id: z.uuid().optional(),
+    })
+    .parse(input);
+  if (data.action === "pause") {
+    await setPilotPaused(actor, data.clientId, true);
+    return;
+  }
+  if (!data.id) throw new Error("A scoped item is required.");
+  if (data.action === "retry_source") {
+    await retrySource(data.clientId, actor.userId, data.id);
+    return;
+  }
+  const row = await query(
+    "select id from outbound_messages where client_id=$1 and id=$2 and status='failed' and attempt_count<5",
+    [data.clientId, data.id],
+  );
+  if (!row.rowCount) throw new Error("Failed delivery is no longer retryable.");
+  await recordAuditLog({
+    clientId: data.clientId,
+    actorUserId: actor.userId,
+    action: "outbound.retry_requested",
+    targetType: "outbound_message",
+    targetId: data.id,
+  });
+  const result = await flushOutboundMessage(data.id, {
+    clientId: data.clientId,
+  });
+  return { status: result.status };
+}

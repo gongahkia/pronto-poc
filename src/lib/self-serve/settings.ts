@@ -236,5 +236,6 @@ export async function retrySource(
     );
     await queueJob(db, clientId, actorId, "source", id, source.revision + 1);
     await touch(db, clientId, true);
+    await recordAuditLog({ clientId, actorUserId: actorId, action: "selfserve.source_retry_requested", targetType: "selfserve_source", targetId: id }, db);
   });
 }

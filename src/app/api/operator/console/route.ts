@@ -1,0 +1,41 @@
+import { NextResponse } from "next/server";
+import { getSessionUser } from "@/lib/auth";
+import { enterTenantContext } from "@/lib/tenant-context";
+import { assertSameOrigin } from "@/lib/http/csrf";
+import { privatePilotEnabled } from "@/lib/pilot-policy";
+import {
+  consoleAction,
+  createConsoleOperator,
+  readSupportTranscript,
+} from "@/lib/operator-console";
+export async function POST(request: Request) {
+  const csrf = assertSameOrigin(request);
+  if (csrf) return csrf;
+  const actor = await getSessionUser();
+  const response = (body: unknown, status = 200) =>
+    NextResponse.json(body, {
+      status,
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  if (!actor) return response({ error: "Sign in required." }, 401);
+  if (actor.role !== "operator")
+    return response({ error: "Operator access required." }, 403);
+  if (!privatePilotEnabled()) return response({ error: "Unavailable." }, 404);
+  enterTenantContext(actor);
+  try {
+    const input = await request.json();
+    if (input.action === "support")
+      return response(await readSupportTranscript(actor, input));
+    if (input.action === "create_operator")
+      return response(await createConsoleOperator(actor, input));
+    return response({ ok: true, ...(await consoleAction(actor, input)) });
+  } catch {
+    return response(
+      {
+        error:
+          "Action could not be completed. Check the current business, item and required fields, then reload before retrying.",
+      },
+      409,
+    );
+  }
+}
