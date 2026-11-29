@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 export function SupportReader({
   clientId,
@@ -9,6 +9,7 @@ export function SupportReader({
   conversationId: string;
 }) {
   const router = useRouter();
+  const requestVersion = useRef(0);
   const [open, setOpen] = useState(false),
     [pending, setPending] = useState(false),
     [error, setError] = useState("");
@@ -24,6 +25,7 @@ export function SupportReader({
   async function read(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const reason = String(new FormData(event.currentTarget).get("reason"));
+    const version = ++requestVersion.current;
     setPending(true);
     setError("");
     try {
@@ -41,12 +43,16 @@ export function SupportReader({
         throw new Error(
           "Transcript unavailable. Check access and business scope.",
         );
-      setResult(await response.json());
-      router.refresh();
+      const payload = await response.json();
+      if (version === requestVersion.current) {
+        setResult(payload);
+        router.refresh();
+      }
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Request failed.");
+      if (version === requestVersion.current)
+        setError(error instanceof Error ? error.message : "Request failed.");
     } finally {
-      setPending(false);
+      if (version === requestVersion.current) setPending(false);
     }
   }
   if (!open)
@@ -63,6 +69,8 @@ export function SupportReader({
       <button
         className="text-sm underline"
         onClick={() => {
+          requestVersion.current++;
+          setPending(false);
           setOpen(false);
           setResult(null);
           setError("");
@@ -100,7 +108,11 @@ export function SupportReader({
             <article key={message.id} className="rounded-lg bg-surface p-3">
               <p className="text-xs text-muted">
                 {message.sender_role} ·{" "}
-                {new Date(message.created_at).toLocaleString()}
+                {new Date(message.created_at).toLocaleString("en-SG", {
+                  timeZone: "Asia/Singapore",
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
               </p>
               <p className="mt-1 whitespace-pre-wrap break-words text-sm">
                 {message.body}
