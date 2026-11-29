@@ -80,3 +80,6 @@ Demo business profiles and non-destructive switching: [saved demo businesses](do
 
 Private pilot operators can manage businesses at `/admin`. See the
 [admin console runbook](docs/ops/pilot-admin-console.md) for setup and access.
+
+Current environment setup and remaining hosted rollout work: [environment inventory](docs/ops/environments.md).
+For disposable Docker verification, run `pnpm pilot:container:check` after building the private image.

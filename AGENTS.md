@@ -80,8 +80,10 @@ to serve private merchants. Genuine Meta/model acceptance remains separate.
 
 The optional sleeping private runtime packages web and the durable worker together
 in `deploy/render-pilot.Dockerfile`. Read `docs/ops/private-pilot-free-runtime.md`.
-No hosted cold-start or 512 MiB container acceptance is established by its local
-process tests; do not replace the public demo image or provision a paid worker.
+The actual container has bounded local acceptance at 512 MiB / 0.1 CPU; read
+`docs/testing/private-pilot-container.md` and `docs/ops/environments.md`. Hosted
+cold-start/Meta acceptance remains separate. Do not replace the public demo image
+or provision a paid worker.
 
 The optional `PRONTO_SELF_SERVE_ENABLED=1` workspace replaces the owner entry with
 Home, Business rules, Brand voice, Handovers, Conversations and Settings. Migration 063 is required. Conversations displays external-channel history and decision traces; replies stay in the native messaging app. Channels navigation is omitted.

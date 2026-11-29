@@ -62,9 +62,10 @@ outbound jobs per batch. Do not increase concurrency before measuring memory.
 
 The supervisor/web/worker V8 heap ceilings are 48/240/112 MiB. These are **heap
 limits, not total RSS limits**. OCR subprocesses, native buffers, module loading
-and model prompts consume additional memory. Fit within a 512 MiB instance has
-not been established; the combined image needs a resource-limited acceptance run.
-No claim of deployable free-tier capacity follows from these heap settings alone.
+and model prompts consume additional memory. The combined image now passes the bounded local 512 MiB / 0.1 CPU acceptance
+workload described in [the container record](../testing/private-pilot-container.md).
+That establishes capacity for those synthetic fixtures, not arbitrary upload
+sizes, concurrency or live-provider traffic.
 
 ## Local evidence and remaining checks
 
@@ -105,14 +106,16 @@ Release checks on 29 November 2026:
 
 Private logs are under ignored `output/isolated-db/<fixture-id>/database.log`.
 
-Docker image build/resource execution is unavailable on this machine: the Docker
-daemon socket denies access and noninteractive sudo requires a password. The
-ordinary Next production build is a separate check and does not validate this
-Dockerfile. A browser test was unnecessary for this runtime-only change.
+Initial verification could not access the Docker daemon. The subsequent local
+Docker work repaired group access, built the image and ran the actual production
+runtime at the resource cap with database TLS and a restricted role. See the
+[container verification record](../testing/private-pilot-container.md) for the
+new evidence, browser checks and remaining hosted acceptance gates.
 
 Before hosted activation:
 
-1. Build the image from a clean checkout and run it with `--memory=512m --cpus=0.1`
+1. Repeat the locally established bounded image check on the hosted candidate,
+   then exercise larger representative merchant sources. Use `--memory=512m --cpus=0.1`
    against an explicitly owned private staging database. Measure combined RSS,
    model execution, knowledge/OCR processing and shutdown behavior. Stop if it
    cannot fit; do not substitute a paid instance without authorization.
