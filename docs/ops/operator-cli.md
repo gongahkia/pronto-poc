@@ -11,6 +11,11 @@ application. `pnpm admin` authenticates through `/api/auth/login` and calls the
 existing protected APIs. It does not connect directly to PostgreSQL, mint a
 session, impersonate a tenant, or grant itself permissions.
 
+Private pilot deployments also have an operator-only `/admin` console. See the
+[pilot administration runbook](pilot-admin-console.md) for its opt-in boundary,
+workflow and support audit behavior. The CLI remains available in ordinary
+deployments and for advanced recovery.
+
 ## Authenticate and inspect
 
 Run from the repository in a terminal, with the local application running:

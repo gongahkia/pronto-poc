@@ -98,6 +98,10 @@ Use the existing authenticated `pnpm admin` CLI. Use private JSON files as
 `--json-file`/`--form-file` and save responses with `--output-file`; avoid printing
 invitation URLs into a shared terminal/log. API operations:
 
+The private [admin console](pilot-admin-console.md) exposes this workflow at
+`/admin`, including business setup, invitations, evidence and activation. The
+protected APIs below remain available for the CLI.
+
 1. `/api/operator/clients` creates a draft business and its existing agent,
    triage, voice and onboarding records. Use the documented form fields. Omit
    the initial user's password fields when using an owner invitation.

@@ -136,6 +136,12 @@ records coverage, fixes, acceptance results and remaining limits.
 
 Restaurant booking enquiries in the real-model path can check Chope and return a booking link with the requested date, time and party size. PostgreSQL stores availability observations and a shared cache; the worker refreshes recently requested combinations hourly and enquiries require observations no older than five minutes before claiming availability. See [Chope setup, scheduling and storage](docs/integrations/chope-live-read.md) for the required flags, tenant mapping, Chromium and worker setup.
 
+Private pilot deployments now have an operator-only `/admin` console using the
+existing approval and activation services. Read `docs/ops/pilot-admin-console.md`
+and its linked verification record before rollout. It is disabled on public
+demos; ordinary operator login still opens `/account`. Transcript reads through
+the new console require an audited support reason.
+
 The old HQ operator frontend has been removed under PRON-87. Operator sign-in opens `/account`; administration uses the existing protected APIs through the [authenticated CLI](docs/ops/operator-cli.md). Business approvals, versioned assistant drafts and channel activation gates remain independent. An operator login does not grant access to the business inbox.
 
 ## Useful Commands
