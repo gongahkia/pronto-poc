@@ -20,9 +20,6 @@ export default async function AdminLayout({
           </Link>
           <div className="flex items-center gap-4 text-sm">
             <span className="text-muted">{actor.name}</span>
-            <Link href="/account" className="text-accent">
-              Account
-            </Link>
             <form action="/api/auth/logout" method="post">
               <input type="hidden" name="next" value="/admin" />
               <button className="underline">Log out</button>

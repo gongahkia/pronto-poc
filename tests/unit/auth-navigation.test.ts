@@ -25,6 +25,14 @@ describe("account navigation boundaries", () => {
   it.each(["https://evil.test", "//evil.test", "/\\evil.test", "/client/../../api/operator", "/client/%2e%2e", "/client\n", "/operator", "/api/demo/customer", "/clientish", null])("rejects untrusted destination %s", path => {
     expect(safeReturnTo(path)).toBeNull();
   });
+  it("routes private pilot operators directly to their dashboard while preserving merchant boundaries", () => {
+    vi.stubEnv("PRONTO_PRIVATE_PILOT_ENABLED", "1");vi.stubEnv("PRONTO_CUSTOMER_DEMO_ENABLED", "0");vi.stubEnv("PRONTO_DEPLOYMENT_PROFILE", "standard");
+    for (const next of [undefined, "/account", "/client/inbox", "/demo"]) expect(signedInDestination("operator",next)).toBe("/admin");
+    expect(signedInDestination("operator","/admin/businesses/123-abc")).toBe("/admin/businesses/123-abc");
+    expect(signedInDestination("client","/admin")).toBe("/access?reason=operator-role");
+    expect(signedInDestination("client","/client/inbox")).toBe("/client/inbox");
+    vi.stubEnv("PRONTO_CUSTOMER_DEMO_ENABLED","1");expect(signedInDestination("operator")).toBe("/account");
+  });
   it("explains business access instead of bouncing operators through login", () => {
     expect(signedInDestination("operator", "/client/inbox")).toBe("/access?reason=business-role");
     expect(signedInDestination("client", "/client/inbox")).toBe("/client/inbox");

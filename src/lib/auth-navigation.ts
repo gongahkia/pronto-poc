@@ -1,4 +1,5 @@
 import type { UserRole } from "@/lib/types";
+import { privatePilotEnabled } from "@/lib/pilot-policy";
 
 // Post-login destinations are local application pages, never hosts or APIs.
 export function safeReturnTo(value: unknown): string | null {
@@ -8,6 +9,7 @@ export function safeReturnTo(value: unknown): string | null {
 
 export function signedInDestination(role: UserRole, returnTo?: unknown): string {
   const next = safeReturnTo(returnTo);
+  if (role === "operator" && privatePilotEnabled()) return next?.startsWith("/admin") ? next : "/admin";
   if (role === "operator" && next?.startsWith("/client")) return "/access?reason=business-role";
   if (role === "client" && next?.startsWith("/admin")) return "/access?reason=operator-role";
   return next ?? (role === "operator" ? "/account" : "/client");
