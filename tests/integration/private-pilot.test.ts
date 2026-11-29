@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { query, getPool } from "@/lib/db";
@@ -117,4 +120,44 @@ suite("private tenant inference and reply controls", () => {
     expect((await query("select status from outbound_messages where client_id=$1", [client])).rows[0].status).toBe("suppressed");
     expect((await query("select status from outbound_messages where client_id=$1", [other])).rows[0].status).toBe("pending");
   });
+  it("restarts a real worker and delivers a saved decision after an expired lease with no browser", async () => {
+    const { encryptedChannelCredentialValues } = await import("@/lib/channels/credentials");
+    const encrypted = encryptedChannelCredentialValues({ accessToken: "offline-fixture", appSecret: "offline-fixture", igUserId: "12345" });
+    await query(`insert into channels(id,client_id,kind,name,status,external_id,settings,encrypted_credentials,credentials_encryption_nonce,credentials_encryption_tag)
+      values($1,$2,'instagram','Restart fixture','active','12345','{"privatePilot":true,"authMode":"unified_login","connectionState":"connected"}',$3,$4,$5)`,
+      [channel, client, encrypted.encryptedCredentials, encrypted.nonce, encrypted.tag]);
+    await setPilotPaused(actor, client, false);
+    const inbound = await ingestInboundMessage({ channelId: channel, channelKind: "instagram", externalMessageId: "restart-message", externalThreadId: "67890", customerHandle: "fixture", text: "Hours?", raw: {} });
+    await query("update messages set metadata=metadata||jsonb_build_object('providerOccurredAt',now()) where id=$1", [inbound.messageId]);
+    await query(`insert into messages(client_id,channel_id,conversation_id,external_message_id,sender_role,body,metadata)
+      values($1,$2,$3,'saved-decision','agent','Saved offline reply',$4)`, [client, channel, inbound.conversationId,
+      { customerMessageId: inbound.messageId, generationMode: "real", responseProvider: "groq", pilotVersion: "2" }]);
+    await query("update inbound_jobs set status='processing',attempt_count=1,lease_expires_at=now()-interval '1 minute' where id=$1", [inbound.jobId]);
+    async function restart() {
+      const child = spawn(process.execPath, ["--conditions=react-server", "--import", "tsx", "--import", resolve("tests/fixtures/pilot-offline-fetch.mjs"), "scripts/worker.ts"], {
+        env: { ...process.env, NODE_ENV: "test", PRONTO_WORKER_OUTBOX_INTERVAL_MS: "1000", PRONTO_SELF_SERVE_ENABLED: "0", PRONTO_CHOPE_LIVE_READS: "0", CHOPE_LIVE_READ_APPROVED: "0", PRONTO_DEMO_ONLY_DELIVERY: "0" }, stdio: ["ignore", "pipe", "pipe"] });
+      let logs = ""; child.stdout.on("data", chunk => { logs += String(chunk); }); child.stderr.on("data", chunk => { logs += String(chunk); });
+      const exited = once(child, "exit");
+      try {
+        let sent = false, cycled = false;
+        for (let attempt = 0; attempt < 100; attempt++) {
+          sent = Boolean((await query("select id from outbound_messages where client_id=$1 and conversation_id=$2 and status='sent'", [client, inbound.conversationId])).rowCount);
+          cycled = logs.includes("outbox.retry_batch_completed");
+          if (sent && cycled) break;
+          if (child.exitCode !== null) throw new Error("Offline worker exited before delivery.");
+          await new Promise(done => setTimeout(done, 100));
+        }
+        expect(sent && cycled, logs + JSON.stringify((await query("select status,last_error from inbound_jobs where id=$1", [inbound.jobId])).rows) + JSON.stringify((await query("select status,last_error from outbound_messages where client_id=$1", [client])).rows)).toBe(true);
+      } finally {
+        child.kill("SIGTERM");
+        const timeout = setTimeout(() => child.kill("SIGKILL"), 3000);
+        try { await exited; } finally { clearTimeout(timeout); }
+      }
+    }
+    await restart(); await restart();
+    expect((await query("select attempt_count from outbound_messages where client_id=$1 and conversation_id=$2", [client, inbound.conversationId])).rows[0].attempt_count).toBe(1);
+    expect((await query("select status from inbound_jobs where id=$1", [inbound.jobId])).rows[0].status).toBe("completed");
+    expect((await query("select count(*)::int count from outbound_messages where client_id=$1 and conversation_id=$2", [client, inbound.conversationId])).rows[0].count).toBe(1);
+  }, 30000);
+
 });
