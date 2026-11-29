@@ -55,6 +55,15 @@ describe('guided demo entry',()=>{
     await expect(DemoEntryPage({searchParams:Promise.resolve({})})).rejects.toThrow('not-found');
     await expect(EnterDemoPage({searchParams:Promise.resolve({})})).rejects.toThrow('not-found');
   });
+  it('shows only Pronto Admin branding on the private pilot plain login',async()=>{
+    vi.stubEnv('PRONTO_CUSTOMER_DEMO_ENABLED','0');vi.stubEnv('PRONTO_PRIVATE_PILOT_ENABLED','1');mocks.getSessionUser.mockResolvedValue(null);
+    render(await LoginPage({searchParams:Promise.resolve({})}));
+    expect(screen.getByRole('heading',{name:'Pronto Admin'})).toBeTruthy();
+    expect(screen.queryByText('Customer service grounded in your business.')).toBeNull();
+    expect(screen.queryByText('Open your Pronto workspace.')).toBeNull();
+    expect(screen.queryByRole('heading',{name:'Sign in'})).toBeNull();
+    expect(screen.getByLabelText('Email')).toBeTruthy();expect(screen.getByLabelText('Password')).toBeTruthy();
+  });
   it('does not render the chooser for an unavailable or unauthorized demo',async()=>{
     mocks.assertDemoActor.mockRejectedValue(new DemoError('Unavailable',404));
     await expect(DemoEntryPage({searchParams:Promise.resolve({})})).rejects.toThrow('not-found');

@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { safeReturnTo, signedInDestination } from "@/lib/auth-navigation";
 import {guestAccessEnabled} from '@/lib/guest-policy';
+import { privatePilotEnabled } from "@/lib/pilot-policy";
 
 
 export const dynamic='force-dynamic';
@@ -15,7 +16,7 @@ export default async function LoginPage({
 }) {
   const params = await searchParams;
   const returnTo = safeReturnTo(params.next);
-  const adminLogin = returnTo?.startsWith("/admin") ?? false;
+  const adminLogin = Boolean(returnTo?.startsWith("/admin") || (!returnTo && privatePilotEnabled()));
   const user = await getSessionUser();
   if(guestAccessEnabled() && (!user || user.role==='client' && user.clientId===demoBusinessScope().clientId)) redirect('/demo');
   if (user) {
