@@ -78,6 +78,11 @@ production inference/delivery requires the marked environment, nonowner runtime
 role, verified TLS and explicit provider approval; demo flags are not permission
 to serve private merchants. Genuine Meta/model acceptance remains separate.
 
+The optional sleeping private runtime packages web and the durable worker together
+in `deploy/render-pilot.Dockerfile`. Read `docs/ops/private-pilot-free-runtime.md`.
+No hosted cold-start or 512 MiB container acceptance is established by its local
+process tests; do not replace the public demo image or provision a paid worker.
+
 The optional `PRONTO_SELF_SERVE_ENABLED=1` workspace replaces the owner entry with
 Home, Business rules, Brand voice, Handovers, Conversations and Settings. Migration 063 is required. Conversations displays external-channel history and decision traces; replies stay in the native messaging app. Channels navigation is omitted.
 Checked atomic rules publish automatically; conflicts are withheld. Voice has one

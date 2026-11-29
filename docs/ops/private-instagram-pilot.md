@@ -63,9 +63,10 @@ compute, storage and transfer quotas. [Neon plans](https://neon.com/docs/introdu
 The current private webhook persists inbound work, and `scripts/worker.ts` drains
 inbound, outbound, knowledge and maintenance jobs. The request-driven processing
 adapter is restricted to the protected public demo. Turning on that demo profile
-for private merchants is not an acceptable workaround. A private S$0 queue runner
-and its wake/retry behavior still need implementation and acceptance; this
-decision does not mean the existing web-only image can run the private pilot.
+for private merchants is not an acceptable workaround. The private sleeping-service
+runtime now co-locates the web server and existing worker in `deploy/render-pilot.Dockerfile`; hosted wake/retry and resource
+acceptance remain outstanding. The existing web-only demo image cannot run this
+private processing loop.
 
 Before selecting the runtime, verify that a genuine Instagram DM after both web
 and database idle thresholds is durably ingested and answered with every Pronto
@@ -73,8 +74,9 @@ dashboard closed. Also exercise duplicates, process interruption after ingest,
 deferred retries, knowledge jobs and quota exhaustion. Browser startup delay is
 accepted; lost events, dashboard-dependent queues and unintended charges are not.
 The exact behavior of Meta requests arriving during Render startup is unverified.
-Keep the separate worker architecture below as the tested reference while this
-sleeping-service alternative is evaluated. Do not provision a paid replacement
+See [the sleeping-runtime runbook](private-pilot-free-runtime.md) for process
+supervision, local evidence and outstanding hosted checks. The separate worker
+architecture below remains available for continuously operated infrastructure. Do not provision a paid replacement
 if the S$0 acceptance checks fail.
 
 Start from `deploy/private-pilot.env.example` outside Git with permissions 600.
