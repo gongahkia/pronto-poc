@@ -1,0 +1,62 @@
+import type { ReactNode } from "react";
+export const dateLabel = (date: Date | string | null) =>
+  date
+    ? new Date(date).toLocaleString("en-SG", {
+        timeZone: "Asia/Singapore",
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    : "Not recorded";
+export function Panel({
+  title,
+  children,
+  description,
+}: {
+  title: string;
+  children: ReactNode;
+  description?: string;
+}) {
+  return (
+    <section className="ui-panel min-w-0 space-y-4 p-5 sm:p-6">
+      <div>
+        <h2 className="text-lg font-semibold">{title}</h2>
+        {description && (
+          <p className="mt-1 text-sm text-muted">{description}</p>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+export function Badge({
+  children,
+  warning = false,
+}: {
+  children: ReactNode;
+  warning?: boolean;
+}) {
+  return (
+    <span
+      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${warning ? "bg-warning-bg text-warning" : "bg-surface text-muted"}`}
+    >
+      {children}
+    </span>
+  );
+}
+export function Metric({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: ReactNode;
+  detail?: string;
+}) {
+  return (
+    <div className="ui-panel p-5">
+      <p className="text-sm text-muted">{label}</p>
+      <p className="mt-2 text-2xl font-semibold">{value}</p>
+      {detail && <p className="mt-2 text-xs text-muted">{detail}</p>}
+    </div>
+  );
+}

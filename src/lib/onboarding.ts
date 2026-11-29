@@ -34,7 +34,7 @@ export function nextOnboardingAction(stages: OnboardingStage[]): string {
   return row?.state === "pending_review" ? `Await business approval: ${stage}.` : `Complete ${stage} setup.`;
 }
 
-function requiredFields(stage: OnboardingStageKey): { details: string[]; evidence: string[] } {
+export function onboardingRequiredFields(stage: OnboardingStageKey): { details: string[]; evidence: string[] } {
   switch (stage) {
     case "profile": return { details: ["businessName", "timezone", "serviceScope"], evidence: ["sourceReview"] };
     case "communications": return { details: ["customerChannels", "staffPreference"], evidence: ["identityReview"] };
@@ -75,7 +75,7 @@ export async function changeOnboardingStage(input: {
         if (!responsible.rows[0]) throw new Error("Responsible user must belong to this business or Pronto.");
       }
       if (input.action === "submit") {
-        const required = requiredFields(input.stage);
+        const required = onboardingRequiredFields(input.stage);
         if (required.details.some((field) => !hasValue(details[field])) ||
             required.evidence.some((field) => !hasValue(evidence[field])) || blockers.length)
           throw new Error("Complete required fields and resolve blockers before review.");

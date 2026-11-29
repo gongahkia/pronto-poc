@@ -7,7 +7,7 @@ import { guestAccessEnabled } from "@/lib/guest-policy";
 const SESSION_COOKIE = "pronto_session";
 const PROTECTED_PREFIXES = [
   "/account", "/access",
-  "/operator",
+  "/operator", "/admin",
   "/client",
   "/api/operator",
   "/api/client",
