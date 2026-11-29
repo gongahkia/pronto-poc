@@ -230,6 +230,17 @@ suite("private operator console", () => {
         id: outbound,
       }),
     ).rejects.toThrow("no longer retryable");
+    await query(
+      "update outbound_messages set attempt_count=2147483647 where id=$1",
+      [outbound],
+    );
+    await expect(
+      consoleAction(actor, {
+        action: "retry_outbound",
+        clientId: clients[0],
+        id: outbound,
+      }),
+    ).resolves.toEqual({ status: "skipped" });
     expect(send).not.toHaveBeenCalled();
     expect(
       (

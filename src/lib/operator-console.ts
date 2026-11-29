@@ -286,7 +286,7 @@ export async function consoleAction(actor: SessionUser, input: unknown) {
     return;
   }
   const row = await query(
-    "select id from outbound_messages where client_id=$1 and id=$2 and status='failed' and attempt_count<5",
+    "select id from outbound_messages where client_id=$1 and id=$2 and status='failed'",
     [data.clientId, data.id],
   );
   if (!row.rowCount) throw new Error("Failed delivery is no longer retryable.");
