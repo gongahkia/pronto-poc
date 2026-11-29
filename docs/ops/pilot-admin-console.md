@@ -22,28 +22,30 @@ through the existing `pnpm pilot:bootstrap --credentials-file <private-json-path
 procedure on a newly marked empty private database. Never use documented local
 fixture accounts on a hosted deployment.
 
-Use **Pronto team** to create the second founder's individual operator account.
-It requires a 16–128 character initial password. Share it privately through your
-password manager. Operator creation records an audit event; passwords are hashed
-with the existing password service and omitted from audit metadata. Operators
-have administration access across businesses, so do not give this role to pilot
-merchants. Operators still need a separate authorized business account for the
-ordinary business inbox.
+Founder/operator creation is API-only through the protected console endpoint
+(`action: create_operator`). Business creation remains API/CLI-only through the
+`POST /api/operator/clients` endpoint. Neither has an admin screen. Operator
+creation is audited and passwords are hashed; keep individual founder accounts.
 
 ## Screens and workflow
 
-- `/admin`: searchable business list, UTC-day reserved model allowances, stopped
-  deliveries, queued work, saved errors and worker heartbeat. It refreshes every
-  20 seconds while visible and not editing. A heartbeat is a saved operational
-  signal, not proof that a provider or Meta is currently available.
-- `/admin/businesses/new`: create a draft business. Keep unconfirmed merchants
-  uncreated. After creation, configure its pilot limits, then invite its owner.
-- `/admin/businesses/<UUID>`: invitations, pause control, daily allowance setup,
-  onboarding drafts, channel evidence, activation, staff grants, monthly usage,
-  conversation support and audit activity.
-- `/admin/attention`: latest 100 exhausted inbound jobs, failed/uncertain/dead
-  outbound deliveries, staff notification failures and failed business sources.
-- `/admin/operators`: safe operator account list and operator creation.
+- `/admin`: business search, three linked work/error cards and a services table.
+  Needs attention appears only for stopped work, errors, stalled processing,
+  a missing worker heartbeat, a recorded AI failure or an Instagram connection
+  issue. Services show application/database access, worker heartbeat and saved
+  AI/Instagram observations, without provider probes. Refresh is every 20 seconds
+  while visible and not editing. The same queries run locally and when hosted.
+- `/admin/businesses/<UUID>`: invitations, reply controls, onboarding, account
+  health checks, activation, staff contacts, model/purpose usage, scoped work,
+  audited conversation support and audit activity. Job/account links target
+  their exact record; transcript access still requires a support reason.
+- `/admin/attention` redirects to the dashboard. Team and business-creation pages
+  are removed; their protected APIs remain available.
+
+The offline container businesses are synthetic local fixtures representing future
+merchant workspaces. They are not enrolled real businesses. Saved AI/Instagram
+observations are not proof of current upstream availability; local offline
+acceptance uses provider stubs and remains separate from genuine acceptance.
 
 Business creation and pilot configuration are explicit separate steps. A draft
 can exist before configuration; revisit it if setup is interrupted. New pilot
@@ -117,3 +119,16 @@ existing database URL to the preview.
 
 See [the verification record](../testing/pilot-admin-console.md) for tested
 boundaries and remaining acceptance work.
+
+## Lean dashboard verification (29 November)
+
+The local Docker image builds, type checking and lint pass. The focused UI/API
+checks pass, as do seven operator-console checks against a newly owned disposable
+PostgreSQL database. T3 browser checks cover the healthy dashboard (attention
+hidden), removed creation/team screens, valid section links, business usage and
+account-health controls. No hosted rollout or genuine Meta/provider test is
+included. The broad suite still encounters the existing PDF-extraction five-second
+timeout; do not describe the full release checks as green. During bounded local
+startup, an early dashboard request hit a database connection timeout; it loaded
+after readiness completed and retry. Keep that limitation separate from UI
+acceptance and hosted cold-start acceptance.
