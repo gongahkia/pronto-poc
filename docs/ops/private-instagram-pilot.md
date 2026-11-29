@@ -40,6 +40,43 @@ It does not prove a hosted provider's backup/restore configuration.
 
 ## Environment separation
 
+### Current hosting decision: strict S$0
+
+On 29 November 2026 Gabe set a S$0 hosting budget and accepted delays while the
+backend wakes. This supersedes any assumption that a paid or continuously
+available worker can be provisioned for this pilot. No automatic paid upgrades,
+paid fallback providers or chargeable overages are authorized. The two intended
+founder operator emails are kept in an ignored private local setup file rather
+than published in repository documentation; hosted accounts have not been created.
+
+Render Free web hosting, a separate Neon Free project and the existing Groq Free
+account are candidates, conditional on actual account quotas and spend settings.
+Render documents 15-minute idle spin-down, roughly one-minute startup, 750 shared
+Free instance hours per workspace/month, and no Free instance for a separate
+background worker. Its bandwidth/build overages can be chargeable when a payment
+method is present; selecting a Free web instance alone is not a complete S$0
+spend control. Check the existing demo's shared usage before adding a private
+service or temporary hosted staging. [Render Free limits](https://render.com/docs/free)
+Neon documents a Free plan with scale-to-zero after five minutes and finite
+compute, storage and transfer quotas. [Neon plans](https://neon.com/docs/introduction/plans)
+
+The current private webhook persists inbound work, and `scripts/worker.ts` drains
+inbound, outbound, knowledge and maintenance jobs. The request-driven processing
+adapter is restricted to the protected public demo. Turning on that demo profile
+for private merchants is not an acceptable workaround. A private S$0 queue runner
+and its wake/retry behavior still need implementation and acceptance; this
+decision does not mean the existing web-only image can run the private pilot.
+
+Before selecting the runtime, verify that a genuine Instagram DM after both web
+and database idle thresholds is durably ingested and answered with every Pronto
+dashboard closed. Also exercise duplicates, process interruption after ingest,
+deferred retries, knowledge jobs and quota exhaustion. Browser startup delay is
+accepted; lost events, dashboard-dependent queues and unintended charges are not.
+The exact behavior of Meta requests arriving during Render startup is unverified.
+Keep the separate worker architecture below as the tested reference while this
+sleeping-service alternative is evaluated. Do not provision a paid replacement
+if the S$0 acceptance checks fail.
+
 Start from `deploy/private-pilot.env.example` outside Git with permissions 600.
 Staging and production must have different databases, authentication/encryption
 secrets, origins and Meta apps/configurations. Preserve the existing public demo.
