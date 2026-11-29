@@ -1,3 +1,4 @@
+import { pilotSettings, pilotExecutionProfile } from "@/lib/private-pilot";
 import {runtimeConfig} from '@/lib/self-serve/runtime';
 import { query, transaction } from "@/lib/db";
 import { createEscalation, runAgentForMessage } from "@/lib/agent/engine";
@@ -57,7 +58,7 @@ async function execute(job: InboundJob, requestId?: string,
       channelRow.id !== message.channel_id || conversation.channel_id !== channelRow.id) {
     throw new Error("Inbound job has inconsistent tenant or conversation references.");
   }
-  if (channelRow.status !== "active") return "skipped";
+  if (channelRow.status !== "active" || (await pilotSettings(job.client_id))?.paused) return "skipped";
   if (channelRow.kind === "instagram" && channelRow.settings.authMode === "instagram_login" &&
       process.env.PRONTO_INSTAGRAM_LOGIN_ENABLED !== "1") return "skipped";
   if (["whatsapp", "instagram", "messenger", "email"].includes(channelRow.kind) &&
@@ -69,7 +70,7 @@ async function execute(job: InboundJob, requestId?: string,
   if (channel.kind === "email" && channel.credentials.provider === "local_smtp" &&
       (process.env.NODE_ENV === "production" || process.env.PRONTO_LOCAL_EMAIL_ENABLED !== "1")) return "skipped";
 
-  const profile = await instagramTestAiProfile(channel, conversation.external_thread_id);
+  const profile = await pilotExecutionProfile(job.client_id) ?? await instagramTestAiProfile(channel, conversation.external_thread_id);
   const run = () => executeMessage(job, channel, message, conversation, requestId, reservationConnector);
   return profile ? withAiExecutionProfile(profile, run) : run();
 }
@@ -187,7 +188,7 @@ async function queueAnswer(job: InboundJob, conversation: Conversation, answer: 
       body: answer.body,
       idempotencyKey: `agent-answer:${job.message_id}`,
       metadata: { purpose: "agent_answer", customerMessageId: job.message_id,
-        agentMessageId: answer.id, selfServeVersion:answer.metadata.selfServeVersion??null, reasonCode: answer.metadata.reasonCode },
+        agentMessageId: answer.id, pilotVersion: answer.metadata.pilotVersion ?? null, selfServeVersion:answer.metadata.selfServeVersion??null, reasonCode: answer.metadata.reasonCode },
     });
   }, { isolationLevel: "serializable", retries: 2 });
 }

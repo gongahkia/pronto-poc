@@ -5,6 +5,8 @@ export type AiExecutionProfile = {
   mode: AiExecutionMode;
   provider?: string; model?: string; embeddingProvider?: string; embeddingModel?: string;
   syntheticDemo?: boolean;
+  privatePilotClientId?: string;
+  pilotVersion?: string;
   instagramTestClientId?: string;
   instagramDemoClientId?: string;
   retrievalMode?: "local_text";

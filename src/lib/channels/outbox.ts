@@ -1,3 +1,5 @@
+import { pilotSettings } from "@/lib/private-pilot";
+import { privatePilotEnabled } from "@/lib/pilot-policy";
 import {selfServeUIEnabled} from '@/lib/self-serve/settings';
 import {getSettings} from '@/lib/self-serve/store';
 import { sendChannelText } from "@/lib/channels/dispatch";
@@ -174,7 +176,7 @@ async function deliverClaimedOutbound(outbound: OutboundMessage, options: Outbou
   });
 
   let sendAccepted = false;
-  const ownershipTransaction = (outbound.metadata.purpose === "agent_answer"||(selfServeUIEnabled()&&outbound.metadata.purpose === 'escalation_holding_reply')) && Boolean(outbound.conversation_id);
+  const ownershipTransaction = privatePilotEnabled() || (outbound.metadata.purpose === "agent_answer"||(selfServeUIEnabled()&&outbound.metadata.purpose === 'escalation_holding_reply')) && Boolean(outbound.conversation_id);
   try {
     const policy = policyFromOutboundMetadata(outbound.metadata);
     const send = async (db?: Queryable) => {
@@ -193,6 +195,11 @@ async function deliverClaimedOutbound(outbound: OutboundMessage, options: Outbou
     };
     if (ownershipTransaction) {
       const allowed = await transaction(async (db) => {
+        const pilot = await pilotSettings(outbound.client_id, db, true);
+        if (pilot && (pilot.paused || (outbound.metadata.purpose === "agent_answer" && String(outbound.metadata.pilotVersion ?? "") !== String(pilot.version)))) {
+          await db.query("update outbound_messages set status='suppressed',last_error='Private workspace reply state changed',updated_at=now() where client_id=$1 and id=$2", [outbound.client_id, outbound.id]);
+          outcomeRowWritten=true;finalState='suppressed';acceptanceState='not_attempted';return false;
+        }
         let selfServeGuard=false;
         if(selfServeUIEnabled()){
           const settings=await getSettings(outbound.client_id,db);

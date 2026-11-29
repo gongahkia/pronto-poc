@@ -1,3 +1,4 @@
+import { pilotSettings } from "@/lib/private-pilot";
 import { query, type Queryable } from "@/lib/db";
 import { logWarn } from "@/lib/logger";
 import { decryptChannelCredentials, usesLegacyPlaintextCredentials } from "@/lib/channels/credentials";
@@ -42,6 +43,7 @@ export async function sendChannelText(input: {
   const recordHealth = async (error?: unknown) => {
     if (!transactionDb) await safeRecordOutboundHealth(input.channelId, channel.client_id, error);
   };
+  if ((await pilotSettings(channel.client_id, db, true))?.paused) throw new ChannelPolicyError("Workspace replies are paused.");
   if (channel.status !== "active") {
     throw new Error("Channel is disabled or inactive; outbound send blocked.");
   }

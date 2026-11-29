@@ -1,3 +1,5 @@
+import { pilotExecutionProfile, reservePilotModelCall } from "@/lib/private-pilot";
+import { estimateTokens } from "@/lib/knowledge/chunk";
 import {demoBusinessScope} from "@/lib/demo-business";
 import { query } from '@/lib/db';
 import { envApiKeyForProvider } from '@/lib/llm/credentials';
@@ -23,7 +25,8 @@ export async function generateClientSynthesis(clientId:string,userId:string,peri
  const data=await getAnalyticsData(clientId,period);
  if(!data.sample.length)throw new Error('There are no conversations to analyse in this period.');
  if(data.snapshot?.fingerprint===data.fingerprint)return data.snapshot.id;
- const model=await synthesisModel(clientId);
+ const pilot=await pilotExecutionProfile(clientId);
+ const model=pilot ? {provider:pilot.provider!,model:pilot.model!} : await synthesisModel(clientId);
  await query(`update client_insight_snapshots set status='failed',error_message='The previous request timed out.',updated_at=now()
    where client_id=$1 and status='generating' and updated_at<now()-interval '3 minutes'`,[clientId]);
  const existing=await query<{id:string}>(`select id from client_insight_snapshots where client_id=$1 and status='generating' limit 1`,[clientId]);
@@ -50,7 +53,8 @@ Return only the JSON object matching the supplied schema. Keep summaries concise
   const packet=JSON.stringify({window:{days:data.days,from:data.from,until:data.until},metrics:data.totals,sampleCount:data.sample.length,
    conversations:data.sample.map(c=>({id:c.id,channel:c.channel,needsTeam:c.needsTeam,assistantCompleted:c.assistantCompleted,messages:c.messages}))});
   if(packet.length>65000)throw new Error('The conversation sample exceeds the analysis context budget.');
-  const result=await withAiExecutionProfile({mode:'real',provider:model.provider,model:model.model,syntheticDemo:clientId===demoBusinessScope().clientId},()=>
+  await reservePilotModelCall(clientId,estimateTokens(instructions+packet)+4000);
+  const result=await withAiExecutionProfile({...pilot,mode:'real',provider:model.provider,model:model.model,syntheticDemo:clientId===demoBusinessScope().clientId},()=>
    generateStructuredInsights({clientId,...model,instructions,data:packet,schema:synthesisJsonSchema}));
   await recordAgentUsageEvent({clientId,provider:model.provider,model:result.actualModel,operation:'generation',
    estimate:result.usage?estimateGenerationCostFromTokens({...result.usage,costLabel:selectModel({provider:model.provider,task:'agent_answer'}).costLabel}):estimateGenerationCost({inputText:instructions+packet,outputText:JSON.stringify(result.value),costLabel:selectModel({provider:model.provider,task:'agent_answer'}).costLabel}),

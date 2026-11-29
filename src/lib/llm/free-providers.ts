@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { privatePilotEnabled } from "@/lib/pilot-policy";
 import { z } from "zod";
 import {demoBusinessScope} from '@/lib/demo-business';
 import { aiExecutionProfile } from "@/lib/llm/execution-mode";
@@ -30,6 +31,13 @@ export function freeProviderRequirements(provider: "gemini" | "groq"): string[] 
 }
 export function freeProviderApiKey(provider: "gemini" | "groq", clientId?: string): string {
   const profile = aiExecutionProfile();
+  if (privatePilotEnabled() && provider === "groq" && clientId && profile?.privatePilotClientId === clientId &&
+      profile.mode === "real" && profile.provider === "groq" && profile.model === "openai/gpt-oss-20b" &&
+      profile.retrievalMode === "local_text" && process.env.PRONTO_PILOT_INFERENCE_APPROVED === "1") {
+    const key = envApiKeyForProvider("groq");
+    if (!key) throw new LlmConfigurationError("groq", "Configure the private pilot Groq credential.");
+    return key;
+  }
   const instagramDemo = provider === "groq" && clientId === demoBusinessScope().clientId &&
     profile?.instagramDemoClientId === clientId && Boolean(demoInstagramConfiguration()) &&
     profile.mode === "real" && profile.provider === "groq" && profile.model === instagramTestModel &&

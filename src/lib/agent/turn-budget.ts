@@ -65,6 +65,10 @@ export async function runTurnModelCall<T>(stage: string, inputTokens: number, ou
   state.calls++; state.tokens += reserve;
   const started = Date.now(), step: Step = { stage, reservedTokens: reserve }; state.steps.push(step);
   try {
+    if (state.clientId && process.env.PRONTO_PRIVATE_PILOT_ENABLED === "1") {
+      const { reservePilotModelCall } = await import("@/lib/private-pilot");
+      await reservePilotModelCall(state.clientId, reserve);
+    }
     const result = await perform({ signal: state.controller.signal, timeoutMs: Math.max(1, state.deadline - Date.now()) });
     assertTurnActive();
     const usage = result && typeof result === "object" && "usage" in result ? result.usage as LlmTokenUsage | undefined : undefined;

@@ -834,6 +834,7 @@ async function runAgentTurn(input: AgentRunInput): Promise<AgentRunResult> {
       `agent-${input.customerMessageId}`,
       decision.answer,
       {
+        pilotVersion: aiExecutionProfile()?.pilotVersion ?? null,
         selfServeVersion:selfserve?.settings.version??null,
         confidence: decision.confidence,
         reasonCode: decision.reasonCode,

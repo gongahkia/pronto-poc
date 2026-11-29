@@ -1,3 +1,4 @@
+import { pilotSettings } from "@/lib/private-pilot";
 import { processingFailure } from "@/lib/agent/processing-error";
 import { query, transaction, type Queryable } from "@/lib/db";
 import type { NormalizedInboundMessage } from "@/lib/channels/types";
@@ -37,6 +38,7 @@ export async function ingestInboundMessage(inbound: NormalizedInboundMessage,
     if (!channel) throw new Error("Inbound channel not found.");
     if (channel.status !== "active") throw new Error("Inbound channel is disabled or inactive.");
 
+    const pilot = await pilotSettings(channel.client_id, db, true);
     const conversation = await db.query<Conversation>(
       `insert into conversations (client_id, channel_id, external_thread_id, customer_name, customer_handle)
        values ($1, $2, $3, $4, $5)
@@ -53,7 +55,7 @@ export async function ingestInboundMessage(inbound: NormalizedInboundMessage,
        on conflict (channel_id, external_message_id) do nothing returning *`,
       [conversation.rows[0].id, channel.client_id, channel.id, inbound.externalMessageId,
         inbound.text, { raw: inbound.raw, channelKind: inbound.channelKind,
-          aiPausedAtIngestion: conversation.rows[0].status !== "active",
+          aiPausedAtIngestion: conversation.rows[0].status !== "active" || pilot?.paused === true,
           providerOccurredAt: inbound.occurredAt ?? null,
           unsupportedMediaType: inbound.unsupportedMediaType ?? null }],
     );

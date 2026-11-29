@@ -1,0 +1,70 @@
+import { z } from "zod";
+import type { SessionUser } from "@/lib/auth";
+import { query, transaction, type Queryable } from "@/lib/db";
+import { recordAuditLog } from "@/lib/audit";
+import { privatePilotEnabled, requirePrivatePilot } from "@/lib/pilot-policy";
+import type { AiExecutionProfile } from "@/lib/llm/execution-mode";
+import { LlmConfigurationError } from "@/lib/llm/errors";
+import { requireStaffCapability } from "@/lib/staff-permissions";
+
+export type PilotSettings = { client_id: string; paused: boolean; version: string;
+  response_provider: "groq"; response_model: string; daily_call_limit: number; daily_token_limit: string };
+export async function pilotSettings(clientId: string, db: Queryable = { query }, lock = false): Promise<PilotSettings | null> {
+  if (!privatePilotEnabled()) return null;
+  return (await db.query<PilotSettings>(`select * from private_pilot_settings where client_id=$1${lock ? " for share" : ""}`, [clientId])).rows[0] ?? null;
+}
+export async function configurePrivatePilot(actor: SessionUser, input: unknown) {
+  requirePrivatePilot();
+  if (actor.role !== "operator") throw new Error("Operator access is required.");
+  const data = z.object({ clientId: z.uuid(), dailyCallLimit: z.number().int().min(1).max(10000),
+    dailyTokenLimit: z.number().int().min(1000).max(100000000) }).parse(input);
+  await transaction(async db => {
+    const channels = await db.query("select id from channels where client_id=$1 and status='active'", [data.clientId]);
+    if (channels.rowCount) throw new Error("Pause existing customer channels before provisioning the private pilot.");
+    await db.query(`insert into private_pilot_settings(client_id,daily_call_limit,daily_token_limit) values($1,$2,$3)
+      on conflict(client_id) do update set daily_call_limit=$2,daily_token_limit=$3,updated_at=now()`, [data.clientId, data.dailyCallLimit, data.dailyTokenLimit]);
+    await recordAuditLog({ clientId: data.clientId, actorUserId: actor.userId, action: "pilot.configured", targetType: "client", targetId: data.clientId,
+      metadata: { dailyCallLimit: data.dailyCallLimit, dailyTokenLimit: data.dailyTokenLimit } }, db);
+  });
+}
+export async function pilotExecutionProfile(clientId: string): Promise<AiExecutionProfile | null> {
+  const settings = await pilotSettings(clientId);
+  if (!settings) return null;
+  if (process.env.PRONTO_PILOT_INFERENCE_APPROVED !== "1")
+    throw new LlmConfigurationError("groq", "Approve the private pilot provider configuration before inference.");
+  return { mode: "real", provider: settings.response_provider, model: settings.response_model,
+    embeddingProvider: "none", embeddingModel: "none", retrievalMode: "local_text", privatePilotClientId: clientId, pilotVersion: settings.version };
+}
+export async function reservePilotModelCall(clientId: string, tokens: number): Promise<void> {
+  if (!privatePilotEnabled()) return;
+  await transaction(async db => {
+    const settings = await pilotSettings(clientId, db, true); if (!settings) return;
+    const reserved = Math.max(1, Math.ceil(tokens));
+    if (!Number.isSafeInteger(reserved)) throw new LlmConfigurationError("groq", "Invalid pilot token reservation.");
+    const day = "(now() at time zone 'UTC')::date";
+    await db.query(`insert into private_pilot_usage(client_id,day) values($1,${day}) on conflict do nothing`, [clientId]);
+    const updated = await db.query(`update private_pilot_usage set calls=calls+1,reserved_tokens=reserved_tokens+$2
+      where client_id=$1 and day=${day} and calls<$3 and reserved_tokens+$2<=$4 returning calls`,
+      [clientId, reserved, settings.daily_call_limit, settings.daily_token_limit]);
+    if (!updated.rowCount) throw new LlmConfigurationError("groq", "The workspace daily model allowance has been reached.");
+  });
+}
+export async function setPilotPaused(actor: SessionUser, clientId: string, paused: boolean) {
+  requirePrivatePilot();
+  z.uuid().parse(clientId);
+  await requireStaffCapability(actor, clientId, "channel.activate");
+  await transaction(async db => {
+    const settings = (await db.query<PilotSettings>("select * from private_pilot_settings where client_id=$1 for update", [clientId])).rows[0];
+    if (!settings) throw new Error("Private workspace not configured.");
+    if (settings.paused === paused) return;
+    if (!paused) {
+      if (!await pilotExecutionProfile(clientId)) throw new Error("Configure inference first.");
+      const active = await db.query("select id from channels where client_id=$1 and status='active' and kind='instagram'", [clientId]);
+      if (!active.rowCount) throw new Error("Complete business approval and operator activation before starting replies.");
+    }
+    await db.query("update private_pilot_settings set paused=$2,version=version+1,updated_at=now() where client_id=$1", [clientId, paused]);
+    await db.query("update inbound_jobs set status='skipped',updated_at=now() where client_id=$1 and status in ('pending','failed')", [clientId]);
+    await db.query("update outbound_messages set status='suppressed',last_error='Workspace reply state changed',updated_at=now() where client_id=$1 and status in ('pending','failed')", [clientId]);
+    await recordAuditLog({ clientId, actorUserId: actor.userId, action: paused ? "pilot.paused" : "pilot.resumed", targetType: "client", targetId: clientId }, db);
+  });
+}
