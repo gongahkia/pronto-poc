@@ -16,10 +16,7 @@ export default async function AdminLayout({
       <header className="border-b border-line bg-panel px-4 py-4 sm:px-8">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
           <Link href="/admin" className="text-xl font-semibold tracking-tight">
-            pronto{" "}
-            <span className="ml-2 text-xs font-normal uppercase tracking-widest text-muted">
-              Admin
-            </span>
+            Pronto Admin
           </Link>
           <div className="flex items-center gap-4 text-sm">
             <span className="text-muted">{actor.name}</span>
@@ -27,6 +24,7 @@ export default async function AdminLayout({
               Account
             </Link>
             <form action="/api/auth/logout" method="post">
+              <input type="hidden" name="next" value="/admin" />
               <button className="underline">Log out</button>
             </form>
           </div>

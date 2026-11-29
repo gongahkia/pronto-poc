@@ -15,6 +15,7 @@ export default async function LoginPage({
 }) {
   const params = await searchParams;
   const returnTo = safeReturnTo(params.next);
+  const adminLogin = returnTo?.startsWith("/admin") ?? false;
   const user = await getSessionUser();
   if(guestAccessEnabled() && (!user || user.role==='client' && user.clientId===demoBusinessScope().clientId)) redirect('/demo');
   if (user) {
@@ -22,8 +23,8 @@ export default async function LoginPage({
   }
   return (
     <main className="flex min-h-screen items-center justify-center bg-surface-subtle px-4 py-10 text-foreground">
-      <div className="grid w-full max-w-5xl items-center gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)] lg:gap-16">
-        <section className="max-w-xl">
+      <div className={adminLogin ? "w-full max-w-md" : "grid w-full max-w-5xl items-center gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)] lg:gap-16"}>
+        {!adminLogin && <section className="max-w-xl">
           <div className="mb-8 flex items-center gap-3 text-lg font-semibold">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-white"><BotMessageSquare size={22} aria-hidden="true" /></span>
             Pronto
@@ -34,10 +35,12 @@ export default async function LoginPage({
             <li className="rounded-lg border border-line bg-panel px-4 py-3">Customer messages in one inbox</li>
             <li className="rounded-lg border border-line bg-panel px-4 py-3">Human handoff when a question needs care</li>
           </ul>
-        </section>
+        </section>}
         <section className="ui-panel w-full p-6 sm:p-8" aria-labelledby="sign-in-heading">
-          <h2 id="sign-in-heading" className="text-xl font-semibold">Sign in</h2>
-          <p className="mb-6 mt-1 text-sm text-muted">Open your Pronto workspace.</p>
+          {adminLogin ? <h1 id="sign-in-heading" className="mb-6 text-2xl font-semibold">Pronto Admin</h1> : <>
+            <h2 id="sign-in-heading" className="text-xl font-semibold">Sign in</h2>
+            <p className="mb-6 mt-1 text-sm text-muted">Open your Pronto workspace.</p>
+          </>}
           {params.error ? (
             <p className="mb-4 rounded-md border border-danger/25 bg-danger-bg px-3 py-2 text-sm text-danger">
               Invalid email or password.
