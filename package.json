@@ -65,6 +65,7 @@
     "eval:languages": "node --import tsx scripts/audit-eval-languages.ts",
     "fixtures:postgres": "tsx scripts/test-postgres-runtime.ts",
     "test:isolated:db": "tsx scripts/isolated-db-checks.ts",
+    "pilot:serve": "node --max-old-space-size=48 --conditions=react-server --import tsx scripts/pilot-web-runtime.ts",
     "pilot:preview": "node --conditions=react-server --import tsx scripts/pilot-local-preview.ts",
     "pilot:preflight": "tsx scripts/private-pilot-preflight.ts",
     "pilot:backup-drill": "tsx scripts/pilot-backup-drill.ts",
