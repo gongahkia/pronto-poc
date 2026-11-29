@@ -1,3 +1,6 @@
+import { addSupportNote } from "@/lib/business-support-notes";
+import { pollConsoleHealth } from "@/lib/operator-health-poll";
+import * as channelHealth from "@/lib/channels/health";
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
 import {
@@ -161,6 +164,95 @@ suite("private operator console", () => {
       expect(
         JSON.stringify({ work, connections, inference, operations }),
       ).not.toContain(canary);
+  });
+  it("stores owner notes separately and returns them only through audited support", async () => {
+    const ownerId = randomUUID();
+    createdUsers.push(ownerId);
+    await query(
+      "insert into users(id,client_id,email,name,role,password_hash) values($1,$2,$3,'Owner','client','!')",
+      [ownerId, clients[0], ownerId + "@fixture.invalid"],
+    );
+    await query(
+      "insert into staff_permission_grants(client_id,user_id,permission) values($1,$2,'conversation.respond')",
+      [clients[0], ownerId],
+    );
+    const owner: SessionUser = {
+      userId: ownerId,
+      clientId: clients[0],
+      role: "client",
+      name: "Owner",
+      email: "owner@fixture.invalid",
+    };
+    enterTenantContext(owner);
+    await addSupportNote(owner, conversation, "OWNER NOTE CANARY");
+    await expect(
+      addSupportNote(
+        { ...owner, clientId: clients[1] },
+        conversation,
+        "Cross-business note",
+      ),
+    ).rejects.toThrow();
+    await expect(
+      addSupportNote(owner, conversation, "x".repeat(2001)),
+    ).rejects.toThrow();
+    enterTenantContext(actor);
+    expect(
+      JSON.stringify(await consoleBusiness(actor, clients[0])),
+    ).not.toContain("OWNER NOTE CANARY");
+    const result = await readSupportTranscript(actor, {
+      clientId: clients[0],
+      conversationId: conversation,
+      reason: "Investigating owner feedback",
+    });
+    expect(result.notes[0]).toMatchObject({
+      body: "OWNER NOTE CANARY",
+      author_name: "Owner",
+    });
+    expect(result.messages).toHaveLength(1);
+    await expect(
+      query(
+        "insert into business_support_notes(client_id,conversation_id,body) values($1,$2,'wrong business')",
+        [clients[1], conversation],
+      ),
+    ).rejects.toThrow();
+    const audit = await query(
+      "select metadata from audit_logs where client_id=$1 and action='support.note_added'",
+      [clients[0]],
+    );
+    expect(JSON.stringify(audit.rows)).not.toContain("OWNER NOTE CANARY");
+  });
+  it("bounds automatic health polling across tabs and checks the business scope", async () => {
+    const check = vi
+      .spyOn(channelHealth, "runChannelHealthCheck")
+      .mockResolvedValue({
+        status: "healthy",
+        detail: "Synthetic check",
+        checkedLive: true,
+      });
+    expect(
+      await pollConsoleHealth(actor, { clientId: clients[0], id: channel }),
+    ).toEqual({ checked: true });
+    expect(
+      await pollConsoleHealth(actor, { clientId: clients[0], id: channel }),
+    ).toEqual({ checked: false });
+    expect(check).toHaveBeenCalledOnce();
+    await query("update channels set last_health_check_at=now()-interval '2 minutes' where client_id=$1 and id=$2",[clients[0],channel]);
+    check.mockRejectedValue(new Error("PRIVATE PROVIDER ERROR"));
+    await Promise.all([pollConsoleHealth(actor,{clientId:clients[0],id:channel}),pollConsoleHealth(actor,{clientId:clients[0],id:channel})]);
+    expect(check).toHaveBeenCalledTimes(2);
+    const observed=await query("select last_health_status,last_health_error from channels where client_id=$1 and id=$2",[clients[0],channel]);
+    expect(observed.rows[0].last_health_status).toBe("degraded");
+    expect(JSON.stringify(observed.rows)).not.toContain("PRIVATE PROVIDER ERROR");
+
+    await expect(
+      pollConsoleHealth(actor, { clientId: clients[1], id: channel }),
+    ).rejects.toThrow();
+    await expect(
+      pollConsoleHealth(
+        { ...actor, role: "client", clientId: clients[0] },
+        { clientId: clients[0], id: channel },
+      ),
+    ).rejects.toThrow();
   });
   it("requires a business-scoped transcript and persists an audit before returning minimal messages", async () => {
     await expect(

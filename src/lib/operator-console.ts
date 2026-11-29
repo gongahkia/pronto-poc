@@ -1,3 +1,4 @@
+import { supportNotes } from "@/lib/business-support-notes";
 import { z } from "zod";
 import type { SessionUser } from "@/lib/auth";
 import { query, transaction } from "@/lib/db";
@@ -138,8 +139,12 @@ export async function consoleBusiness(actor: SessionUser, clientId: string) {
       last_health_status: string | null;
       last_health_check_at: Date | null;
       connection_state: string | null;
+      last_inbound_at: Date | null;
+      last_outbound_at: Date | null;
     }>(
-      `select id,name,kind,status,external_id,last_health_status,last_health_check_at,settings->>'connectionState' connection_state from channels where client_id=$1 order by created_at limit 50`,
+      `select id,name,kind,status,external_id,last_health_status,last_health_check_at,settings->>'connectionState' connection_state,
+      (select max(j.created_at) from inbound_jobs j where j.client_id=channels.client_id and j.channel_id=channels.id) last_inbound_at,
+      (select max(o.sent_at) from outbound_messages o where o.client_id=channels.client_id and o.channel_id=channels.id and o.status='sent') last_outbound_at from channels where client_id=$1 order by created_at limit 50`,
       [clientId],
     ),
     query<{
@@ -231,7 +236,7 @@ export async function readSupportTranscript(
         action: "support.transcript_viewed",
         targetType: "conversation",
         targetId: data.conversationId,
-        metadata: { reason: data.reason, limit: 100 },
+        metadata: { reason: data.reason, limit: 100, noteLimit: 50 },
       },
       db,
     );
@@ -247,6 +252,7 @@ export async function readSupportTranscript(
     return {
       messages: messages.rows.slice(0, 100).reverse(),
       truncated: messages.rows.length > 100,
+      notes: await supportNotes(data.clientId, data.conversationId, db),
     };
   });
 }

@@ -1,3 +1,4 @@
+import { pollConsoleHealth } from "@/lib/operator-health-poll";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { enterTenantContext } from "@/lib/tenant-context";
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
   enterTenantContext(actor);
   try {
     const input = await request.json();
+    if (input.action === "poll_health")
+      return response(await pollConsoleHealth(actor, input));
     if (input.action === "support")
       return response(await readSupportTranscript(actor, input));
     if (input.action === "create_operator")

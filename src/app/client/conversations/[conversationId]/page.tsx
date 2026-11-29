@@ -1,3 +1,5 @@
+import { privatePilotEnabled } from "@/lib/pilot-policy";
+import { OwnerSupportNote } from "@/components/admin/owner-support-note";
 import { customerDisplayName } from "@/lib/channels/instagram-profile-data";
 import { selfServeUIEnabled } from "@/lib/self-serve/settings";
 import { SelfServeFrame } from "@/components/self-serve/frame";
@@ -64,6 +66,7 @@ export default async function ClientConversationPage({
     <ConversationTabs decisions={decisions}>
       <ChannelConversationThread conversation={conversation} messages={messages} />
     </ConversationTabs>
+    {privatePilotEnabled() && await hasStaffCapability(user,user.clientId,"conversation.respond") && <OwnerSupportNote conversationId={conversation.id}/>}
   </SelfServeFrame>;
   const [canRespond, canRelease] = await Promise.all([
     hasStaffCapability(user, user.clientId, "conversation.respond"),
@@ -96,6 +99,7 @@ export default async function ClientConversationPage({
             canRespond={canRespond} canRelease={canRelease} />} /></ConversationTabs>
         <ConversationClassificationPanel conversation={conversation} canRespond={canRespond} policy={policy?.policy ?? null}/>
       </div>
+      {privatePilotEnabled() && canRespond && <OwnerSupportNote conversationId={conversation.id}/>}
     </AppShell>
   );
 }
