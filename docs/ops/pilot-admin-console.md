@@ -17,7 +17,7 @@ configure external alerts or activate real merchant traffic.
 
 Follow [the private pilot runbook](private-instagram-pilot.md) for a separate
 database, runtime identity, TLS, worker, provider approval and migrations through
-067. There is no new admin-console migration. Bootstrap the first operator
+068. Migration 068 is required for the private support-note feature. Bootstrap the first operator
 through the existing `pnpm pilot:bootstrap --credentials-file <private-json-path>`
 procedure on a newly marked empty private database. Never use documented local
 fixture accounts on a hosted deployment.
@@ -35,10 +35,12 @@ creation is audited and passwords are hashed; keep individual founder accounts.
   issue. Services show application/database access, worker heartbeat and saved
   AI/Instagram observations, without provider probes. Refresh is every 20 seconds
   while visible and not editing. The same queries run locally and when hosted.
-- `/admin/businesses/<UUID>`: invitations, reply controls, onboarding, account
-  health checks, activation, staff contacts, model/purpose usage, scoped work,
-  audited conversation support and audit activity. Job/account links target
-  their exact record; transcript access still requires a support reason.
+- `/admin/businesses/<UUID>`: four icon metrics, scoped work, automatically
+  checked connections, usage, chat/owner-note support and searchable audit rows.
+- `/admin/businesses/<UUID>/settings`: reply pause/allowances, owner invitations
+  and staff access. Overview links to Settings in the top right. Onboarding and
+  evidence forms are removed from this UI; the backend approval and activation
+  gates remain mandatory through their existing APIs/CLI.
 - `/admin/attention` redirects to the dashboard. Team and business-creation pages
   are removed; their protected APIs remain available.
 
@@ -60,8 +62,8 @@ can be revoked before acceptance. The console does not send invitation emails or
 recover old raw invitation tokens. Create another invitation when needed. Do not
 paste private links into shared chats, recordings or issue trackers.
 
-Prepare onboarding details, evidence and blockers, then submit each stage for
-business approval. Saving changes resets that stage's approval. The console
+Use the existing operator APIs/CLI to prepare onboarding details, evidence and
+blockers, then submit each stage for business approval. Saving changes resets that stage's approval. The console
 cannot approve as the business. Channel activation uses the existing exact
 revision, owner approval, health, evidence, onboarding, inference and knowledge
 gates. Evidence entry is a human attestation; record actual observed results.
@@ -132,3 +134,41 @@ timeout; do not describe the full release checks as green. During bounded local
 startup, an early dashboard request hit a database connection timeout; it loaded
 after readiness completed and retry. Keep that limitation separate from UI
 acceptance and hosted cold-start acceptance.
+
+## Business diagnostics and private notes
+
+Migration **068** adds `business_support_notes`, bound to its business and
+conversation by a composite foreign key. Apply it through the existing guarded
+migration process and grant the nonowner runtime role access to the new table.
+It was applied only to the marked local fixture during development.
+
+Private business staff with `conversation.respond` can leave a note from their
+conversation detail page. The API uses the signed-in business identity, CSRF
+checks, permission checks and a 2,000-character limit. Notes are separate from
+messages, never enter the delivery queue, and cascade with conversation deletion.
+Note creation audits the identifier without duplicating its text in the audit.
+Pronto sees up to 50 notes beside the latest 100 chat messages only after an
+operator submits an audited support reason. Closing or cancelling the native
+modal clears displayed content and invalidates late responses.
+
+Connection polling runs once a minute while the page is visible, pauses while a
+support modal is open, and stops on navigation. PostgreSQL advisory locking and
+a 60-second freshness check share the bound across tabs/processes. It uses the
+existing account health adapter; timeouts record a degraded result. No model
+calls are made. A successful account check does not prove webhook subscription,
+messaging permission or delivery; connection state and last incoming/delivered
+activity are displayed separately. This is dashboard polling, not an external
+uptime monitor or a continuously running hosted probe.
+
+The audit layout uses action/actor/time rows with search and an action filter,
+informed by [GitHub's audit-log model](https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/reviewing-the-audit-log-for-your-organization).
+Filters cover the latest 50 saved events. Connection status uses the familiar
+service/state/last-observed pattern seen on [Cloudflare Status](https://www.cloudflarestatus.com/services), without inventing uptime history.
+
+The business-detail revision passed 24 focused UI/API/boundary checks, nine
+operator-console database checks (including two-tab poll contention and owner-note
+isolation), type checking, lint and the production container build. T3 checks
+cover overview icons/Instagram asset, Settings navigation, automatic health
+observations, support modal reads and clearing on close. The full suite recorded
+1,110 passing tests, 211 opt-in skips and the same PDF timeout failure; release
+checks remain red and no push or hosted update was performed.

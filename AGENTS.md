@@ -148,7 +148,9 @@ existing approval and activation services. Read `docs/ops/pilot-admin-console.md
 and its linked verification record before rollout. It is disabled on public
 demos; private pilot operators sign in directly to `/admin`, while ordinary
 non-pilot operator deployments retain `/account`. Transcript reads through
-the new console require an audited support reason.
+the new console require an audited support reason. Business overview is diagnostic;
+management lives under `/admin/businesses/<UUID>/settings`. Migration 068 is
+required for private owner support notes and the chat/notes support modal.
 
 The old HQ operator frontend has been removed under PRON-87. Outside the private pilot, operator sign-in opens `/account`; administration uses the existing protected APIs through the [authenticated CLI](docs/ops/operator-cli.md). Business approvals, versioned assistant drafts and channel activation gates remain independent. An operator login does not grant access to the business inbox.
 
