@@ -50,6 +50,7 @@ export async function SelfServeFrame({
         canManageKnowledge={canManageKnowledge}
         canViewConversations={await canViewBusinessConversation(user, user.clientId)}
         simulatorEnabled={customerSimulatorEnabled()}
+        privatePilot={Boolean(pilot)}
         initial={
           canManageKnowledge
             ? JSON.parse(JSON.stringify(await snapshot(user.clientId)))

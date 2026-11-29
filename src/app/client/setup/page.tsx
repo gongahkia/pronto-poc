@@ -1,3 +1,4 @@
+import "@/components/self-serve/self-serve.css";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";

@@ -100,6 +100,7 @@ export function SelfServeWorkspace({
   canManageKnowledge = true,
   canViewConversations = false,
   simulatorEnabled = true,
+  privatePilot = false,
 }: {
   name: string;
   initial: State;
@@ -107,6 +108,7 @@ export function SelfServeWorkspace({
   canManageKnowledge?: boolean;
   canViewConversations?: boolean;
   simulatorEnabled?: boolean;
+  privatePilot?: boolean;
 }) {
   const [state, setState] = useState(initial),
     [busy, setBusy] = useState(false),
@@ -187,7 +189,7 @@ export function SelfServeWorkspace({
     { href: "/client/settings", label: "Settings", Icon: SettingsIcon },
     {
       href: "/client/status",
-      label: "Status (dev)",
+      label: privatePilot ? "Service status" : "Status (dev)",
       Icon: Activity,
       muted: true,
     },
@@ -209,7 +211,7 @@ export function SelfServeWorkspace({
               .filter(
                 (item) =>
                   canManageKnowledge ||
-                  ["Conversations", "Settings", "Status (dev)"].includes(
+                  ["Conversations", "Settings", "Status (dev)", "Service status"].includes(
                     item.label,
                   ),
               )
@@ -235,8 +237,8 @@ export function SelfServeWorkspace({
               <button disabled>Book a consult</button>
             </span>
           </div>
-          <Link className="ss-switch" href="/demo">
-            {simulatorEnabled ? "Switch demo view" : "Workspace access"}{" "}
+          <Link className="ss-switch" href={privatePilot ? "/client/setup" : "/demo"}>
+            {privatePilot ? "Set up Pronto" : simulatorEnabled ? "Switch demo view" : "Workspace access"}{" "}
             <ArrowRight size={14} />
           </Link>
         </aside>
