@@ -106,7 +106,7 @@ export async function sendInstagramText(input: {
   if (!token || !igUserId) {
     throw new Error("Instagram scoped token or IG user ID missing; outbound send skipped.");
   }
-  if (direct && isInstagramTokenExpired(input.channel)) {
+  if ((direct || input.channel.settings.privatePilot === true) && isInstagramTokenExpired(input.channel)) {
     throw new ProviderSendError("Instagram expired token", 401);
   }
 
@@ -170,6 +170,10 @@ export async function sendInstagramText(input: {
 }
 
 export function isInstagramTokenExpired(channel: Channel, now = Date.now()): boolean {
+  if (channel.settings.privatePilot === true && channel.settings.authMode === "unified_login") {
+    return [channel.credentials.tokenExpiresAt, channel.credentials.dataAccessExpiresAt].some(value => value !== null && value !== undefined &&
+      (typeof value !== "string" || !Number.isFinite(Date.parse(value)) || Date.parse(value) <= now));
+  }
   if (channel.settings.authMode !== "instagram_login") return false;
   const expiry = channel.credentials.tokenExpiresAt;
   return typeof expiry !== "string" || !Number.isFinite(Date.parse(expiry)) ||

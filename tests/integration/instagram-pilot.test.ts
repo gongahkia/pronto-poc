@@ -1,0 +1,132 @@
+// @vitest-environment node
+import { createHmac, randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { query, getPool } from "@/lib/db";
+import { enterTenantContext } from "@/lib/tenant-context";
+import { configurePrivatePilot } from "@/lib/private-pilot";
+import { startPilotInstagram, completePilotInstagram, disconnectPilotInstagram, recheckPilotSubscription, expirePilotConnections } from "@/lib/channels/instagram-pilot";
+import { decryptChannelCredentials } from "@/lib/channels/credentials";
+import { ingestPilotInstagramPayload } from "@/lib/channels/instagram-pilot-webhook";
+import { POST as webhookPost } from "@/app/api/webhooks/instagram/route";
+import { POST as deauthorizePost } from "@/app/api/webhooks/meta/deauthorize/route";
+import { recordOutboundHealth } from "@/lib/channels/health";
+import { ProviderSendError } from "@/lib/channels/provider-error";
+import type { SessionUser } from "@/lib/auth";
+import type { Channel } from "@/lib/types";
+
+const suite = process.env.PRONTO_RUN_DB_TESTS === "1" ? describe : describe.skip;
+suite("private Unified Login and multi-business delivery", () => {
+  let clients: string[], owners: SessionUser[], operator: SessionUser, account: string, subscribed: boolean, failSubscription: boolean;
+  const fetchFn = vi.fn<typeof fetch>();
+  beforeEach(async () => {
+    enterTenantContext({ role: "operator", clientId: null });
+    for (const [key, value] of Object.entries({ PRONTO_PRIVATE_PILOT_ENABLED: "1", PRONTO_PILOT_META_ENABLED: "1",
+      PRONTO_CUSTOMER_DEMO_ENABLED: "0", META_APP_ID: "1234", META_APP_SECRET: "fixture-app-secret-never-live",
+      META_INSTAGRAM_CONFIG_ID: "5678", META_WEBHOOK_VERIFY_TOKEN: "fixture-webhook-token-over-32-characters" })) vi.stubEnv(key, value);
+    clients = [randomUUID(), randomUUID()]; owners = []; account = "111"; subscribed = false; failSubscription = false;
+    for (const client of clients) {
+      await query("insert into clients(id,name,slug,vertical,brand_voice) values($1::uuid,$1::text,$1::text,'fnb','Clear')", [client]);
+      const user = randomUUID();
+      await query("insert into users(id,client_id,email,name,role,password_hash) values($1::uuid,$2,$1::text||'@fixture.invalid','Owner','client','!')", [user, client]);
+      await query("insert into staff_permission_grants(client_id,user_id,permission,granted_by) values($1,$2,'channel.activate',$2)", [client, user]);
+      owners.push({ userId: user, clientId: client, role: "client", name: "Owner", email: user + "@fixture.invalid" });
+    }
+    const id = randomUUID();
+    await query("insert into users(id,email,name,role,password_hash) values($1::uuid,$1::text||'@fixture.invalid','Operator','operator','!')", [id]);
+    operator = { userId: id, clientId: null, role: "operator", name: "Operator", email: id + "@fixture.invalid" };
+    for (const clientId of clients) await configurePrivatePilot(operator, { clientId, dailyCallLimit: 100, dailyTokenLimit: 100000 });
+    fetchFn.mockReset(); fetchFn.mockImplementation(async (input, init) => {
+      const url = new URL(String(input)); let body: unknown;
+      if (url.pathname.endsWith("oauth/access_token")) body = { access_token: "fixture-access-token" };
+      else if (url.pathname.endsWith("debug_token")) body = { data: { is_valid: true, app_id: "1234", user_id: "880", scopes: ["instagram_basic", "instagram_manage_messages"], expires_at: 0 } };
+      else if (url.pathname.endsWith("/me")) body = { id: "880", client_business_id: "990" };
+      else if (url.pathname.endsWith("assigned_instagram_accounts")) body = { data: [{ id: account, username: "business" + account }] };
+      else if (url.pathname.endsWith("subscribed_apps")) {
+        if (failSubscription) return new Response("{}", { status: 503 });
+        if (init?.method === "POST") { subscribed = true; body = { success: true }; }
+        else body = { data: [{ id: "1234", subscribed_fields: subscribed ? ["messages", "messaging_seen"] : ["messaging_seen"] }] };
+      } else throw new Error("Unexpected fixture request.");
+      return Response.json(body);
+    });
+  });
+  afterEach(async () => {
+    enterTenantContext({ role: "operator", clientId: null });
+    await query("delete from clients where id=any($1::uuid[])", [clients]);
+    await query("delete from users where id=$1", [operator.userId]); vi.unstubAllEnvs();
+  });
+  afterAll(async () => { await getPool().end(); });
+  async function connect(index = 0) {
+    const started = await startPilotInstagram(owners[index]);
+    const state = new URL(started.url).searchParams.get("state")!;
+    await completePilotInstagram(owners[index], { state, nonce: started.nonce, code: "fixture-code" }, fetchFn);
+    return { started, state, channel: (await query<Channel>("select * from channels where client_id=$1", [clients[index]])).rows[0] };
+  }
+  const entry = (id: string, messageId = "same-provider-id") => ({ id, messaging: [{ sender: { id: "222" }, recipient: { id }, timestamp: Date.now(), message: { mid: messageId, text: "Hours?" } }] });
+  it("binds owner/session state, stores encrypted credentials and leaves replies off", async () => {
+    const { started, state, channel } = await connect();
+    expect(new URL(started.url).searchParams.get("config_id")).toBe("5678");
+    expect(channel.status).toBe("draft"); expect(channel.settings.connectionState).toBe("connected");
+    expect(channel.credentials).toEqual({}); expect(JSON.stringify(channel)).not.toContain("fixture-access-token");
+    expect(decryptChannelCredentials(channel).credentials.businessId).toBe("990");
+    expect((await query("select paused from private_pilot_settings where client_id=$1", [clients[0]])).rows[0].paused).toBe(true);
+    await expect(completePilotInstagram(owners[0], { state, nonce: started.nonce, code: "replay" }, fetchFn)).rejects.toThrow("already used");
+    await expect(completePilotInstagram(owners[1], { state, nonce: started.nonce, code: "cross-tenant" }, fetchFn)).rejects.toThrow("mismatch");
+    const form = fetchFn.mock.calls.find(([url, init]) => String(url).endsWith("subscribed_apps") && init?.method === "POST")?.[1]?.body;
+    expect(String(form)).toContain("messaging_seen%2Cmessages");
+  });
+  it("does not overwrite a disconnected attempt or connect an account already belonging to another business", async () => {
+    const started = await startPilotInstagram(owners[0]);
+    const channel = (await query<Channel>("select * from channels where client_id=$1", [clients[0]])).rows[0];
+    await disconnectPilotInstagram(owners[0], channel.id);
+    await expect(completePilotInstagram(owners[0], { state: new URL(started.url).searchParams.get("state")!, nonce: started.nonce, code: "late" }, fetchFn)).rejects.toThrow("already used");
+    await connect();
+    await expect(connect(1)).rejects.toThrow();
+    expect((await query("select external_id from channels where client_id=$1", [clients[1]])).rows[0].external_id).toBeNull();
+  });
+  it("saves subscription failure visibly and supports an explicit read-back check", async () => {
+    failSubscription = true; const { channel } = await connect();
+    expect(channel.settings.connectionState).toBe("subscription_check_required"); expect(channel.status).toBe("draft");
+    failSubscription = false;
+    await recheckPilotSubscription(owners[0], channel.id, fetchFn);
+    expect((await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[0], channel.id])).rows[0].settings.connectionState).toBe("connected");
+  });
+  it("routes signed batches to two businesses and deduplicates retries per channel", async () => {
+    const first = (await connect()).channel; account = "333"; const second = (await connect(1)).channel;
+    await query("update channels set status='active' where client_id=any($1::uuid[])", [clients]);
+    const payload = { object: "instagram", entry: [entry("111"), entry("333"), entry("999")] };
+    const raw = JSON.stringify(payload), signature = "sha256=" + createHmac("sha256", process.env.META_APP_SECRET!).update(raw).digest("hex");
+    expect((await webhookPost(new Request("http://localhost:3000/api/webhooks/instagram", { method: "POST", body: raw, headers: { "x-hub-signature-256": "sha256=bad" } }))).status).toBe(401);
+    const response = await webhookPost(new Request("http://localhost:3000/api/webhooks/instagram", { method: "POST", body: raw, headers: { "x-hub-signature-256": signature } }));
+    expect(response.status).toBe(200); expect(await response.json()).toMatchObject({ accepted: 2 });
+    expect(await ingestPilotInstagramPayload(payload)).toMatchObject({ accepted: 2, duplicates: 2 });
+    const rows = (await query("select client_id,channel_id from messages where client_id=any($1::uuid[])", [clients])).rows;
+    expect(rows).toHaveLength(2); expect(rows).toContainEqual({ client_id: clients[0], channel_id: first.id }); expect(rows).toContainEqual({ client_id: clients[1], channel_id: second.id });
+  });
+  it("disconnect erases saved secrets, rejects cross-tenant access and ignores later DMs", async () => {
+    const { channel } = await connect();
+    await expect(disconnectPilotInstagram(owners[1], channel.id)).rejects.toThrow();
+    await disconnectPilotInstagram(owners[0], channel.id);
+    expect((await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[0], channel.id])).rows[0]).toMatchObject({ status: "disabled", encrypted_credentials: null });
+    expect((await ingestPilotInstagramPayload({ object: "instagram", entry: [entry("111")] })).accepted).toBe(0);
+  });
+  it("handles expiry and authentication failure without retrying a revoked credential", async () => {
+    const { channel } = await connect();
+    await query("update channels set status='active' where client_id=$1 and id=$2", [clients[0], channel.id]);
+    await recordOutboundHealth(channel.id, clients[0], new ProviderSendError("Instagram", 400, 190));
+    expect((await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[0], channel.id])).rows[0].settings.connectionState).toBe("revoked");
+    account = "333"; const other = (await connect(1)).channel;
+    const credentials = decryptChannelCredentials(other).credentials; credentials.tokenExpiresAt = new Date(Date.now() - 1000).toISOString();
+    const { encryptedChannelCredentialValues } = await import("@/lib/channels/credentials"); const encrypted = encryptedChannelCredentialValues(credentials);
+    await query("update channels set encrypted_credentials=$3,credentials_encryption_nonce=$4,credentials_encryption_tag=$5 where client_id=$1 and id=$2", [clients[1], other.id, encrypted.encryptedCredentials, encrypted.nonce, encrypted.tag]);
+    await expirePilotConnections();
+    expect((await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[1], other.id])).rows[0].settings.connectionState).toBe("expired");
+  });
+  it("accepts deauthorisation only when signed by this app", async () => {
+    const { channel } = await connect();
+    const body = Buffer.from(JSON.stringify({ algorithm: "HMAC-SHA256", user_id: "880" })).toString("base64url");
+    const signature = createHmac("sha256", process.env.META_APP_SECRET!).update(body).digest("base64url");
+    expect((await deauthorizePost(new Request("http://localhost:3000/api/webhooks/meta/deauthorize", { method: "POST", body: new URLSearchParams({ signed_request: "bad." + body }) }))).status).toBe(400);
+    expect((await deauthorizePost(new Request("http://localhost:3000/api/webhooks/meta/deauthorize", { method: "POST", body: new URLSearchParams({ signed_request: signature + "." + body }) }))).status).toBe(200);
+    expect((await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[0], channel.id])).rows[0].settings.connectionState).toBe("revoked");
+  });
+});

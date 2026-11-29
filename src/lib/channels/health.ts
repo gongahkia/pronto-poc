@@ -1,3 +1,4 @@
+import { ProviderSendError } from "@/lib/channels/provider-error";
 import { query } from "@/lib/db";
 import { decryptChannelCredentials } from "@/lib/channels/credentials";
 import { isInstagramTokenExpired } from "@/lib/channels/instagram";
@@ -186,6 +187,10 @@ export async function recordOutboundHealth(
   clientId: string,
   error?: unknown,
 ): Promise<void> {
+  if (error instanceof ProviderSendError && (error.statusCode === 401 || error.providerCode === 190)) {
+    const { disablePilotConnection } = await import("@/lib/channels/instagram-pilot");
+    await disablePilotConnection(clientId, channelId, "revoked");
+  }
   await query(
     `
       update channels

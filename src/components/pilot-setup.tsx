@@ -1,0 +1,58 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+export type PilotSetupProps = { paused: boolean; prepared: boolean; metaConfigured: boolean; connectionResult?: string;
+  channels: { id: string; name: string; status: string; username: string; state: string; revision: string; approved: boolean }[];
+  stages: { stage: string; state: string; revision: number; details: Record<string, unknown>; evidence: Record<string, unknown> }[] };
+export function PilotSetup(props: PilotSetupProps) {
+  const router = useRouter(), [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [approval, setApproval] = useState("");
+  async function act(input: Record<string, unknown>, connect = false) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch(connect ? "/api/client/instagram-unified/start" : "/api/client/pilot", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
+      const result = await response.json(); if (!response.ok) throw new Error(result.error);
+      if (connect) { window.location.assign(result.url); return; }
+      setNotice("Saved."); router.refresh();
+    } catch (failure) { setError(failure instanceof Error ? failure.message : "Unable to save. Try again."); }
+    finally { setBusy(false); }
+  }
+  return <div className="grid gap-6">
+    <section className="ss-panel"><h2>Your Instagram connection</h2>
+      <p>Connect the Instagram professional account for this business. Meta will ask you to select its business portfolio and approve message access. Select one Instagram account.</p>
+      <p>Connecting or reconnecting pauses replies. Pronto checks the setup before activation.</p>
+      {props.connectionResult === "failed" && <p role="alert">Instagram authorisation was not completed. Check account access, grant messaging permission and select one account, then reconnect.</p>}
+      {props.connectionResult === "connected" && <p role="status">Account connected. Customer replies remain off until approval and activation.</p>}
+      {props.connectionResult === "subscription-check" && <p role="alert">Account saved. Its message subscription needs a check before activation.</p>}
+      {props.channels.map(channel => <div className="my-4 rounded border p-4" key={channel.id}>
+        <p><strong>{channel.username ? "@" + channel.username : channel.name}</strong></p>
+        <p>Connection: {channel.state.replace(/_/g, " ")} · Replies: {channel.status === "active" && !props.paused ? "on" : "off"}</p>
+        {channel.state === "subscription_check_required" && <button className="ss-secondary" disabled={busy} onClick={() => act({ action: "check_subscription", channelId: channel.id })}>Check message subscription</button>}
+        {channel.state !== "disconnected" && <button className="ss-secondary" disabled={busy} onClick={() => act({ action: "disconnect", channelId: channel.id })}>Disconnect Instagram</button>}
+        {channel.state === "connected" && channel.status !== "active" && <div className="mt-4 grid gap-2">
+          <p>Review your <Link href="/client/rules">business rules</Link>, <Link href="/client/voice">brand voice</Link> and <Link href="/client/handovers">handovers</Link> before approving this connection.</p>
+          {channel.approved ? <p>Business approval recorded. Awaiting Pronto activation checks.</p> : <>
+            <label>Approval note<input className="mt-1 block w-full rounded border p-2" value={approval} onChange={e => setApproval(e.target.value)} maxLength={2000} placeholder="I reviewed the account, business rules, voice and handovers." /></label>
+            <button className="ss-secondary" disabled={busy || !approval.trim()} onClick={() => act({ action: "approve_channel", channelId: channel.id, revision: channel.revision, evidence: approval })}>Approve this connection</button></>}
+        </div>}
+      </div>)}
+      {props.metaConfigured ? <button className="ss-secondary" disabled={busy} onClick={() => act({}, true)}>{props.channels.length ? "Reconnect Instagram" : "Connect Instagram"}</button>
+        : <p>Pronto needs to finish Instagram setup before you can connect.</p>}
+      <p className="ss-muted">Disconnect stops Pronto locally and removes its saved credentials. You can also revoke the integration in Meta’s business settings. Existing conversation history follows your pilot agreement.</p>
+    </section>
+    <section className="ss-panel"><h2>Business setup & replies</h2>
+      {!props.prepared && <button className="ss-secondary" disabled={busy} onClick={() => act({ action: "prepare" })}>Prepare workspace</button>}
+      <p>Customer replies are {props.paused ? "paused" : "enabled"}. Staff reply in the Instagram app when a conversation needs attention.</p>
+      <button className="ss-secondary" disabled={busy || props.paused && !props.channels.some(c => c.status === "active")} onClick={() => act({ action: props.paused ? "resume" : "pause" })}>{props.paused ? "Start customer replies" : "Pause customer replies"}</button>
+      <p>Starting replies applies to future messages. Paused or disconnected backlog is not replayed.</p>
+    </section>
+    {props.stages.filter(s => s.state === "pending_review").map(stage => <section className="ss-panel" key={stage.stage}>
+      <h2>Review {stage.stage} setup</h2><dl>{Object.entries(stage.details).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl>
+      <p>Evidence: {Object.values(stage.evidence).map(String).join(" · ")}</p>
+      <button className="ss-secondary" disabled={busy} onClick={() => act({ action: "approve_stage", stage: stage.stage, revision: stage.revision })}>Approve this setup revision</button>
+    </section>)}
+    {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+  </div>;
+}

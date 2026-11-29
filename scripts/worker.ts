@@ -1,3 +1,4 @@
+import { expirePilotConnections } from "../src/lib/channels/instagram-pilot";
 import { flushRetryableOutboundMessages, markStaleOutboundUncertain } from "../src/lib/channels/outbox";
 import { expireExhaustedInboundLeases } from "../src/lib/channels/inbox";
 import { processInboundJob } from "../src/lib/channels/inbox-worker";
@@ -28,6 +29,7 @@ async function main() {
     const startedAt = Date.now();
     try {
       if(process.env.PRONTO_SELF_SERVE_ENABLED==='1'){const {processNextSelfServeWorkspace}=await import('../src/lib/self-serve/jobs');await processNextSelfServeWorkspace();}
+      await expirePilotConnections();
       await expireExhaustedInboundLeases();
       for (let index = 0; index < inboundLimit && !shuttingDown; index += 1) {
         try {

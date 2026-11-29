@@ -1,0 +1,84 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import { appBaseUrl, metaGraphVersion } from "@/lib/env";
+import { privatePilotEnabled } from "@/lib/pilot-policy";
+
+export function pilotMetaConfig() {
+  if (!privatePilotEnabled() || process.env.PRONTO_PILOT_META_ENABLED !== "1") return null;
+  const parsed = z.object({ appId: z.string().regex(/^\d+$/), appSecret: z.string().min(16),
+    configId: z.string().regex(/^\d+$/), verifyToken: z.string().min(32) }).safeParse({
+    appId: process.env.META_APP_ID, appSecret: process.env.META_APP_SECRET,
+    configId: process.env.META_INSTAGRAM_CONFIG_ID, verifyToken: process.env.META_WEBHOOK_VERIFY_TOKEN });
+  if (!parsed.success) return null;
+  const base = new URL(appBaseUrl());
+  if (base.username || base.password || base.pathname !== "/" || base.search || base.hash ||
+      (process.env.NODE_ENV === "production" && base.protocol !== "https:")) return null;
+  return { ...parsed.data, redirectUri: `${base.origin}/api/client/instagram-unified/callback` };
+}
+export type PilotMetaConfig = NonNullable<ReturnType<typeof pilotMetaConfig>>;
+export const nonceHash = (nonce: string) => createHash("sha256").update(nonce).digest("hex");
+export function equalSecret(a: string, b: string): boolean {
+  const left = Buffer.from(a), right = Buffer.from(b);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+export function unifiedAuthorizationUrl(config: PilotMetaConfig, state: string) {
+  const url = new URL("https://www.facebook.com/dialog/oauth");
+  for (const [key, value] of Object.entries({ client_id: config.appId, config_id: config.configId,
+    redirect_uri: config.redirectUri, response_type: "code", prompt: "login", state })) url.searchParams.set(key, value);
+  return url.toString();
+}
+
+// Provider bodies/URLs may contain tokens. Only controlled errors cross this boundary.
+export async function unifiedGraph(path: string, token: string, options: {
+  query?: Record<string, string>; method?: "GET" | "POST" | "DELETE"; form?: Record<string, string>; fetchFn?: typeof fetch;
+} = {}): Promise<Record<string, unknown>> {
+  if (!/^(oauth\/access_token|debug_token|me(?:\/assigned_instagram_accounts)?|\d+(?:\/subscribed_apps)?)$/.test(path)) throw new Error("Unsupported Meta path.");
+  const url = new URL(`https://graph.facebook.com/${metaGraphVersion()}/${path}`);
+  for (const [key, value] of Object.entries(options.query ?? {})) url.searchParams.set(key, value);
+  try {
+    const response = await (options.fetchFn ?? fetch)(url, { method: options.method ?? "GET", redirect: "error", cache: "no-store",
+      headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000),
+      ...(options.form ? { body: new URLSearchParams(options.form) } : {}) });
+    if (!response.ok) throw new Error("Meta rejected the connection request.");
+    const text = await response.text(); if (text.length > 131072) throw new Error("Meta response exceeded the connection limit.");
+    const value: unknown = JSON.parse(text);
+    if (!value || typeof value !== "object" || Array.isArray(value) || "error" in value) throw new Error("Meta returned an invalid connection response.");
+    return value as Record<string, unknown>;
+  } catch { throw new Error("Meta connection check failed. Reconnect or contact Pronto."); }
+}
+
+export async function exchangeUnifiedCode(code: string, config: PilotMetaConfig, fetchFn = fetch) {
+  const response = await unifiedGraph("oauth/access_token", `${config.appId}|${config.appSecret}`, {
+    query: { client_id: config.appId, client_secret: config.appSecret, redirect_uri: config.redirectUri, code }, fetchFn });
+  if (typeof response.access_token !== "string" || !response.access_token) throw new Error("Meta did not return a connection token.");
+  const token = response.access_token;
+  const debug = await unifiedGraph("debug_token", `${config.appId}|${config.appSecret}`, { query: { input_token: token }, fetchFn });
+  const data = z.object({ is_valid: z.literal(true), app_id: z.literal(config.appId), user_id: z.string().regex(/^\d+$/),
+    scopes: z.array(z.string()), expires_at: z.number().nonnegative(), data_access_expires_at: z.number().nonnegative().optional() }).parse(debug.data);
+  if (!["instagram_basic", "instagram_manage_messages"].every(p => data.scopes.includes(p))) throw new Error("Instagram messaging permission was not granted.");
+  if ([data.expires_at, data.data_access_expires_at].some(exp => exp && exp * 1000 <= Date.now())) throw new Error("Meta connection token is expired.");
+  const business = await unifiedGraph("me", token, { query: { fields: "client_business_id" }, fetchFn });
+  const businessId = z.string().regex(/^\d+$/).parse(business.client_business_id);
+  const accounts = await unifiedGraph("me/assigned_instagram_accounts", token, { query: { fields: "id,username", limit: "2" }, fetchFn });
+  const list = z.array(z.object({ id: z.string().regex(/^\d+$/), username: z.string().min(1).max(100) })).length(1).parse(accounts.data);
+  if (accounts.paging && typeof accounts.paging === "object" && "next" in accounts.paging) throw new Error("Select exactly one Instagram account for this workspace.");
+  return { token, businessId, account: list[0], systemUserId: data.user_id, expiresAt: data.expires_at ? new Date(data.expires_at * 1000).toISOString() : null,
+    dataAccessExpiresAt: data.data_access_expires_at ? new Date(data.data_access_expires_at * 1000).toISOString() : null };
+}
+
+export async function ensureUnifiedSubscription(accountId: string, token: string, appId: string, fetchFn = fetch) {
+  const inspect = async () => {
+    const response = await unifiedGraph(`${accountId}/subscribed_apps`, token, { query: { fields: "id,subscribed_fields", limit: "100" }, fetchFn });
+    const rows = z.array(z.object({ id: z.string().optional(), subscribed_fields: z.array(z.string().regex(/^[a-z_]+$/)) })).parse(response.data);
+    const paging = response.paging as { next?: unknown } | undefined;
+    const own = rows.filter(row => row.id === appId || !row.id && rows.length === 1 && !paging?.next);
+    if (own.length > 1 || !own.length && paging?.next) throw new Error("Meta subscription list is ambiguous.");
+    return own[0]?.subscribed_fields ?? [];
+  };
+  const fields = await inspect();
+  if (!fields.includes("messages")) {
+    const response = await unifiedGraph(`${accountId}/subscribed_apps`, token, { method: "POST", form: { subscribed_fields: [...new Set([...fields, "messages"])].join(",") }, fetchFn });
+    if (response.success !== true) throw new Error("Meta subscription acceptance is uncertain. Check before retrying.");
+    if (!(await inspect()).includes("messages")) throw new Error("Meta subscription could not be confirmed.");
+  }
+}

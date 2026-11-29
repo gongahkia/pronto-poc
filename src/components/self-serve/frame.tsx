@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { pilotSettings } from "@/lib/private-pilot";
 import { customerSimulatorEnabled } from "@/lib/customer-simulator-policy";
 import { DemoQueuePump } from "@/components/demo-queue-pump";
 import { demoBusinessScope } from "@/lib/demo-business";
@@ -38,6 +40,7 @@ export async function SelfServeFrame({
       user.clientId,
     ])
   ).rows[0];
+  const pilot = await pilotSettings(user.clientId);
   return (
     <>
       {user.clientId === demoBusinessScope().clientId &&
@@ -59,6 +62,7 @@ export async function SelfServeFrame({
               }
         }
       >
+        {pilot && <p className="ss-feedback ss-info">{pilot.paused ? "Customer replies are paused." : "Customer replies are enabled."} <Link href="/client/setup">Instagram & setup</Link></p>}
         {children}
       </SelfServeWorkspace>
     </>

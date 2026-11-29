@@ -1,3 +1,5 @@
+import { privatePilotEnabled } from "@/lib/pilot-policy";
+import Link from "next/link";
 import { SelfServeFrame } from "@/components/self-serve/frame";
 import "@/components/self-serve/self-serve.css";
 import { requireUser } from "@/lib/auth";
@@ -40,6 +42,7 @@ export default async function SettingsPage({
         title="Settings"
         description="Your workspace, account and recorded usage."
       />
+      {privatePilotEnabled() && <section className="ss-panel"><h2>Instagram & customer replies</h2><Link className="ss-secondary" href="/client/setup">Set up Pronto</Link></section>}
       <section className="ss-panel">
         <h2>Workspace & account</h2>
         <dl className="ss-settings-details">
