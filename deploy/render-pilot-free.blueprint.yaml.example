@@ -1,0 +1,63 @@
+# Proposed only: verify shared quotas and zero-overage settings before provisioning.
+# Supply the remaining secrets/flags from private-pilot.env.example privately.
+services:
+  - type: web
+    name: pronto-private-pilot
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./deploy/render-pilot.Dockerfile
+    dockerContext: .
+    autoDeployTrigger: 'off'
+    healthCheckPath: /api/health
+    envVars:
+      - key: PRONTO_PRIVATE_PILOT_ENABLED
+        value: '1'
+      - key: PRONTO_DEPLOYMENT_PROFILE
+        value: standard
+      - key: PRONTO_SELF_SERVE_ENABLED
+        value: '1'
+      - key: PRONTO_CUSTOMER_DEMO_ENABLED
+        value: '0'
+      - key: PRONTO_CUSTOMER_SIMULATOR_ENABLED
+        value: '0'
+      - key: PRONTO_DEMO_ONLY_DELIVERY
+        value: '0'
+      - key: PRONTO_USE_MOCK_AI
+        value: '0'
+      - key: PRONTO_WORKER_OUTBOX_INTERVAL_MS
+        value: '15000'
+      - key: PRONTO_WORKER_INBOUND_LIMIT
+        value: '1'
+      - key: PRONTO_WORKER_OUTBOX_LIMIT
+        value: '3'
+      - key: PRONTO_CHOPE_LIVE_READS
+        value: '0'
+      - key: CHOPE_LIVE_READ_APPROVED
+        value: '0'
+      - key: PRONTO_PILOT_INFERENCE_APPROVED
+        sync: false
+      - key: PRONTO_PILOT_META_ENABLED
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_SECRET
+        sync: false
+      - key: PRONTO_SECRETS_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: PRONTO_ENVIRONMENT
+        sync: false
+      - key: PRONTO_PILOT_DATABASE_MARKER
+        sync: false
+      - key: META_APP_ID
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_INSTAGRAM_CONFIG_ID
+        sync: false
+      - key: META_WEBHOOK_VERIFY_TOKEN
+        sync: false
