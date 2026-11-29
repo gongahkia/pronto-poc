@@ -59,7 +59,15 @@ export async function consoleBusinesses(
 export async function consoleOperations(actor: SessionUser) {
   assertConsoleOperator(actor);
   const report = await getOperationsReport();
+  const sources = await query<{
+    status: string;
+    count: string;
+    oldest_at: Date | null;
+  }>(
+    "select status,count(*)::text count,min(created_at) oldest_at from selfserve_sources where deleted_at is null and status in ('processing','failed') group by status",
+  );
   return {
+    sources: sources.rows,
     inbound: report.inbound,
     outbound: report.outbound,
     staff: report.staff,
@@ -68,6 +76,15 @@ export async function consoleOperations(actor: SessionUser) {
     processingMode: report.processingMode,
     stalledInbound: report.stalledInbound,
     unacknowledgedErrors: report.errors.length,
+    errors: report.errors.map(
+      ({ id, clientId, eventName, source, occurredAt }) => ({
+        id,
+        clientId,
+        eventName,
+        source,
+        occurredAt,
+      }),
+    ),
   };
 }
 export type ConsoleAttention = {
@@ -301,4 +318,57 @@ export async function consoleAction(actor: SessionUser, input: unknown) {
     clientId: data.clientId,
   });
   return { status: result.status };
+}
+
+export type ConsoleWork = ConsoleAttention & { conversation_id: string | null };
+export async function consoleWork(actor: SessionUser, clientId?: string) {
+  assertConsoleOperator(actor);
+  if (clientId) z.uuid().parse(clientId);
+  return (
+    await query<ConsoleWork>(
+      `select * from (
+    select j.id,j.client_id,c.name client_name,'inbound' kind,j.status::text,j.created_at,j.conversation_id from inbound_jobs j join clients c on c.id=j.client_id where j.status in ('pending','processing','failed','dead')
+    union all select o.id,o.client_id,c.name,'outbound',o.status::text,o.created_at,o.conversation_id from outbound_messages o join clients c on c.id=o.client_id where o.status in ('pending','sending','failed','uncertain','dead')
+    union all select n.id,n.client_id,c.name,'staff',n.status,n.created_at,e.conversation_id from staff_notification_jobs n join escalations e on e.id=n.escalation_id and e.client_id=n.client_id join clients c on c.id=n.client_id where n.status in ('pending','sending','failed','uncertain','dead')
+    union all select s.id,s.client_id,c.name,'source',s.status,s.created_at,null::uuid from selfserve_sources s join clients c on c.id=s.client_id where s.status in ('pending','processing','failed') and s.deleted_at is null
+    ) work where ($1::uuid is null or client_id=$1) order by case when status in ('failed','dead','uncertain') then 0 else 1 end,created_at desc,id desc limit 100`,
+      [clientId ?? null],
+    )
+  ).rows;
+}
+
+export async function consoleConnections(actor: SessionUser) {
+  assertConsoleOperator(actor);
+  return (
+    await query<{
+      id: string;
+      client_id: string;
+      client_name: string;
+      name: string;
+      status: string;
+      last_health_status: string | null;
+      last_health_check_at: Date | null;
+      connection_state: string | null;
+    }>(
+      `select ch.id,ch.client_id,c.name client_name,ch.name,ch.status,ch.last_health_status,ch.last_health_check_at,ch.settings->>'connectionState' connection_state
+    from channels ch join clients c on c.id=ch.client_id where ch.kind='instagram' order by ch.last_health_check_at desc nulls last,ch.id limit 100`,
+    )
+  ).rows;
+}
+
+export async function consoleInference(actor: SessionUser) {
+  assertConsoleOperator(actor);
+  return (
+    await query<{
+      client_id: string;
+      client_name: string;
+      status: string;
+      response_provider: string | null;
+      created_at: Date;
+    }>(
+      `select distinct on(t.client_id) t.client_id,c.name client_name,t.status,t.response_provider,t.created_at
+    from agent_traces t join clients c on c.id=t.client_id where t.status in ('answered','failed') and t.response_provider is not null and t.response_provider<>'mock'
+    order by t.client_id,t.created_at desc,t.id desc limit 100`,
+    )
+  ).rows;
 }

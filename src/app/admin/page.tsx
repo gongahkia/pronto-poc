@@ -1,7 +1,14 @@
 import Link from "next/link";
 import { requireConsoleOperator } from "@/lib/operator-console-auth";
-import { consoleBusinesses, consoleOperations } from "@/lib/operator-console";
+import {
+  consoleBusinesses,
+  consoleOperations,
+  consoleWork,
+  consoleConnections,
+  consoleInference,
+} from "@/lib/operator-console";
 import { Badge, Metric, Panel, dateLabel } from "@/components/admin/primitives";
+import { WorkList } from "@/components/admin/work-list";
 import { AutoRefresh } from "@/components/auto-refresh";
 export default async function AdminPage({
   searchParams,
@@ -15,14 +22,19 @@ export default async function AdminPage({
     1,
     Math.min(10000, Number.parseInt(params.page ?? "1", 10) || 1),
   );
-  const [businesses, operations] = await Promise.all([
-    consoleBusinesses(actor, q, page),
-    consoleOperations(actor),
-  ]);
+  const [businesses, operations, work, connections, inference] =
+    await Promise.all([
+      consoleBusinesses(actor, q, page),
+      consoleOperations(actor),
+      consoleWork(actor),
+      consoleConnections(actor),
+      consoleInference(actor),
+    ]);
   const queues = [
     ...operations.inbound,
     ...operations.outbound,
     ...operations.staff,
+    ...operations.sources,
   ];
   const queued = queues
     .filter((row) => ["pending", "processing", "sending"].includes(row.status))
@@ -33,50 +45,208 @@ export default async function AdminPage({
   return (
     <>
       <AutoRefresh />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Pilot operations</h1>
-          <p className="mt-2 text-sm text-muted">
-            Business readiness, daily allowances and delivery health.
-          </p>
-        </div>
-        <Link
-          href="/admin/businesses/new"
-          className="ui-button px-4 py-2 text-sm"
+      {(stopped > 0 ||
+        operations.unacknowledgedErrors > 0 ||
+        operations.stalledInbound > 0 ||
+        !operations.workerFresh ||
+        connections.some(
+          (c) =>
+            (c.last_health_status !== null &&
+              c.last_health_status !== "healthy") ||
+            c.connection_state === "revoked" ||
+            c.connection_state === "expired" ||
+            c.connection_state === "subscription_check_required" ||
+            c.connection_state === "disconnected",
+        ) ||
+        inference.some((i) => i.status === "failed") ||
+        work.some((w) => w.status === "failed")) && (
+        <section
+          id="attention"
+          className="ui-panel space-y-4 border-warning p-5"
         >
-          Add business
-        </Link>
+          <h1 className="text-lg font-semibold">Needs attention</h1>
+          <div className="flex flex-wrap gap-4 text-sm text-accent">
+            {!operations.workerFresh && (
+              <a href="#services">Check processing</a>
+            )}
+            {stopped > 0 && <a href="#stopped">{stopped} stopped jobs</a>}
+            {operations.stalledInbound > 0 && (
+              <a href="#work">{operations.stalledInbound} stalled jobs</a>
+            )}
+            {operations.unacknowledgedErrors > 0 && (
+              <a href="#errors">
+                {operations.unacknowledgedErrors >= 25
+                  ? "25+"
+                  : operations.unacknowledgedErrors}{" "}
+                errors
+              </a>
+            )}
+            {work.some((w) => w.kind === "source" && w.status === "failed") && (
+              <a href="#work">Failed uploads</a>
+            )}
+            {connections
+              .filter(
+                (c) =>
+                  (c.last_health_status !== null &&
+                    c.last_health_status !== "healthy") ||
+                  [
+                    "revoked",
+                    "expired",
+                    "subscription_check_required",
+                    "disconnected",
+                  ].includes(c.connection_state ?? ""),
+              )
+              .map((c) => (
+                <Link
+                  key={c.id}
+                  href={`/admin/businesses/${c.client_id}#channel-${c.id}`}
+                >
+                  {c.client_name} · Instagram
+                </Link>
+              ))}
+            {inference
+              .filter((i) => i.status === "failed")
+              .map((i) => (
+                <Link
+                  key={i.client_id}
+                  href={`/admin/businesses/${i.client_id}#work`}
+                >
+                  {i.client_name} · AI replies
+                </Link>
+              ))}
+          </div>
+        </section>
+      )}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <a href="#queued">
+          <Metric label="Queued work" value={queued} />
+        </a>
+        <a href="#stopped">
+          <Metric label="Stopped work" value={stopped} />
+        </a>
+        <a href={operations.errors.length ? "#errors" : "#services"}>
+          <Metric
+            label="Unacknowledged errors"
+            value={
+              operations.unacknowledgedErrors >= 25
+                ? "25+"
+                : operations.unacknowledgedErrors
+            }
+          />
+        </a>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric
-          label="Worker"
-          value={operations.workerFresh ? "Reporting" : "Needs checking"}
-          detail={`Last heartbeat: ${dateLabel(operations.heartbeatAt)}`}
-        />
-        <Metric
-          label="Queued work"
-          value={queued}
-          detail={`${operations.stalledInbound} expired inbound leases`}
-        />
-        <Metric
-          label="Stopped deliveries"
-          value={stopped}
-          detail="Includes failures, uncertain sends and exhausted jobs"
-        />
-        <Metric
-          label="Unacknowledged errors"
-          value={
-            operations.unacknowledgedErrors >= 25
-              ? "25+"
-              : operations.unacknowledgedErrors
-          }
-          detail="Inspect sanitized logs through the operator CLI"
-        />
-      </div>
-      <Panel
-        title="Businesses"
-        description="Allowances below are conservative UTC-day reservations, including unsuccessful model calls."
-      >
+      <section id="services" className="scroll-mt-6">
+        <Panel title="Services">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-line">
+                  <th className="py-3">Service</th>
+                  <th>Status</th>
+                  <th>Last observation</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-b border-line">
+                  <td className="py-3">Application</td>
+                  <td>
+                    <Badge>Responding</Badge>
+                  </td>
+                  <td>Now</td>
+                </tr>
+                <tr className="border-b border-line">
+                  <td className="py-3">Database</td>
+                  <td>
+                    <Badge>Connected</Badge>
+                  </td>
+                  <td>Now</td>
+                </tr>
+                <tr className="border-b border-line">
+                  <td className="py-3">
+                    <a className="text-accent" href="#work">
+                      Message processing
+                    </a>
+                  </td>
+                  <td>
+                    <Badge warning={!operations.workerFresh}>
+                      {operations.workerFresh ? "Active" : "Check worker"}
+                    </Badge>
+                  </td>
+                  <td>{dateLabel(operations.heartbeatAt)}</td>
+                </tr>
+                {inference.length === 0 && (
+                  <tr className="border-b border-line">
+                    <td className="py-3">AI replies</td>
+                    <td>Not observed</td>
+                    <td>—</td>
+                  </tr>
+                )}
+                {inference.map((i) => (
+                  <tr key={i.client_id} className="border-b border-line">
+                    <td className="py-3">
+                      <Link
+                        className="text-accent"
+                        href={`/admin/businesses/${i.client_id}#usage`}
+                      >
+                        AI · {i.client_name}
+                      </Link>
+                    </td>
+                    <td>
+                      <Badge warning={i.status === "failed"}>
+                        {i.status === "answered"
+                          ? "Last reply succeeded"
+                          : "Last reply failed"}
+                      </Badge>
+                    </td>
+                    <td>{dateLabel(i.created_at)}</td>
+                  </tr>
+                ))}
+                {connections.length === 0 && (
+                  <tr>
+                    <td className="py-3">Instagram</td>
+                    <td>Not connected</td>
+                    <td>—</td>
+                  </tr>
+                )}
+                {connections.map((c) => (
+                  <tr key={c.id} className="border-b border-line">
+                    <td className="py-3">
+                      <Link
+                        className="text-accent"
+                        href={`/admin/businesses/${c.client_id}#channel-${c.id}`}
+                      >
+                        Instagram · {c.client_name}
+                      </Link>
+                    </td>
+                    <td>
+                      <Badge
+                        warning={
+                          (c.last_health_status !== null &&
+                            c.last_health_status !== "healthy") ||
+                          [
+                            "expired",
+                            "revoked",
+                            "subscription_check_required",
+                            "disconnected",
+                          ].includes(c.connection_state ?? "")
+                        }
+                      >
+                        {c.connection_state ?? c.status} ·{" "}
+                        {c.last_health_status ?? "Not checked"}
+                      </Badge>
+                    </td>
+                    <td>{dateLabel(c.last_health_check_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-muted">
+            Saved AI and Instagram observations; no live provider probes.
+          </p>
+        </Panel>
+      </section>
+      <Panel title="Businesses">
         <form method="get" className="flex gap-2">
           <label className="sr-only" htmlFor="business-search">
             Search businesses
@@ -136,9 +306,7 @@ export default async function AdminPage({
           ))}
         </div>
         {businesses.length === 0 && (
-          <p className="py-5 text-sm text-muted">
-            No businesses found. Add a confirmed pilot business when ready.
-          </p>
+          <p className="py-5 text-sm text-muted">No businesses found.</p>
         )}
         <div className="flex gap-5 text-sm text-accent">
           {page > 1 && (
@@ -153,6 +321,63 @@ export default async function AdminPage({
           )}
         </div>
       </Panel>
+      <section id="work" className="scroll-mt-6">
+        <Panel title="Work">
+          <div id="stopped" className="scroll-mt-6">
+            <h3 className="mb-3 font-medium">Stopped work</h3>
+            <WorkList
+              items={work.filter((w) =>
+                ["failed", "dead", "uncertain"].includes(w.status),
+              )}
+            />
+          </div>
+          <div id="queued" className="scroll-mt-6">
+            <h3 className="mb-3 font-medium">Queued work</h3>
+            <WorkList
+              items={work.filter(
+                (w) => !["failed", "dead", "uncertain"].includes(w.status),
+              )}
+            />
+          </div>
+          {!work.length && (
+            <p className="text-sm text-muted">No queued or stopped work.</p>
+          )}
+          {work.length === 100 && (
+            <p className="text-xs text-muted">
+              Latest 100 jobs. Open a business for its work.
+            </p>
+          )}
+        </Panel>
+      </section>
+      {operations.errors.length > 0 && (
+        <section id="errors" className="scroll-mt-6">
+          <Panel title="Errors">
+            {operations.errors.map((error) => (
+              <div
+                id={`error-${error.id}`}
+                key={error.id}
+                className="border-b border-line py-3 text-sm"
+              >
+                <p>
+                  {error.eventName} · {error.source}
+                </p>
+                <p className="text-xs text-muted">
+                  {dateLabel(error.occurredAt)}
+                </p>
+                {error.clientId && (
+                  <Link
+                    className="text-accent"
+                    href={`/admin/businesses/${error.clientId}#work`}
+                  >
+                    Affected business
+                  </Link>
+                )}
+                <p className="font-mono text-xs text-muted">{error.id}</p>
+              </div>
+            ))}
+          </Panel>
+        </section>
+      )}
     </>
   );
 }

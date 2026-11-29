@@ -15,6 +15,10 @@ import type { SessionUser } from "@/lib/auth";
 import { configurePrivatePilot } from "@/lib/private-pilot";
 import {
   consoleBusinesses,
+  consoleWork,
+  consoleConnections,
+  consoleInference,
+  consoleOperations,
   consoleBusiness,
   consoleAttention,
   consoleAction,
@@ -131,6 +135,32 @@ suite("private operator console", () => {
       status: "uncertain",
     });
     expect(JSON.stringify(attention)).not.toContain("CANARY");
+  });
+  it("scopes work and projects service observations without sensitive payloads", async () => {
+    const work = await consoleWork(actor, clients[0]);
+    expect(work).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: outbound,
+          client_id: clients[0],
+          conversation_id: conversation,
+        }),
+      ]),
+    );
+    expect(await consoleWork(actor, clients[1])).toHaveLength(0);
+    const connections = (await consoleConnections(actor)).filter(
+      (c) => c.client_id === clients[0],
+    );
+    expect(connections[0]).toMatchObject({
+      id: channel,
+      connection_state: "connected",
+    });
+    const inference = await consoleInference(actor);
+    const operations = await consoleOperations(actor);
+    for (const canary of ["CANARY", "accessToken", "appSecret"])
+      expect(
+        JSON.stringify({ work, connections, inference, operations }),
+      ).not.toContain(canary);
   });
   it("requires a business-scoped transcript and persists an audit before returning minimal messages", async () => {
     await expect(

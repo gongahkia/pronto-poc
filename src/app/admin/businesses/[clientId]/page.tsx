@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireConsoleOperator } from "@/lib/operator-console-auth";
-import { consoleBusiness } from "@/lib/operator-console";
+import { WorkList } from "@/components/admin/work-list";
+import { consoleBusiness, consoleWork } from "@/lib/operator-console";
 import { onboardingRequiredFields } from "@/lib/onboarding";
 import { channelEvidenceKinds } from "@/lib/managed-approvals";
 import { Panel, Badge, Metric, dateLabel } from "@/components/admin/primitives";
@@ -18,7 +19,10 @@ export default async function BusinessPage({
   const actor = await requireConsoleOperator();
   const { clientId } = await params;
   if (!z.uuid().safeParse(clientId).success) notFound();
-  const data = await consoleBusiness(actor, clientId);
+  const [data, work] = await Promise.all([
+    consoleBusiness(actor, clientId),
+    consoleWork(actor, clientId),
+  ]);
   if (!data) notFound();
   const { business, settings, usage, reservation } = data;
   const stagesReady = [
@@ -54,11 +58,11 @@ export default async function BusinessPage({
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Metric
-          label="Calls reserved today (UTC)"
+          label="Calls today (UTC)"
           value={`${reservation.calls} / ${settings?.daily_call_limit ?? "—"}`}
         />
         <Metric
-          label="Tokens reserved today (UTC)"
+          label="Token allowance used (UTC)"
           value={`${Number(reservation.reserved_tokens).toLocaleString()} / ${settings ? Number(settings.daily_token_limit).toLocaleString() : "—"}`}
         />
         <Metric
@@ -75,8 +79,8 @@ export default async function BusinessPage({
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Panel
-          title="Pilot controls"
-          description="New workspaces start paused. Owners resume customer replies in their workspace after activation. Pausing also suppresses queued replies."
+          title="Reply controls"
+          description="Owners enable replies after activation. Pausing also stops queued replies."
         >
           {settings && (
             <p className="text-sm">
@@ -127,7 +131,7 @@ export default async function BusinessPage({
         </Panel>
         <Panel
           title="Owner invitations"
-          description="Each owner accepts a private link and connects their own Instagram account. Creating an invitation does not send an email."
+          description="Private setup links. Email is not sent automatically."
         >
           <ActionForm
             endpoint="/api/operator/workspace-invitations"
@@ -168,9 +172,18 @@ export default async function BusinessPage({
           ))}
         </Panel>
       </div>
+      <section id="work" className="scroll-mt-6">
+        <Panel title="Work">
+          {work.length ? (
+            <WorkList items={work} scoped />
+          ) : (
+            <p className="text-sm text-muted">No queued or stopped work.</p>
+          )}
+        </Panel>
+      </section>
       <Panel
         title="Instagram & channel readiness"
-        description="Activation requires current business approval, operational evidence, health checks and approved onboarding. Recording evidence is an attestation; enter observed results only."
+        description="Connect, verify and activate each account."
       >
         {data.channels.length === 0 && (
           <p className="text-sm text-muted">
@@ -192,6 +205,7 @@ export default async function BusinessPage({
           return (
             <article
               key={channel.id}
+              id={`channel-${channel.id}`}
               className="space-y-4 rounded-xl border border-line p-4"
             >
               <div className="flex flex-wrap justify-between gap-2">
@@ -227,6 +241,11 @@ export default async function BusinessPage({
                   </Badge>
                 ))}
               </div>
+              <ActionForm
+                endpoint="/api/operator/channel-health"
+                values={{ clientId, channelId: channel.id }}
+                label="Check connection"
+              />
               {channel.activation.revision && (
                 <>
                   <details>
@@ -295,7 +314,7 @@ export default async function BusinessPage({
       </Panel>
       <Panel
         title="Business onboarding"
-        description="Save a draft or submit it for owner review. Any change resets approval for that stage. Pronto operators cannot approve on behalf of a business."
+        description="Changes require renewed owner approval."
       >
         {data.stages.map((stage) => {
           const required = onboardingRequiredFields(stage.stage);
@@ -394,36 +413,65 @@ export default async function BusinessPage({
             </div>
           ))}
         </Panel>
-        <Panel
-          title={`Usage · ${usage.month}`}
-          description="Delivered replies and model calls measure different work. Reasoning tokens are included in output tokens; billing rates are not configured."
-        >
-          <p className="text-sm">
-            {usage.generationCalls} generation calls · {usage.internalCalls}{" "}
-            internal calls · {usage.embeddingCalls} embedding calls
-          </p>
-          <p className="text-sm text-muted">
-            Provider input: {usage.providerInputTokens.toLocaleString()} ·
-            output: {usage.providerOutputTokens.toLocaleString()} · reported
-            reasoning:{" "}
-            {usage.reasoningReportedCalls
-              ? usage.reasoningTokens.toLocaleString()
-              : "Unknown"}
-          </p>
-          {usage.breakdown.map((row) => (
-            <div
-              key={row.purpose}
-              className="flex justify-between gap-3 border-b border-line py-2 text-sm"
-            >
-              <span>{row.purpose}</span>
-              <span>{row.calls} calls</span>
+        <section id="usage" className="scroll-mt-6">
+          <Panel
+            title={`Usage · ${usage.month}`}
+            description="Reasoning is included in output tokens. Costs are not configured."
+          >
+            <p className="text-sm">
+              {usage.generationCalls} generation calls · {usage.internalCalls}{" "}
+              internal calls · {usage.embeddingCalls} embedding calls
+            </p>
+            <p className="text-sm text-muted">
+              Provider input: {usage.providerInputTokens.toLocaleString()} ·
+              output: {usage.providerOutputTokens.toLocaleString()} · reported
+              reasoning:{" "}
+              {usage.reasoningReportedCalls
+                ? usage.reasoningTokens.toLocaleString()
+                : "Unknown"}
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th>Calls</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {usage.models.map((model) => (
+                    <tr key={`${model.provider}/${model.model}`}>
+                      <td className="py-2">
+                        {model.provider} · {model.model}
+                      </td>
+                      <td>{model.calls.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
-        </Panel>
+            <p className="text-xs text-muted">
+              {usage.providerReportedCalls} measured calls ·{" "}
+              {usage.estimatedCalls} estimated calls
+            </p>
+            {usage.breakdown.map((row) => (
+              <div
+                key={row.purpose}
+                className="flex justify-between gap-3 border-b border-line py-2 text-sm"
+              >
+                <span>{row.purpose}</span>
+                <span>
+                  {row.calls} calls · {row.inputTokens.toLocaleString()} in /{" "}
+                  {row.outputTokens.toLocaleString()} out
+                </span>
+              </div>
+            ))}
+          </Panel>
+        </section>
       </div>
       <Panel
         title="Conversation support"
-        description="Latest 50 conversation records. Opening a transcript requires a support reason and records your identity in the audit log."
+        description="Latest 50 conversations. Transcript access requires an audited support reason."
       >
         {data.conversations.length === 0 && (
           <p className="text-sm text-muted">No conversations recorded.</p>
@@ -431,6 +479,7 @@ export default async function BusinessPage({
         {data.conversations.map((conversation) => (
           <div
             key={conversation.id}
+            id={`conversation-${conversation.id}`}
             className="rounded-lg border border-line p-4"
           >
             <p className="break-all font-mono text-xs">{conversation.id}</p>
@@ -445,10 +494,7 @@ export default async function BusinessPage({
           </div>
         ))}
       </Panel>
-      <Panel
-        title="Recent audit activity"
-        description="Latest 50 events. Sensitive event details remain in the protected audit store."
-      >
+      <Panel title="Recent audit activity" description="Latest 50 events.">
         {data.audit.map((event) => (
           <div
             key={event.id}

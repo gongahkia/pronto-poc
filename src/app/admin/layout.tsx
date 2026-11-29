@@ -28,29 +28,7 @@ export default async function AdminLayout({
         </div>
       </header>
       <div className="mx-auto max-w-7xl px-4 py-5 sm:px-8">
-        <nav
-          aria-label="Administration"
-          className="mb-7 flex flex-wrap gap-2 text-sm"
-        >
-          {[
-            ["/admin", "Businesses"],
-            ["/admin/attention", "Needs attention"],
-            ["/admin/operators", "Pronto team"],
-          ].map(([href, label]) => (
-            <Link
-              key={href}
-              href={href}
-              className="rounded-lg border border-line bg-panel px-4 py-2 hover:bg-surface-hover"
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
         <main className="space-y-6">{children}</main>
-        <footer className="mt-10 border-t border-line py-4 text-xs text-muted">
-          Private pilot administration · Times shown in Singapore time ·
-          Operational views exclude message content
-        </footer>
       </div>
     </div>
   );
