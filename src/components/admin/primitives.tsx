@@ -47,14 +47,26 @@ export function Metric({
   label,
   value,
   detail,
+  icon,
 }: {
   label: string;
   value: ReactNode;
   detail?: string;
+  icon?: ReactNode;
 }) {
   return (
     <div className="ui-panel p-5">
-      <p className="text-sm text-muted">{label}</p>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-sm text-muted">{label}</p>
+        {icon && (
+          <span
+            aria-hidden="true"
+            className="rounded-lg bg-surface p-2 text-accent"
+          >
+            {icon}
+          </span>
+        )}
+      </div>
       <p className="mt-2 text-2xl font-semibold">{value}</p>
       {detail && <p className="mt-2 text-xs text-muted">{detail}</p>}
     </div>

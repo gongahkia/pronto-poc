@@ -53,8 +53,13 @@ describe("audited support reader privacy", () => {
     });
     fireEvent.click(screen.getByText("Open audited support view"));
     expect(screen.queryByText("PRIVATE DELAYED MESSAGE")).toBeNull();
-    expect((screen.getByLabelText(/Support reason/) as HTMLTextAreaElement).value).toBe("");
-    expect((screen.getByText("Record reason and view messages") as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      (screen.getByLabelText(/Support reason/) as HTMLTextAreaElement).value,
+    ).toBe("");
+    expect(
+      (screen.getByText("Record reason and view messages") as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
   });
   it("clears a displayed transcript on close and shows Singapore timestamps", async () => {
     vi.stubGlobal(
@@ -68,6 +73,14 @@ describe("audited support reader privacy", () => {
                   id: "m",
                   sender_role: "customer",
                   body: "SUPPORT FIXTURE",
+                  created_at: "2026-11-29T00:00:00Z",
+                },
+              ],
+              notes: [
+                {
+                  id: "note",
+                  body: "PRIVATE OWNER NOTE",
+                  author_name: "Owner",
                   created_at: "2026-11-29T00:00:00Z",
                 },
               ],
@@ -87,8 +100,15 @@ describe("audited support reader privacy", () => {
     await waitFor(() =>
       expect(screen.getByText("SUPPORT FIXTURE")).toBeTruthy(),
     );
-    expect(screen.getByText(/8:00 am/)).toBeTruthy();
+    expect(screen.getAllByText(/8:00 am/).length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("complementary", { name: "Private owner notes" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("PRIVATE OWNER NOTE").closest("aside"),
+    ).toBeTruthy();
     fireEvent.click(screen.getByText("Close support view"));
     expect(screen.queryByText("SUPPORT FIXTURE")).toBeNull();
+    expect(screen.queryByText("PRIVATE OWNER NOTE")).toBeNull();
   });
 });
