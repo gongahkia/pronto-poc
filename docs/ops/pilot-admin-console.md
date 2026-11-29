@@ -1,8 +1,10 @@
 # Private pilot administration
 
 Gabe and Keith can use `/admin` to operate multiple private pilot businesses.
-Sign in with an individual operator account, then select **Open Pronto
-administration** from `/account`. Ordinary business accounts cannot open it.
+Sign in with an individual operator account to go directly to `/admin`. The
+private operator entry no longer shows an account chooser or business-inbox
+option. Existing `/account` and access-error URLs redirect private operators to
+the dashboard. Ordinary business accounts cannot open it.
 The old `/operator` frontend remains retired; the authenticated CLI remains
 available for advanced operations.
 

@@ -146,10 +146,11 @@ Restaurant booking enquiries in the real-model path can check Chope and return a
 Private pilot deployments now have an operator-only `/admin` console using the
 existing approval and activation services. Read `docs/ops/pilot-admin-console.md`
 and its linked verification record before rollout. It is disabled on public
-demos; ordinary operator login still opens `/account`. Transcript reads through
+demos; private pilot operators sign in directly to `/admin`, while ordinary
+non-pilot operator deployments retain `/account`. Transcript reads through
 the new console require an audited support reason.
 
-The old HQ operator frontend has been removed under PRON-87. Operator sign-in opens `/account`; administration uses the existing protected APIs through the [authenticated CLI](docs/ops/operator-cli.md). Business approvals, versioned assistant drafts and channel activation gates remain independent. An operator login does not grant access to the business inbox.
+The old HQ operator frontend has been removed under PRON-87. Outside the private pilot, operator sign-in opens `/account`; administration uses the existing protected APIs through the [authenticated CLI](docs/ops/operator-cli.md). Business approvals, versioned assistant drafts and channel activation gates remain independent. An operator login does not grant access to the business inbox.
 
 ## Useful Commands
 

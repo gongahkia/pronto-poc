@@ -38,3 +38,39 @@ by the container's local acceptance results.
 See [the private pilot runbook](private-instagram-pilot.md),
 [the sleeping runtime](private-pilot-free-runtime.md) and
 [the container verification record](../testing/private-pilot-container.md).
+
+## URL layout and Vercel clarification
+
+The existing hosted demo is on Render. Vercel has not been provisioned or verified
+by this work. A provider change does not require a separate admin frontend.
+For either provider, the proposed layout is two independently configured
+application environments, each serving merchant and operator routes:
+
+| Purpose | Production | Pre-production |
+| --- | --- | --- |
+| Sign in | `https://<production-host>/login` | `https://<preprod-host>/login` |
+| Pronto administration | `https://<production-host>/admin` | `https://<preprod-host>/admin` |
+| Business workspace | `https://<production-host>/client` | `https://<preprod-host>/client` |
+| Instagram callback | `https://<production-host>/api/webhooks/instagram` | `https://<preprod-host>/api/webhooks/instagram` |
+
+These are illustrative placeholders, not created domains. Admin is a role and
+route within each deployment. Each environment still needs its own database,
+secrets, stable origin and Meta configuration; a different URL alone is not data
+isolation. The shared public demo remains separate from private merchant data.
+
+Vercel supports Production and Preview deployments in one project, including a
+stable preview branch for staging. [Vercel environments](https://vercel.com/docs/deployments/environments)
+However, the existing pilot has a continuously polling worker, and Vercel's
+current Daemons beta runs only in production environments, with no Preview daemon
+support. For a full worker-backed Vercel pre-production environment, the proposed
+arrangement is a separate pre-production project with its own production
+deployment/daemon, beside the real production project. Our application would mark
+that first project's data as `PRONTO_ENVIRONMENT=staging` despite Vercel calling
+its deployment Production. Admin remains `/admin` in both projects.
+[Vercel Daemons](https://vercel.com/docs/daemons)
+
+This is an architecture proposal only. Vercel daemon configuration, migration of
+our current combined web/worker image, account eligibility, quotas and strict S$0
+budget feasibility have not been accepted or implemented here. The currently
+prepared free-hosting runtime remains the Render container setup. Selecting a
+hosting provider does not authorize a paid plan or automatic upgrades.
