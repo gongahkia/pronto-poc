@@ -1,3 +1,4 @@
+import { OnboardBusinessButton } from "@/components/admin/admin-tools";
 import Link from "next/link";
 import { requireConsoleOperator } from "@/lib/operator-console-auth";
 import {
@@ -246,7 +247,7 @@ export default async function AdminPage({
           </p>
         </Panel>
       </section>
-      <Panel title="Businesses">
+      <Panel title="Businesses" actions={<OnboardBusinessButton/>}>
         <form method="get" className="flex gap-2">
           <label className="sr-only" htmlFor="business-search">
             Search businesses

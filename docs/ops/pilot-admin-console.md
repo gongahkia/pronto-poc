@@ -24,7 +24,7 @@ fixture accounts on a hosted deployment.
 
 Founder/operator creation is API-only through the protected console endpoint
 (`action: create_operator`). Business setup is available through **Onboard
-business** in the admin header; the existing business API/CLI remains supported.
+business** on the dashboard Businesses card; the existing business API/CLI remains supported.
 Founder creation has no screen. Operator creation is audited and passwords are hashed; keep individual founder accounts.
 
 ## Screens and workflow
@@ -177,7 +177,8 @@ checks remain red and no push or hosted update was performed.
 
 ## Dashboard onboarding and command palette (30 November)
 
-Use **Onboard business** from any admin page. Enter the business name and the
+Use **Onboard business** at the top right of the dashboard Businesses card,
+or select it from the command palette on any admin page. Enter the business name and the
 owner's name/email; daily limits have editable defaults. One request creates the
 canonical draft business, private pilot configuration, prepared self-serve
 workspace and owner invitation in one transaction. Replies remain paused. No
@@ -197,7 +198,8 @@ browser retains only the request UUID in session storage; it never persists the
 invitation URL or owner details there. Existing API/CLI creation behaviour is
 preserved through the same extracted creation service.
 
-Open the command palette with **Cmd/Ctrl+K** or the header search button. Type to
+Open the command palette with **Cmd/Ctrl+K**. The visible header search trigger
+is removed; logout uses an accessible icon button at the top right. Type to
 filter actions and find businesses; use Up/Down, Enter and Escape. It includes
 contextual Settings/limits, invitations, connections, usage, support and audit
 navigation. It does not execute pause, activation, retries or other destructive

@@ -25,6 +25,19 @@ type Command = {
   create?: boolean;
   settings?: boolean;
 };
+const OPEN_ONBOARDING = "pronto:admin-onboarding";
+export function OnboardBusinessButton() {
+  return (
+    <button
+      type="button"
+      onClick={() => window.dispatchEvent(new Event(OPEN_ONBOARDING))}
+      className="ui-button inline-flex items-center gap-2 px-3 py-2 text-sm"
+    >
+      <Plus size={16} aria-hidden="true" />
+      Onboard business
+    </button>
+  );
+}
 export function AdminTools() {
   const router = useRouter(),
     pathname = usePathname();
@@ -76,8 +89,15 @@ export function AdminTools() {
         } else showPalette();
       }
     }
+    function startOnboarding() {
+      if (!document.querySelector("dialog[open]")) showOnboard();
+    }
     document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
+    window.addEventListener(OPEN_ONBOARDING, startOnboarding);
+    return () => {
+      document.removeEventListener("keydown", key);
+      window.removeEventListener(OPEN_ONBOARDING, startOnboarding);
+    };
   }, []);
   useEffect(() => {
     if (!open) return;
@@ -248,25 +268,6 @@ export function AdminTools() {
   }
   return (
     <>
-      <button
-        type="button"
-        onClick={showPalette}
-        aria-label="Open command palette"
-        aria-haspopup="dialog"
-        className="inline-flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted"
-      >
-        <Search size={15} aria-hidden="true" />
-        <span className="hidden md:inline">Search or jump to…</span>
-        <kbd className="hidden text-xs sm:inline">⌘ / Ctrl K</kbd>
-      </button>
-      <button
-        type="button"
-        onClick={showOnboard}
-        className="ui-button inline-flex items-center gap-2 px-3 py-2 text-sm"
-      >
-        <Plus size={16} aria-hidden="true" />
-        Onboard business
-      </button>
       <dialog
         ref={palette}
         aria-labelledby={paletteTitle}

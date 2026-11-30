@@ -15,7 +15,10 @@ vi.mock("next/navigation", () => ({
   useRouter: () => nav,
   usePathname: () => nav.pathname,
 }));
-import { AdminTools } from "@/components/admin/admin-tools";
+import {
+  AdminTools,
+  OnboardBusinessButton,
+} from "@/components/admin/admin-tools";
 beforeEach(() => {
   Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
     configurable: true,
@@ -67,7 +70,7 @@ it("offers settings and limits for the current business", async () => {
     vi.fn(async () => Response.json({ businesses: [] })),
   );
   render(<AdminTools />);
-  fireEvent.click(screen.getByRole("button", { name: "Open command palette" }));
+  fireEvent.keyDown(document, { key: "k", ctrlKey: true });
   const input = screen.getByRole("combobox");
   fireEvent.change(input, { target: { value: "allowances" } });
   fireEvent.keyDown(input, { key: "Enter" });
@@ -84,7 +87,12 @@ it("uses one submission and retains its request id after a lost response", async
       }),
     );
   vi.stubGlobal("fetch", fetcher);
-  render(<AdminTools />);
+  render(
+    <>
+      <AdminTools />
+      <OnboardBusinessButton />
+    </>,
+  );
   fireEvent.click(screen.getByRole("button", { name: "Onboard business" }));
   for (const [label, value] of [
     ["Business name", "Test Shop"],

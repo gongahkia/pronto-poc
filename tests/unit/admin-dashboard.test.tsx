@@ -12,7 +12,10 @@ vi.mock("@/lib/operator-console", () => ({
   consoleInference: async () => [],
 }));
 vi.mock("@/components/auto-refresh", () => ({ AutoRefresh: () => null }));
-vi.mock("@/components/admin/admin-tools", () => ({AdminTools:()=> <button>Onboard business</button>}));
+vi.mock("@/components/admin/admin-tools", () => ({
+  AdminTools: () => null,
+  OnboardBusinessButton: () => <button>Onboard business</button>,
+}));
 import AdminPage from "@/app/admin/page";
 import AdminLayout from "@/app/admin/layout";
 afterEach(() => {
@@ -40,6 +43,17 @@ describe("lean admin dashboard", () => {
       }),
     );
     expect(screen.queryByText("Needs attention")).toBeNull();
+    const onboard = screen.getByRole("button", { name: "Onboard business" });
+    expect(onboard.closest("header")).toBeNull();
+    expect(onboard.closest("section")?.querySelector("h2")?.textContent).toBe(
+      "Businesses",
+    );
+    expect(screen.getByRole("button", { name: "Log out" }).textContent).toBe(
+      "",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Open command palette" }),
+    ).toBeNull();
     for (const text of [
       "Pronto team",
       "Add business",

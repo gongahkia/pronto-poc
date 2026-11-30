@@ -1,3 +1,4 @@
+import { LogOut } from "lucide-react";
 import { AdminTools } from "@/components/admin/admin-tools";
 import Link from "next/link";
 import { requireConsoleOperator } from "@/lib/operator-console-auth";
@@ -24,7 +25,14 @@ export default async function AdminLayout({
             <span className="text-muted">{actor.name}</span>
             <form action="/api/auth/logout" method="post">
               <input type="hidden" name="next" value="/admin" />
-              <button className="underline">Log out</button>
+              <button
+                type="submit"
+                aria-label="Log out"
+                title="Log out"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground"
+              >
+                <LogOut size={20} aria-hidden="true" />
+              </button>
             </form>
           </div>
         </div>
