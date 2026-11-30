@@ -23,13 +23,14 @@ procedure on a newly marked empty private database. Never use documented local
 fixture accounts on a hosted deployment.
 
 Founder/operator creation is API-only through the protected console endpoint
-(`action: create_operator`). Business creation remains API/CLI-only through the
-`POST /api/operator/clients` endpoint. Neither has an admin screen. Operator
-creation is audited and passwords are hashed; keep individual founder accounts.
+(`action: create_operator`). Business setup is available through **Onboard
+business** in the admin header; the existing business API/CLI remains supported.
+Founder creation has no screen. Operator creation is audited and passwords are hashed; keep individual founder accounts.
 
 ## Screens and workflow
 
-- `/admin`: business search, three linked work/error cards and a services table.
+- `/admin`: business search, **Onboard business**, a command palette, three linked
+  work/error cards and a services table.
   Needs attention appears only for stopped work, errors, stalled processing,
   a missing worker heartbeat, a recorded AI failure or an Instagram connection
   issue. Services show application/database access, worker heartbeat and saved
@@ -41,8 +42,9 @@ creation is audited and passwords are hashed; keep individual founder accounts.
   and staff access. Overview links to Settings in the top right. Onboarding and
   evidence forms are removed from this UI; the backend approval and activation
   gates remain mandatory through their existing APIs/CLI.
-- `/admin/attention` redirects to the dashboard. Team and business-creation pages
-  are removed; their protected APIs remain available.
+- `/admin/attention` redirects to the dashboard. Team and legacy business-creation
+  pages are removed; the onboarding dialog replaces the latter. Protected APIs
+  remain available.
 
 The offline container businesses are synthetic local fixtures representing future
 merchant workspaces. They are not enrolled real businesses. Saved AI/Instagram
@@ -172,3 +174,46 @@ cover overview icons/Instagram asset, Settings navigation, automatic health
 observations, support modal reads and clearing on close. The full suite recorded
 1,110 passing tests, 211 opt-in skips and the same PDF timeout failure; release
 checks remain red and no push or hosted update was performed.
+
+## Dashboard onboarding and command palette (30 November)
+
+Use **Onboard business** from any admin page. Enter the business name and the
+owner's name/email; daily limits have editable defaults. One request creates the
+canonical draft business, private pilot configuration, prepared self-serve
+workspace and owner invitation in one transaction. Replies remain paused. No
+model call, channel activation, email delivery or Meta authorisation occurs.
+Copy the private invitation and share it with that owner. Acceptance now lands
+on `/client/setup`; newly created workspaces need no separate Prepare click.
+The owner still supplies facts, reviews behaviour, consents in Meta and explicitly
+starts replies after real acceptance/activation. These steps are not preapproved.
+
+`POST /api/operator/onboarding-business` requires an authenticated private-pilot
+operator, same-origin POST and validated fields. A UUID request id doubles as the
+new business id. Transaction advisory locking and an audited input fingerprint
+allow retrying the same request without another business. A successful retry
+replaces the previous unused invitation; share the latest link. Mismatched retry
+details are rejected. An invitation failure rolls the whole creation back. The
+browser retains only the request UUID in session storage; it never persists the
+invitation URL or owner details there. Existing API/CLI creation behaviour is
+preserved through the same extracted creation service.
+
+Open the command palette with **Cmd/Ctrl+K** or the header search button. Type to
+filter actions and find businesses; use Up/Down, Enter and Escape. It includes
+contextual Settings/limits, invitations, connections, usage, support and audit
+navigation. It does not execute pause, activation, retries or other destructive
+actions directly. It does not open over another support/invitation dialog.
+`GET /api/operator/business-search` returns only id/name for up to 20 businesses,
+with operator/private-pilot checks and private no-store caching. The layout uses
+the [Linear command-menu convention](https://linear.app/docs/editor).
+
+Verification: focused keyboard/recovery/auth tests, canonical business creation,
+private-pilot and invitation database regressions passed. The full ordinary suite
+passed **1,117 tests**, with **213 opt-in skips**; the previously reported PDF
+timeout did not recur in this run. It was not changed or given a larger timeout.
+Typecheck, lint and the production Docker build passed. T3 snapshot attempts
+failed twice with “The browser is not producing screenshot frames”; local
+headless Chromium then verified admin onboarding, keyboard navigation, business
+search, responsive layouts, owner setup landing, paused replies and role denial.
+Evidence is in ignored `output/admin-onboarding/`. The fresh synthetic preview is
+`http://localhost:3091`, managed by `pronto-pilot-admin-preview.service`.
+No push, hosted deployment or genuine Meta/model acceptance is included.

@@ -92,7 +92,7 @@ credentials as the web app. The runtime includes the established document/OCR
 tools. Database-backed inbound/outbound and self-serve jobs progress without an
 open browser. The separate 15-second heartbeat continues during model work.
 
-Apply migrations through **067**, using the migration/owner connection before
+Apply migrations through **068**, using the migration/owner connection before
 starting the new app. Do not use the `migration` Docker target: it is tied to
 the protected demo. Run `pnpm migrate` explicitly against the verified private
 database through its migration connection. Never seed a hosted database.
@@ -137,9 +137,10 @@ Use the existing authenticated `pnpm admin` CLI. Use private JSON files as
 `--json-file`/`--form-file` and save responses with `--output-file`; avoid printing
 invitation URLs into a shared terminal/log. API operations:
 
-The private [admin console](pilot-admin-console.md) exposes this workflow at
-`/admin`, including business setup, invitations, evidence and activation. The
-protected APIs below remain available for the CLI.
+The private [admin console](pilot-admin-console.md) has an **Onboard business**
+button that combines business creation, limits, workspace preparation and owner
+invitation. Evidence and activation remain protected API/CLI operations. The
+individual APIs below remain available for existing tooling.
 
 1. `/api/operator/clients` creates a draft business and its existing agent,
    triage, voice and onboarding records. Use the documented form fields. Omit

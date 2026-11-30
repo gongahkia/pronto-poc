@@ -74,3 +74,33 @@ our current combined web/worker image, account eligibility, quotas and strict S$
 budget feasibility have not been accepted or implemented here. The currently
 prepared free-hosting runtime remains the Render container setup. Selecting a
 hosting provider does not authorize a paid plan or automatic upgrades.
+
+
+## 30 November clarification
+
+The intended providers remain Render, Neon and Groq. Admin and merchant routes
+share one private application deployment; the command palette/onboarding flow
+adds no hosting service or paid dependency. Preserve the existing public demo.
+Using the same provider accounts is compatible with separate private services
+and databases, subject to actual account limits and spend controls. No such
+hosted resource was created by this work. Local staging can continue while the
+final genuine hosted DM/cold-start acceptance is pending.
+
+Render's Free hours are shared across the workspace (750 per month), not a
+separate allowance per web service. [Render Free](https://render.com/docs/free)
+Neon currently advertises multiple Free projects, but their actual compute,
+storage and account eligibility must still be checked. [Neon pricing](https://neon.com/pricing)
+No complete S$0 guarantee follows from selecting Free plans. The strict S$0
+budget, lack of paid upgrades and accepted wake delay are unchanged.
+
+Keith should confirm the exact Meta app and Unified Login configuration,
+current mode, `instagram_basic`/`instagram_manage_messages` access levels,
+App Review and business-verification/Tech Provider requirements still pending,
+and correct OAuth/webhook setup once the private HTTPS origin exists. This is
+an app-access review; Meta Verified is a separate paid subscription product.
+[Meta App Review](https://developers.facebook.com/documentation/instagram-platform/app-review),
+[Meta Verified](https://secure.facebook.com/business/tools/meta-verified-for-business).
+We have not verified the complete current pricing/eligibility of Keith's account
+or any additional Meta product. Do not buy a badge, agent product, partner service
+or hosting upgrade as part of this implementation. Genuine live delivery remains
+the final acceptance step, as Gabe requested.
