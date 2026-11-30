@@ -13,19 +13,20 @@ export async function pilotSettings(clientId: string, db: Queryable = { query },
   if (!privatePilotEnabled()) return null;
   return (await db.query<PilotSettings>(`select * from private_pilot_settings where client_id=$1${lock ? " for share" : ""}`, [clientId])).rows[0] ?? null;
 }
-export async function configurePrivatePilot(actor: SessionUser, input: unknown) {
+export async function configurePrivatePilot(actor: SessionUser, input: unknown, connection?: Queryable) {
   requirePrivatePilot();
   if (actor.role !== "operator") throw new Error("Operator access is required.");
   const data = z.object({ clientId: z.uuid(), dailyCallLimit: z.number().int().min(1).max(10000),
     dailyTokenLimit: z.number().int().min(1000).max(100000000) }).parse(input);
-  await transaction(async db => {
+  const save = async (db: Queryable) => {
     const channels = await db.query("select id from channels where client_id=$1 and status='active'", [data.clientId]);
     if (channels.rowCount) throw new Error("Pause existing customer channels before provisioning the private pilot.");
     await db.query(`insert into private_pilot_settings(client_id,daily_call_limit,daily_token_limit) values($1,$2,$3)
       on conflict(client_id) do update set daily_call_limit=$2,daily_token_limit=$3,updated_at=now()`, [data.clientId, data.dailyCallLimit, data.dailyTokenLimit]);
     await recordAuditLog({ clientId: data.clientId, actorUserId: actor.userId, action: "pilot.configured", targetType: "client", targetId: data.clientId,
       metadata: { dailyCallLimit: data.dailyCallLimit, dailyTokenLimit: data.dailyTokenLimit } }, db);
-  });
+  };
+  return connection ? save(connection) : transaction(save);
 }
 export async function pilotExecutionProfile(clientId: string): Promise<AiExecutionProfile | null> {
   const settings = await pilotSettings(clientId);

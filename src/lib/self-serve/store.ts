@@ -115,8 +115,8 @@ export async function queueJob(
     )
   ).rows[0].id;
 }
-export async function initializeSelfServe(clientId: string, actorId: string) {
-  return transaction(async (db) => {
+export async function initializeSelfServe(clientId: string, actorId: string, connection?: Queryable) {
+  const save = async (db: Queryable) => {
     const client = (
       await db.query<{
         id: string;
@@ -197,7 +197,8 @@ export async function initializeSelfServe(clientId: string, actorId: string) {
       },
       db,
     );
-  });
+  };
+  return connection ? save(connection) : transaction(save);
 }
 export async function snapshot(clientId: string) {
   const [settings, sources, rules, conflicts, jobs, instagram] = await Promise.all([

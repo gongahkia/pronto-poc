@@ -1,3 +1,4 @@
+import { onboardBusiness } from "@/lib/operator-onboarding";
 import { addSupportNote } from "@/lib/business-support-notes";
 import { pollConsoleHealth } from "@/lib/operator-health-poll";
 import * as channelHealth from "@/lib/channels/health";
@@ -236,13 +237,24 @@ suite("private operator console", () => {
       await pollConsoleHealth(actor, { clientId: clients[0], id: channel }),
     ).toEqual({ checked: false });
     expect(check).toHaveBeenCalledOnce();
-    await query("update channels set last_health_check_at=now()-interval '2 minutes' where client_id=$1 and id=$2",[clients[0],channel]);
+    await query(
+      "update channels set last_health_check_at=now()-interval '2 minutes' where client_id=$1 and id=$2",
+      [clients[0], channel],
+    );
     check.mockRejectedValue(new Error("PRIVATE PROVIDER ERROR"));
-    await Promise.all([pollConsoleHealth(actor,{clientId:clients[0],id:channel}),pollConsoleHealth(actor,{clientId:clients[0],id:channel})]);
+    await Promise.all([
+      pollConsoleHealth(actor, { clientId: clients[0], id: channel }),
+      pollConsoleHealth(actor, { clientId: clients[0], id: channel }),
+    ]);
     expect(check).toHaveBeenCalledTimes(2);
-    const observed=await query("select last_health_status,last_health_error from channels where client_id=$1 and id=$2",[clients[0],channel]);
+    const observed = await query(
+      "select last_health_status,last_health_error from channels where client_id=$1 and id=$2",
+      [clients[0], channel],
+    );
     expect(observed.rows[0].last_health_status).toBe("degraded");
-    expect(JSON.stringify(observed.rows)).not.toContain("PRIVATE PROVIDER ERROR");
+    expect(JSON.stringify(observed.rows)).not.toContain(
+      "PRIVATE PROVIDER ERROR",
+    );
 
     await expect(
       pollConsoleHealth(actor, { clientId: clients[1], id: channel }),
@@ -253,6 +265,81 @@ suite("private operator console", () => {
         { clientId: clients[0], id: channel },
       ),
     ).rejects.toThrow();
+  });
+  it("onboards a paused prepared business atomically and safely retries a lost response", async () => {
+    const id = randomUUID();
+    clients.push(id);
+    const input = {
+      requestId: id,
+      name: "新店",
+      ownerName: "Owner",
+      ownerEmail: id + "@onboard.invalid",
+      dailyCallLimit: 25,
+      dailyTokenLimit: 30000,
+    };
+    const first = await onboardBusiness(actor, input);
+    expect(first.clientId).toBe(id);
+    const setting = await query(
+      "select paused,daily_call_limit,daily_token_limit from private_pilot_settings where client_id=$1",
+      [id],
+    );
+    expect(setting.rows[0]).toMatchObject({
+      paused: true,
+      daily_call_limit: 25,
+      daily_token_limit: "30000",
+    });
+    expect(
+      (
+        await query(
+          "select enabled from selfserve_settings where client_id=$1",
+          [id],
+        )
+      ).rows[0].enabled,
+    ).toBe(true);
+    expect(
+      (await query("select id from channels where client_id=$1", [id]))
+        .rowCount,
+    ).toBe(0);
+    const retry = await onboardBusiness(actor, input);
+    expect(retry.clientId).toBe(id);
+    expect(retry.invitation.token).not.toBe(first.invitation.token);
+    expect(
+      (await query("select id from clients where id=$1", [id])).rowCount,
+    ).toBe(1);
+    const invites = await query(
+      "select id,token_hash,revoked_at from workspace_invitations where client_id=$1",
+      [id],
+    );
+    expect(invites.rowCount).toBe(2);
+    expect(invites.rows.filter((i) => !i.revoked_at)).toHaveLength(1);
+    expect(JSON.stringify(invites.rows)).not.toContain(retry.invitation.token);
+    await expect(
+      onboardBusiness(actor, { ...input, name: "Changed details" }),
+    ).rejects.toThrow("differ");
+  });
+  it("rolls back the complete business setup when the invited email already has an account", async () => {
+    const id = randomUUID();
+    clients.push(id);
+    const email = (
+      await query<{ email: string }>("select email from users where id=$1", [
+        actor.userId,
+      ])
+    ).rows[0].email;
+    await expect(
+      onboardBusiness(actor, {
+        requestId: id,
+        name: "Rollback fixture",
+        ownerName: "Owner",
+        ownerEmail: email,
+      }),
+    ).rejects.toThrow("already has an account");
+    expect(
+      (await query("select id from clients where id=$1", [id])).rowCount,
+    ).toBe(0);
+    expect(
+      (await query("select id from audit_logs where client_id=$1", [id]))
+        .rowCount,
+    ).toBe(0);
   });
   it("requires a business-scoped transcript and persists an audit before returning minimal messages", async () => {
     await expect(

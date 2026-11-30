@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { SessionUser } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
-import { transaction } from "@/lib/db";
+import { transaction, type Queryable } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { requirePrivatePilot } from "@/lib/pilot-policy";
 import { staffCapabilities } from "@/lib/staff-permissions";
@@ -12,11 +12,11 @@ const digest = (token: string) => createHash("sha256").update(token).digest("hex
 const identity = z.object({ clientId: z.uuid(), email: z.email().max(254).transform(v => v.toLowerCase()),
   name: z.string().trim().min(1).max(100) });
 
-export async function inviteWorkspaceOwner(actor: SessionUser, input: unknown) {
+export async function inviteWorkspaceOwner(actor: SessionUser, input: unknown, connection?: Queryable) {
   requirePrivatePilot();
   if (actor.role !== "operator") throw new Error("Operator access is required.");
   const data = identity.parse(input), token = randomBytes(32).toString("base64url");
-  return transaction(async db => {
+  const save = async (db: Queryable) => {
     const business = await db.query("select id from clients where id=$1 for update", [data.clientId]);
     if (!business.rowCount) throw new Error("Business not found.");
     if ((await db.query("select id from users where email=$1", [data.email])).rowCount)
@@ -30,7 +30,8 @@ export async function inviteWorkspaceOwner(actor: SessionUser, input: unknown) {
       action: "workspace.owner_invited", targetType: "invitation", targetId: saved.rows[0].id,
       metadata: { expiresAt: saved.rows[0].expires_at } }, db);
     return { id: saved.rows[0].id, expiresAt: saved.rows[0].expires_at, token };
-  });
+  };
+  return connection ? save(connection) : transaction(save);
 }
 
 export async function revokeWorkspaceInvitation(actor: SessionUser, clientId: string, id: string) {
