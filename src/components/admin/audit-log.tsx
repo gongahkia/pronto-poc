@@ -20,7 +20,7 @@ export function AuditLog({ events }: { events: Event[] }) {
         .includes(search.toLowerCase()),
   );
   return (
-    <Panel title="Audit log">
+    <Panel id="audit" title="Audit log">
       <div className="flex flex-wrap gap-3">
         <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-line px-3">
           <Search size={16} className="text-muted" aria-hidden="true" />

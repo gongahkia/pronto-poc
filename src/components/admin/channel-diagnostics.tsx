@@ -74,7 +74,7 @@ export function ChannelDiagnostics({
     };
   }, [clientId, ids, router]);
   return (
-    <Panel title="Connections">
+    <Panel id="connections" title="Connections">
       <div className="flex items-center gap-2 text-xs text-muted">
         <RefreshCw
           size={13}

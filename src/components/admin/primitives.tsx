@@ -11,13 +11,15 @@ export function Panel({
   title,
   children,
   description,
+  id,
 }: {
   title: string;
   children: ReactNode;
   description?: string;
+  id?: string;
 }) {
   return (
-    <section className="ui-panel min-w-0 space-y-4 p-5 sm:p-6">
+    <section id={id} className="scroll-mt-6 ui-panel min-w-0 space-y-4 p-5 sm:p-6">
       <div>
         <h2 className="text-lg font-semibold">{title}</h2>
         {description && (

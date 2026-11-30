@@ -28,7 +28,7 @@ export function WorkspaceInvitation() {
           body: JSON.stringify({ token: token.current, email: form.get("email"), password: form.get("password") }) });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error);
-        router.push("/client/home");
+        router.push("/client/setup");
       } catch (failure) { setError(failure instanceof Error ? failure.message : "Unable to join. Try again."); }
       finally { setBusy(false); }
     }}>

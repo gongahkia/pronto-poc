@@ -12,6 +12,7 @@ vi.mock("@/lib/operator-console", () => ({
   consoleInference: async () => [],
 }));
 vi.mock("@/components/auto-refresh", () => ({ AutoRefresh: () => null }));
+vi.mock("@/components/admin/admin-tools", () => ({AdminTools:()=> <button>Onboard business</button>}));
 import AdminPage from "@/app/admin/page";
 import AdminLayout from "@/app/admin/layout";
 afterEach(() => {

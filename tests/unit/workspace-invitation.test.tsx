@@ -14,6 +14,6 @@ it("keeps the invitation secret through Strict Mode effect replay and removes it
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "owner@fixture.invalid" } });
   fireEvent.change(screen.getByLabelText(/Password/), { target: { value: "fixture-private-password" } });
   fireEvent.submit(screen.getByRole("button", { name: "Join workspace" }).closest("form")!);
-  await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/client/home"));
+  await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/client/setup"));
   expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toMatchObject({ token, email: "owner@fixture.invalid" });
 });

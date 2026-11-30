@@ -78,7 +78,7 @@ export default async function BusinessSettings({
           </details>
         </Panel>
         <Panel
-          title="Owner invitations"
+          id="invitations" title="Owner invitations"
           description="Private setup links. Email is not sent automatically."
         >
           <ActionForm

@@ -14,6 +14,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Too many attempts. Try again in 15 minutes." }, { status: 429 });
     const user = await acceptWorkspaceInvitation(input);
     await establishSession(user);
-    return NextResponse.json({ ok: true, next: "/client/home" }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ ok: true, next: "/client/setup" }, { headers: { "Cache-Control": "no-store" } });
   } catch { return NextResponse.json({ error: "Invitation is unavailable. Check your invited email, a password of 12–128 characters, and the invitation expiry." }, { status: 400 }); }
 }

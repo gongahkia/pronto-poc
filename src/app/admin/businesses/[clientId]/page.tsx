@@ -145,7 +145,7 @@ export default async function BusinessPage({
         </Panel>
       </section>
       <Panel
-        title="Conversation support"
+        id="support" title="Conversation support"
         description="Latest 50 conversations. Transcript access requires an audited support reason."
       >
         {data.conversations.length === 0 && (

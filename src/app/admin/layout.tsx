@@ -1,3 +1,4 @@
+import { AdminTools } from "@/components/admin/admin-tools";
 import Link from "next/link";
 import { requireConsoleOperator } from "@/lib/operator-console-auth";
 export const dynamic = "force-dynamic";
@@ -18,7 +19,8 @@ export default async function AdminLayout({
           <Link href="/admin" className="text-xl font-semibold tracking-tight">
             Pronto Admin
           </Link>
-          <div className="flex items-center gap-4 text-sm">
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <AdminTools />
             <span className="text-muted">{actor.name}</span>
             <form action="/api/auth/logout" method="post">
               <input type="hidden" name="next" value="/admin" />
