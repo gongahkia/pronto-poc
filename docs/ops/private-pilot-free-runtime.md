@@ -13,11 +13,11 @@ is `deploy/render-pilot-free.blueprint.yaml.example`. Supply all private setting
 from `deploy/private-pilot.env.example`, with a separate verified database, the
 nonowner runtime role, TLS and approved real inference. The blueprint deliberately
 leaves credentials and approvals unset. Do not use it until spend controls and
-remaining shared quotas have been verified. Apply migrations through 067 and
+remaining shared quotas have been verified. Apply migrations through 068 and
 bootstrap the operator separately before starting the container.
 
 The image runs `scripts/pilot-web-runtime.ts` (also available as `pnpm pilot:serve`
-inside the prepared image). Before listening or running the worker, it validates
+inside the prepared image). In normal mode, before listening or running the worker, it validates
 the complete private production environment and database identity. The supervisor
 starts the standalone web server in `/app/web` and `scripts/worker.ts` in `/app`,
 with separate processes and two-connection pools. Either process exiting causes
@@ -25,6 +25,47 @@ the other to stop and the container to exit with failure. Platform SIGTERM/SIGIN
 stops both; a process that has not stopped after 20 seconds receives SIGKILL.
 No automatic migration, seed, workspace creation or model call is part of startup.
 The worker may make approved model calls once it starts draining saved jobs.
+
+### HTTPS staging while Meta is pending
+
+Create a separate Docker web service on Render Free and a separate Neon Free
+project only after checking the account quotas and overage settings described
+below. Use the same Dockerfile and `/api/health` service health check. Select the
+reviewed branch and disable automatic deploys. Leave the existing public demo
+and Instagram test service in place. Follow the [database and operator setup
+runbook](private-instagram-pilot.md#environment-separation) through migrations,
+the staging database comment, the restricted runtime role and operator
+bootstrap. Use the assigned HTTPS staging origin for `APP_BASE_URL`.
+
+Override these values in the private Render service using the other private
+settings from `deploy/private-pilot.env.example`:
+
+```dotenv
+PRONTO_ENVIRONMENT=staging
+PRONTO_PILOT_STAGING_SETUP=1
+PRONTO_PILOT_META_ENABLED=0
+PRONTO_PILOT_INFERENCE_APPROVED=0
+```
+
+Leave provider credentials unset. Setup mode starts just the web process and
+still requires the staging database marker, verified TLS and restricted role.
+Check that `/api/health` returns 200, `/login` loads, `/admin` requires operator
+sign-in and the Instagram webhook returns 404. Expect 503 from
+`/api/readiness`, which still checks the full processing requirements. Use
+synthetic setup data until the external prerequisites are met.
+
+After the first founder signs in, create the second operator through
+`pnpm admin request /api/operator/console --json-file <private-json-path>`.
+The private JSON contains `action: "create_operator"`, `name`, `email` and a
+unique 16–128 character `password`. Use private credentials and verify each
+founder's sign-in separately.
+
+Once the Meta staging configuration and provider are ready for an agreed
+tester run, set `PRONTO_PILOT_STAGING_SETUP=0`, supply the staging credentials
+and enable the two provider flags. Redeploy and check `/api/readiness` and
+worker health. Keep the existing Instagram test app's callback on its current
+service. The new staging callbacks are for the separate staging Meta
+configuration. See the [Meta setup checklist](private-instagram-pilot.md#meta-setup-and-owner-connection).
 
 The existing worker owns inbound generation, outbox retries, knowledge jobs,
 connection expiry, staff notifications and lease maintenance. No new anonymous

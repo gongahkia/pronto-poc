@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 
-// fail the container if either service exits; never leave a web-only pilot alive.
+// fail the container if any supervised service exits.
 export function supervisePilotProcesses(
   commands: Array<{ name: string; args: string[]; cwd?: string }>,
   graceMs = 20_000,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { query } from "@/lib/db";
-import { assertPrivatePilotEnvironment } from "@/lib/private-pilot-health";
+import { assertPrivatePilotEnvironment, assertPrivatePilotStagingSetup } from "@/lib/private-pilot-health";
 vi.mock("@/lib/db", () => ({ query: vi.fn() }));
 beforeEach(() => {
   for (const [key, value] of Object.entries({ PRONTO_PRIVATE_PILOT_ENABLED: "1", PRONTO_DEPLOYMENT_PROFILE: "standard", PRONTO_SELF_SERVE_ENABLED: "1",
@@ -14,6 +14,33 @@ beforeEach(() => {
   vi.mocked(query).mockResolvedValue({ rows: [{ matches: true, privileged: false }], rowCount: 1, command: "SELECT", oid: 0, fields: [] });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
+
+function configureStagingSetup() {
+  vi.stubEnv("PRONTO_PILOT_STAGING_SETUP", "1");
+  vi.stubEnv("PRONTO_PILOT_META_ENABLED", "0");
+  vi.stubEnv("PRONTO_PILOT_INFERENCE_APPROVED", "0");
+  vi.stubEnv("GROQ_API_KEY", undefined);
+  vi.stubEnv("META_APP_SECRET", undefined);
+}
+
+it("allows the staging setup without provider credentials and rejects live readiness", async () => {
+  configureStagingSetup();
+  await expect(assertPrivatePilotStagingSetup()).resolves.toBeUndefined();
+  await expect(assertPrivatePilotEnvironment()).rejects.toThrow("live processing");
+});
+
+it.each([
+  ["PRONTO_ENVIRONMENT", "production"],
+  ["PRONTO_PILOT_META_ENABLED", "1"],
+  ["PRONTO_PILOT_INFERENCE_APPROVED", "1"],
+  ["PRONTO_CUSTOMER_DEMO_ENABLED", "1"],
+])("rejects staging setup with unsafe %s", async (key, value) => {
+  configureStagingSetup();
+  vi.stubEnv(key, value);
+  await expect(assertPrivatePilotStagingSetup()).rejects.toThrow();
+  expect(query).not.toHaveBeenCalled();
+});
+
 it("requires a private identity, least-privilege role and complete production configuration", async () => {
   await expect(assertPrivatePilotEnvironment()).resolves.toBeUndefined();
   vi.mocked(query).mockResolvedValue({ rows: [{ matches: false, privileged: false }], rowCount: 1, command: "SELECT", oid: 0, fields: [] });

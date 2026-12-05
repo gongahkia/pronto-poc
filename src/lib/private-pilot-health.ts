@@ -3,12 +3,25 @@ import { privatePilotEnabled } from "@/lib/pilot-policy";
 import { pilotMetaConfig } from "@/lib/channels/instagram-unified";
 
 export async function assertPrivatePilotEnvironment() {
+  if (process.env.PRONTO_PILOT_STAGING_SETUP === "1" ||
+      process.env.PRONTO_PILOT_INFERENCE_APPROVED !== "1" || !process.env.GROQ_API_KEY || !pilotMetaConfig())
+    throw new Error("Private pilot live processing configuration is incomplete.");
+  await assertPrivatePilotIsolation();
+}
+
+export async function assertPrivatePilotStagingSetup() {
+  if (process.env.PRONTO_PILOT_STAGING_SETUP !== "1" || process.env.PRONTO_ENVIRONMENT !== "staging" ||
+      process.env.PRONTO_PILOT_META_ENABLED !== "0" || process.env.PRONTO_PILOT_INFERENCE_APPROVED !== "0")
+    throw new Error("Setup mode is reserved for staging with Meta and inference disabled.");
+  await assertPrivatePilotIsolation();
+}
+
+async function assertPrivatePilotIsolation() {
   if (!privatePilotEnabled() || process.env.PRONTO_DEPLOYMENT_PROFILE !== "standard" ||
       process.env.PRONTO_SELF_SERVE_ENABLED !== "1" || process.env.PRONTO_CUSTOMER_SIMULATOR_ENABLED !== "0" ||
       process.env.PRONTO_CUSTOMER_DEMO_ENABLED !== "0" || process.env.PRONTO_DEMO_ONLY_DELIVERY !== "0" ||
       process.env.PRONTO_HOSTED_INSTAGRAM === "1" || process.env.PRONTO_DEMO_INSTAGRAM_ENABLED === "1" ||
-      process.env.PRONTO_USE_MOCK_AI !== "0" || process.env.PRONTO_PILOT_INFERENCE_APPROVED !== "1" ||
-      process.env.PRONTO_DISABLE_TENANT_SQL_GATE === "1" || !process.env.GROQ_API_KEY || !pilotMetaConfig())
+      process.env.PRONTO_USE_MOCK_AI !== "0" || process.env.PRONTO_DISABLE_TENANT_SQL_GATE === "1")
     throw new Error("Private pilot runtime configuration is incomplete or mixed with a demo profile.");
   for (const name of ["AUTH_SECRET", "PRONTO_SECRETS_KEY"]) {
     const value = process.env[name] ?? "";

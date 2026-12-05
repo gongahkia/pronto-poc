@@ -1,28 +1,30 @@
 import { resolve } from "node:path";
-import { assertPrivatePilotEnvironment } from "../src/lib/private-pilot-health";
+import { assertPrivatePilotEnvironment, assertPrivatePilotStagingSetup } from "../src/lib/private-pilot-health";
 import { getPool } from "../src/lib/db";
 import { supervisePilotProcesses } from "./pilot-processes";
 
 try {
-  // validate the private database identity before starting any processing loop.
-  await assertPrivatePilotEnvironment();
+  const setup = process.env.PRONTO_PILOT_STAGING_SETUP === "1";
+  if (setup) await assertPrivatePilotStagingSetup();
+  else await assertPrivatePilotEnvironment();
   await getPool().end();
+  const worker = {
+    name: "worker",
+    args: [
+      "--max-old-space-size=112",
+      "--conditions=react-server",
+      "--import",
+      "tsx",
+      "scripts/worker.ts",
+    ],
+  };
   process.exitCode = await supervisePilotProcesses([
     {
       name: "web",
       args: ["--max-old-space-size=240", resolve("web/server.js")],
       cwd: resolve("web"),
     },
-    {
-      name: "worker",
-      args: [
-        "--max-old-space-size=112",
-        "--conditions=react-server",
-        "--import",
-        "tsx",
-        "scripts/worker.ts",
-      ],
-    },
+    ...(setup ? [] : [worker]),
   ]);
 } catch {
   console.error(
