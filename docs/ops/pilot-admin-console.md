@@ -35,7 +35,11 @@ Founder creation has no screen. Operator creation is audited and passwords are h
   a missing worker heartbeat, a recorded AI failure or an Instagram connection
   issue. Services show application/database access, worker heartbeat and saved
   AI/Instagram observations, without provider probes. Refresh is every 20 seconds
-  while visible and not editing. The same queries run locally and when hosted.
+  while visible and not editing. In staging setup mode the worker shows
+  **Disabled for staging**. Open **Logs** in Services for the latest saved
+  errors, deliveries and selected setup changes, refreshed every 20 seconds while
+  the log is visible. Raw message text and provider details stay out of the
+  log. The same queries run locally and when hosted.
 - `/admin/businesses/<UUID>`: four icon metrics, scoped work, automatically
   checked connections, usage, chat/owner-note support and searchable audit rows.
 - `/admin/businesses/<UUID>/settings`: reply pause/allowances, owner invitations

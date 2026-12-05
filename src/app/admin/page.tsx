@@ -9,6 +9,7 @@ import {
   consoleInference,
 } from "@/lib/operator-console";
 import { Badge, Metric, Panel, dateLabel } from "@/components/admin/primitives";
+import { ServiceLog } from "@/components/admin/service-log";
 import { WorkList } from "@/components/admin/work-list";
 import { AutoRefresh } from "@/components/auto-refresh";
 export default async function AdminPage({
@@ -43,13 +44,16 @@ export default async function AdminPage({
   const stopped = queues
     .filter((row) => ["failed", "uncertain", "dead"].includes(row.status))
     .reduce((sum, row) => sum + Number(row.count), 0);
+  const stagingSetup = process.env.PRONTO_ENVIRONMENT === "staging" &&
+    process.env.PRONTO_PILOT_STAGING_SETUP === "1";
+  const workerNeedsAttention = !stagingSetup && !operations.workerFresh;
   return (
     <>
       <AutoRefresh />
       {(stopped > 0 ||
         operations.unacknowledgedErrors > 0 ||
         operations.stalledInbound > 0 ||
-        !operations.workerFresh ||
+        workerNeedsAttention ||
         connections.some(
           (c) =>
             (c.last_health_status !== null &&
@@ -67,7 +71,7 @@ export default async function AdminPage({
         >
           <h1 className="text-lg font-semibold">Needs attention</h1>
           <div className="flex flex-wrap gap-4 text-sm text-accent">
-            {!operations.workerFresh && (
+            {workerNeedsAttention && (
               <a href="#services">Check processing</a>
             )}
             {stopped > 0 && <a href="#stopped">{stopped} stopped jobs</a>}
@@ -137,7 +141,7 @@ export default async function AdminPage({
         </a>
       </div>
       <section id="services" className="scroll-mt-6">
-        <Panel title="Services">
+        <Panel title="Services" actions={<ServiceLog />}>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
@@ -169,11 +173,11 @@ export default async function AdminPage({
                     </a>
                   </td>
                   <td>
-                    <Badge warning={!operations.workerFresh}>
-                      {operations.workerFresh ? "Active" : "Check worker"}
+                    <Badge warning={workerNeedsAttention}>
+                      {stagingSetup ? "Disabled for staging" : operations.workerFresh ? "Active" : "Check worker"}
                     </Badge>
                   </td>
-                  <td>{dateLabel(operations.heartbeatAt)}</td>
+                  <td>{stagingSetup ? "—" : dateLabel(operations.heartbeatAt)}</td>
                 </tr>
                 {inference.length === 0 && (
                   <tr className="border-b border-line">
@@ -242,9 +246,6 @@ export default async function AdminPage({
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-muted">
-            Saved AI and Instagram observations; no live provider probes.
-          </p>
         </Panel>
       </section>
       <Panel title="Businesses" actions={<OnboardBusinessButton/>}>

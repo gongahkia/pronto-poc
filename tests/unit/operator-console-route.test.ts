@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   actor: vi.fn(),
   support: vi.fn(),
+  serviceLog: vi.fn(),
   action: vi.fn(),
   create: vi.fn(),
 }));
 vi.mock("@/lib/auth", () => ({ getSessionUser: mocks.actor }));
 vi.mock("@/lib/operator-console", () => ({
   readSupportTranscript: mocks.support,
+  consoleServiceLog: mocks.serviceLog,
   consoleAction: mocks.action,
   createConsoleOperator: mocks.create,
 }));
@@ -32,20 +34,34 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 describe("console mutation boundary", () => {
   it("rejects cross-origin, anonymous and merchant requests without running actions", async () => {
-    expect((await POST(request({}, "https://evil.invalid"))).status).toBe(403);
+    const action = { action: "service_log" };
+    expect((await POST(request(action, "https://evil.invalid"))).status).toBe(403);
     mocks.actor.mockResolvedValue(null);
-    expect((await POST(request({}))).status).toBe(401);
+    expect((await POST(request(action))).status).toBe(401);
     mocks.actor.mockResolvedValue({ role: "client", clientId: "merchant" });
-    expect((await POST(request({ clientId: "other" }))).status).toBe(403);
+    expect((await POST(request(action))).status).toBe(403);
     expect(mocks.action).not.toHaveBeenCalled();
     expect(mocks.support).not.toHaveBeenCalled();
     expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.serviceLog).not.toHaveBeenCalled();
   });
   it("disables console actions on the shared public demo", async () => {
     mocks.actor.mockResolvedValue({ role: "operator" });
     vi.stubEnv("PRONTO_CUSTOMER_DEMO_ENABLED", "1");
-    expect((await POST(request({ action: "support" }))).status).toBe(404);
+    expect((await POST(request({ action: "service_log" }))).status).toBe(404);
     expect(mocks.support).not.toHaveBeenCalled();
+    expect(mocks.serviceLog).not.toHaveBeenCalled();
+  });
+  it("serves the log with the operator session and private caching", async () => {
+    const actor = { role: "operator", userId: "real-actor", clientId: null };
+    const entries = [{ id: "event", event: "outbound.sent" }];
+    mocks.actor.mockResolvedValue(actor);
+    mocks.serviceLog.mockResolvedValue(entries);
+    const response = await POST(request({ action: "service_log" }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({ entries });
+    expect(mocks.serviceLog).toHaveBeenCalledWith(actor);
   });
   it("uses the session identity, keeps support results private and sanitizes service errors", async () => {
     const actor = { role: "operator", userId: "real-actor", clientId: null };

@@ -88,6 +88,49 @@ export async function consoleOperations(actor: SessionUser) {
     ),
   };
 }
+
+export type ServiceLogEntry = {
+  id: string;
+  client_id: string | null;
+  source: string;
+  event: string;
+  level: "info" | "warning" | "error";
+  occurred_at: Date | string;
+};
+
+export async function consoleServiceLog(actor: SessionUser) {
+  assertConsoleOperator(actor);
+  const actions = [
+    "pilot.operator_bootstrapped",
+    "operator.created",
+    "workspace.onboarded",
+    "workspace.invitation_accepted",
+    "pilot.paused",
+    "pilot.resumed",
+    "instagram.connection_saved",
+    "instagram.disconnected",
+    "instagram.expired",
+    "instagram.revoked",
+    "instagram.subscription_check_required",
+    "channel.activated_by_operator",
+    "outbound.retry_requested",
+  ];
+  // select operational codes and references without loading raw bodies or metadata
+  return (await query<ServiceLogEntry>(
+    `select * from (
+      (select id, client_id, source, event_name as event, severity as level, occurred_at
+       from error_events order by occurred_at desc, id desc limit 50)
+      union all
+      (select id, client_id, 'audit', action, 'info', created_at
+       from audit_logs where action = any($1::text[]) order by created_at desc, id desc limit 50)
+      union all
+      (select id, client_id, 'outbound', 'outbound.sent', 'info', updated_at
+       from outbound_messages where status = 'sent' order by updated_at desc, id desc limit 50)
+    ) events order by occurred_at desc, id desc limit 50`,
+    [actions],
+  )).rows;
+}
+
 export type ConsoleAttention = {
   id: string;
   client_id: string;

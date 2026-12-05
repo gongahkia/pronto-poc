@@ -6,6 +6,7 @@ import { assertSameOrigin } from "@/lib/http/csrf";
 import { privatePilotEnabled } from "@/lib/pilot-policy";
 import {
   consoleAction,
+  consoleServiceLog,
   createConsoleOperator,
   readSupportTranscript,
 } from "@/lib/operator-console";
@@ -27,6 +28,8 @@ export async function POST(request: Request) {
     const input = await request.json();
     if (input.action === "poll_health")
       return response(await pollConsoleHealth(actor, input));
+    if (input.action === "service_log")
+      return response({ entries: await consoleServiceLog(actor) });
     if (input.action === "support")
       return response(await readSupportTranscript(actor, input));
     if (input.action === "create_operator")

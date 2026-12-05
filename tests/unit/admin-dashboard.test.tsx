@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ operations: vi.fn(), work: vi.fn() }));
 vi.mock("@/lib/operator-console-auth", () => ({
@@ -18,9 +18,13 @@ vi.mock("@/components/admin/admin-tools", () => ({
 }));
 import AdminPage from "@/app/admin/page";
 import AdminLayout from "@/app/admin/layout";
+import { ServiceLog } from "@/components/admin/service-log";
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 const normal = () => ({
   inbound: [],
@@ -63,6 +67,46 @@ describe("lean admin dashboard", () => {
       expect(screen.queryByText(text)).toBeNull();
     expect(screen.getByRole("table")).toBeTruthy();
     expect(screen.getByText("Instagram")).toBeTruthy();
+    const services = screen.getByRole("heading", { name: "Services" }).closest("section")!;
+    expect(within(services).getByRole("button", { name: "Logs" })).toBeTruthy();
+    expect(within(services).queryByText("Saved AI and Instagram observations; no live provider probes.")).toBeNull();
+  });
+  it("shows the worker as disabled during staging setup and warns during normal processing", async () => {
+    mocks.operations.mockResolvedValue({ ...normal(), workerFresh: false, heartbeatAt: null });
+    mocks.work.mockResolvedValue([]);
+    vi.stubEnv("PRONTO_ENVIRONMENT", "staging");
+    vi.stubEnv("PRONTO_PILOT_STAGING_SETUP", "1");
+    const dashboard = render(await AdminPage({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByText("Disabled for staging")).toBeTruthy();
+    expect(screen.queryByText("Needs attention")).toBeNull();
+
+    vi.stubEnv("PRONTO_PILOT_STAGING_SETUP", "0");
+    dashboard.rerender(await AdminPage({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByText("Check worker")).toBeTruthy();
+    expect(screen.getByText("Needs attention")).toBeTruthy();
+  });
+  it("refreshes the service log only while it is open", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn(async () => Response.json({
+      entries: [{ id: "event", client_id: null, event: "outbound.sent", source: "outbound", level: "info", occurred_at: "2026-12-05T00:00:00.000Z" }],
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    const { container } = render(<ServiceLog />);
+    const dialog = container.querySelector("dialog")!;
+    dialog.showModal = () => dialog.setAttribute("open", "");
+    dialog.close = () => {
+      dialog.removeAttribute("open");
+      dialog.dispatchEvent(new Event("close"));
+    };
+    expect(fetcher).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Logs" })));
+    expect(screen.getByText("outbound.sent")).toBeTruthy();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Close service log" }));
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
   it("links an actual failure to its affected business and job", async () => {
     mocks.operations.mockResolvedValue({

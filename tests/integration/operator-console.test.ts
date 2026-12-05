@@ -23,6 +23,7 @@ import {
   consoleConnections,
   consoleInference,
   consoleOperations,
+  consoleServiceLog,
   consoleBusiness,
   consoleAttention,
   consoleAction,
@@ -139,6 +140,33 @@ suite("private operator console", () => {
       status: "uncertain",
     });
     expect(JSON.stringify(attention)).not.toContain("CANARY");
+  });
+  it("lists service errors, deliveries and setup events without their payloads", async () => {
+    const error = randomUUID();
+    const audit = randomUUID();
+    await query(
+      "insert into audit_logs(id,client_id,actor_user_id,action,target_type,metadata,created_at) values($1,$2,$3,'instagram.connection_saved','channel','{\"debug\":\"AUDIT CANARY\"}',now()-interval '2 seconds')",
+      [audit, clients[0], actor.userId],
+    );
+    await query(
+      "update outbound_messages set status='sent',updated_at=now()-interval '1 second' where id=$1",
+      [outbound],
+    );
+    await query(
+      "insert into error_events(id,client_id,event_name,source,message,metadata) values($1,$2,'outbox.flush_failed','outbound','RAW ERROR CANARY','{\"debug\":\"ERROR METADATA CANARY\"}')",
+      [error, clients[0]],
+    );
+    try {
+      const entries = (await consoleServiceLog(actor)).filter((row) => [error, outbound, audit].includes(row.id));
+      expect(entries.map(({ event, level }) => ({ event, level }))).toEqual([
+        { event: "outbox.flush_failed", level: "error" },
+        { event: "outbound.sent", level: "info" },
+        { event: "instagram.connection_saved", level: "info" },
+      ]);
+      expect(JSON.stringify(entries)).not.toContain("CANARY");
+    } finally {
+      await query("delete from error_events where id=$1", [error]);
+    }
   });
   it("scopes work and projects service observations without sensitive payloads", async () => {
     const work = await consoleWork(actor, clients[0]);
