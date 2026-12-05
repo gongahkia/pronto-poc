@@ -3,17 +3,36 @@ import { z } from "zod";
 import { appBaseUrl, metaGraphVersion } from "@/lib/env";
 import { privatePilotEnabled } from "@/lib/pilot-policy";
 
+const metaEnvironment = z.object({
+  PRONTO_PILOT_META_ENABLED: z.literal("1"),
+  META_APP_ID: z.string().regex(/^\d+$/),
+  META_APP_SECRET: z.string().min(16),
+  META_INSTAGRAM_CONFIG_ID: z.string().regex(/^\d+$/),
+  META_WEBHOOK_VERIFY_TOKEN: z.string().min(32),
+});
+
+export function inspectPilotMetaConfig() {
+  if (!privatePilotEnabled()) return { config: null, invalidSettings: ["private pilot deployment flags"] };
+  const parsed = metaEnvironment.safeParse(process.env);
+  if (!parsed.success) {
+    return { config: null, invalidSettings: parsed.error.issues.map(({ path }) => String(path[0])) };
+  }
+  const base = URL.parse(appBaseUrl());
+  if (!base || base.username || base.password || base.pathname !== "/" || base.search || base.hash ||
+      (process.env.NODE_ENV === "production" && base.protocol !== "https:")) {
+    return { config: null, invalidSettings: ["APP_BASE_URL"] };
+  }
+  return { invalidSettings: [], config: {
+    appId: parsed.data.META_APP_ID,
+    appSecret: parsed.data.META_APP_SECRET,
+    configId: parsed.data.META_INSTAGRAM_CONFIG_ID,
+    verifyToken: parsed.data.META_WEBHOOK_VERIFY_TOKEN,
+    redirectUri: `${base.origin}/api/client/instagram-unified/callback`,
+  } };
+}
+
 export function pilotMetaConfig() {
-  if (!privatePilotEnabled() || process.env.PRONTO_PILOT_META_ENABLED !== "1") return null;
-  const parsed = z.object({ appId: z.string().regex(/^\d+$/), appSecret: z.string().min(16),
-    configId: z.string().regex(/^\d+$/), verifyToken: z.string().min(32) }).safeParse({
-    appId: process.env.META_APP_ID, appSecret: process.env.META_APP_SECRET,
-    configId: process.env.META_INSTAGRAM_CONFIG_ID, verifyToken: process.env.META_WEBHOOK_VERIFY_TOKEN });
-  if (!parsed.success) return null;
-  const base = new URL(appBaseUrl());
-  if (base.username || base.password || base.pathname !== "/" || base.search || base.hash ||
-      (process.env.NODE_ENV === "production" && base.protocol !== "https:")) return null;
-  return { ...parsed.data, redirectUri: `${base.origin}/api/client/instagram-unified/callback` };
+  return inspectPilotMetaConfig().config;
 }
 export type PilotMetaConfig = NonNullable<ReturnType<typeof pilotMetaConfig>>;
 export const nonceHash = (nonce: string) => createHash("sha256").update(nonce).digest("hex");

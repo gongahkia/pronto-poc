@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { assertPrivatePilotEnvironment, assertPrivatePilotStagingSetup } from "../src/lib/private-pilot-health";
+import { assertPrivatePilotEnvironment, assertPrivatePilotStagingSetup, PrivatePilotStartupError } from "../src/lib/private-pilot-health";
 import { getPool } from "../src/lib/db";
 import { supervisePilotProcesses } from "./pilot-processes";
 
@@ -26,12 +26,11 @@ try {
     },
     ...(setup ? [] : [worker]),
   ]);
-} catch {
+} catch (error) {
   console.error(
-    "Private pilot startup rejected. Check the marked private environment and runtime configuration.",
+    "Private pilot startup rejected.",
+    error instanceof PrivatePilotStartupError ? error.message : "Check the marked private environment and runtime configuration.",
   );
-  await getPool()
-    .end()
-    .catch(() => {});
+  await Promise.resolve().then(() => getPool().end()).catch(() => {});
   process.exitCode = 1;
 }

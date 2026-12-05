@@ -48,6 +48,22 @@ it("requires a private identity, least-privilege role and complete production co
   vi.mocked(query).mockResolvedValue({ rows: [{ matches: true, privileged: true }], rowCount: 1, command: "SELECT", oid: 0, fields: [] });
   await expect(assertPrivatePilotEnvironment()).rejects.toThrow("role");
 });
+
+it("names missing or malformed live settings without including their values", async () => {
+  vi.stubEnv("GROQ_API_KEY", undefined);
+  vi.stubEnv("META_APP_SECRET", "private-value");
+  vi.stubEnv("META_INSTAGRAM_CONFIG_ID", "copied-label");
+  const failure = await assertPrivatePilotEnvironment().catch((error: Error) => error.message);
+  expect(failure).toBe("Private pilot live processing configuration is incomplete. Check META_APP_SECRET, META_INSTAGRAM_CONFIG_ID, GROQ_API_KEY.");
+  expect(query).not.toHaveBeenCalled();
+});
+
+it("reports an unavailable database without including the connection error", async () => {
+  vi.mocked(query).mockRejectedValue(new Error("raw connection detail"));
+  const failure = await assertPrivatePilotEnvironment().catch((error: Error) => error.message);
+  expect(failure).toBe("Database identity check could not connect or run. Check the private DATABASE_URL and runtime role.");
+});
+
 it.each([
   ["PRONTO_CUSTOMER_DEMO_ENABLED", "1"], ["PRONTO_CUSTOMER_SIMULATOR_ENABLED", "1"], ["PRONTO_USE_MOCK_AI", "1"],
   ["PRONTO_PILOT_INFERENCE_APPROVED", "0"], ["AUTH_SECRET", "weak"], ["DATABASE_URL", "postgres://runtime@db.fixture.invalid/pilot?sslmode=disable"],
