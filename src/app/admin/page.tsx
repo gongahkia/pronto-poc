@@ -10,6 +10,7 @@ import {
 } from "@/lib/operator-console";
 import { Badge, Metric, Panel, dateLabel } from "@/components/admin/primitives";
 import { ServiceLog } from "@/components/admin/service-log";
+import { EnvironmentStatusDialog } from "@/components/admin/environment-status";
 import { WorkList } from "@/components/admin/work-list";
 import { AutoRefresh } from "@/components/auto-refresh";
 export default async function AdminPage({
@@ -141,7 +142,12 @@ export default async function AdminPage({
         </a>
       </div>
       <section id="services" className="scroll-mt-6">
-        <Panel title="Services" actions={<ServiceLog />}>
+        <Panel title="Services" actions={
+          <div className="flex flex-wrap gap-2">
+            <EnvironmentStatusDialog />
+            <ServiceLog />
+          </div>
+        }>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>

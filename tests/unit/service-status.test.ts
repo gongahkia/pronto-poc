@@ -52,4 +52,12 @@ describe('service status without inference',()=>{
  it('does not publish malformed deployment environment values',async()=>{
   vi.stubEnv('RENDER_GIT_COMMIT','SECRET_TOKEN');expect((await getServiceStatus()).revision).toBeNull();
  });
+ it('publishes only safe pilot metadata and omits it on the shared demo',async()=>{
+  vi.stubEnv('PRONTO_PRIVATE_PILOT_ENABLED','1');
+  vi.stubEnv('PRONTO_ENVIRONMENT','staging');
+  vi.stubEnv('PRONTO_PILOT_STAGING_SETUP','1');
+  expect(await (await GET()).json()).not.toHaveProperty('pilot');
+  vi.stubEnv('PRONTO_CUSTOMER_DEMO_ENABLED','0');
+  expect(await (await GET()).json()).toHaveProperty('pilot',{environment:'staging',setupMode:true});
+ });
 });

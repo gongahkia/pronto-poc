@@ -18,6 +18,7 @@ vi.mock("@/components/admin/admin-tools", () => ({
 }));
 import AdminPage from "@/app/admin/page";
 import AdminLayout from "@/app/admin/layout";
+import { EnvironmentStatusDialog } from "@/components/admin/environment-status";
 import { ServiceLog } from "@/components/admin/service-log";
 afterEach(() => {
   cleanup();
@@ -69,7 +70,33 @@ describe("lean admin dashboard", () => {
     expect(screen.getByText("Instagram")).toBeTruthy();
     const services = screen.getByRole("heading", { name: "Services" }).closest("section")!;
     expect(within(services).getByRole("button", { name: "Logs" })).toBeTruthy();
+    expect(within(services).getByRole("button", { name: "Environments" })).toBeTruthy();
     expect(within(services).queryByText("Saved AI and Instagram observations; no live provider probes.")).toBeNull();
+  });
+  it("checks both environments on open and refresh and keeps deploy status separate from runtime", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn(async () => Response.json({
+      checkedAt: "2026-12-05T00:00:00.000Z",
+      environments: [
+        { environment: "staging", runtime: { state: "checked", application: "Responding", database: "Connected", processing: "Setup mode", revision: "a".repeat(40), adminUrl: "https://stage.example.com/admin" }, deployment: { state: "checked", label: "Build failed", warning: true, revision: "b".repeat(40), createdAt: "2026-12-05T00:00:00.000Z" } },
+        { environment: "production", runtime: { state: "no_origin" }, deployment: { state: "not_configured" } },
+      ],
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    const { container } = render(<EnvironmentStatusDialog />);
+    const dialog = container.querySelector("dialog")!;
+    dialog.showModal = () => dialog.setAttribute("open", "");
+    expect(fetcher).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Environments" })));
+    expect(screen.getByRole("heading", { name: "Preprod" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Production" })).toBeTruthy();
+    for (const text of ["Responding", "Setup mode", "Build failed", "No app URL configured"])
+      expect(screen.getByText(text)).toBeTruthy();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Refresh" })));
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
   it("shows the worker as disabled during staging setup and warns during normal processing", async () => {
     mocks.operations.mockResolvedValue({ ...normal(), workerFresh: false, heartbeatAt: null });

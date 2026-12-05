@@ -3,10 +3,12 @@ const mocks = vi.hoisted(() => ({
   actor: vi.fn(),
   support: vi.fn(),
   serviceLog: vi.fn(),
+  environments: vi.fn(),
   action: vi.fn(),
   create: vi.fn(),
 }));
 vi.mock("@/lib/auth", () => ({ getSessionUser: mocks.actor }));
+vi.mock("@/lib/operator-environments", () => ({ getEnvironmentStatus: mocks.environments }));
 vi.mock("@/lib/operator-console", () => ({
   readSupportTranscript: mocks.support,
   consoleServiceLog: mocks.serviceLog,
@@ -33,8 +35,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 describe("console mutation boundary", () => {
-  it("rejects cross-origin, anonymous and merchant requests without running actions", async () => {
-    const action = { action: "service_log" };
+  it.each(["service_log", "environment_status"])("rejects cross-origin, anonymous and merchant requests for %s", async (name) => {
+    const action = { action: name };
     expect((await POST(request(action, "https://evil.invalid"))).status).toBe(403);
     mocks.actor.mockResolvedValue(null);
     expect((await POST(request(action))).status).toBe(401);
@@ -44,13 +46,26 @@ describe("console mutation boundary", () => {
     expect(mocks.support).not.toHaveBeenCalled();
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.serviceLog).not.toHaveBeenCalled();
+    expect(mocks.environments).not.toHaveBeenCalled();
   });
   it("disables console actions on the shared public demo", async () => {
     mocks.actor.mockResolvedValue({ role: "operator" });
     vi.stubEnv("PRONTO_CUSTOMER_DEMO_ENABLED", "1");
     expect((await POST(request({ action: "service_log" }))).status).toBe(404);
+    expect((await POST(request({ action: "environment_status" }))).status).toBe(404);
     expect(mocks.support).not.toHaveBeenCalled();
     expect(mocks.serviceLog).not.toHaveBeenCalled();
+    expect(mocks.environments).not.toHaveBeenCalled();
+  });
+  it("serves environment status privately and takes no targets from the request", async () => {
+    mocks.actor.mockResolvedValue({ role: "operator" });
+    const report = { environments: [], checkedAt: "2026-12-05T00:00:00.000Z" };
+    mocks.environments.mockResolvedValue(report);
+    const response = await POST(request({ action: "environment_status", origin: "https://elsewhere.example.com" }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual(report);
+    expect(mocks.environments).toHaveBeenCalledWith();
   });
   it("serves the log with the operator session and private caching", async () => {
     const actor = { role: "operator", userId: "real-actor", clientId: null };

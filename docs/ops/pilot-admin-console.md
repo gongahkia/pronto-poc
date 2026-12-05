@@ -41,6 +41,9 @@ Founder creation has no screen. Operator creation is audited and passwords are h
   the log is visible. **Copy logs** copies the displayed entries as JSON lines.
   Raw message text and provider details stay out of the log. The same queries
   run locally and when hosted.
+  **Environments** checks preprod and production on open and on **Refresh**.
+  It shows application response, database reachability, processing readiness,
+  the running commit, and the latest Render deploy when configured.
 - `/admin/businesses/<UUID>`: four icon metrics, scoped work, automatically
   checked connections, usage, chat/owner-note support and searchable audit rows.
 - `/admin/businesses/<UUID>/settings`: reply pause/allowances, owner invitations
@@ -80,6 +83,30 @@ in their own workspace.
 **Pause customer replies** uses the existing business pause service and suppresses
 pending/failed queued work. The console offers no resume shortcut. Pausing cannot
 recall a send already accepted by an external provider.
+
+## Environment monitoring
+
+Each private deployment serves `/admin` for operators and `/client` for
+business staff. Preprod (`PRONTO_ENVIRONMENT=staging`) and production use
+their own application services, databases and sign-ins.
+
+The dialog takes the current environment's HTTPS origin from `APP_BASE_URL`.
+Set `PRONTO_ADMIN_STAGING_ORIGIN` or `PRONTO_ADMIN_PRODUCTION_ORIGIN` on the
+other deployment to check it too. A local admin can set both to check the hosted
+environments. Each target must run the version that identifies its private
+environment in `/api/status`. The checks use `/api/status` and `/api/readiness`.
+Staging setup mode shows **Setup mode** while the worker and providers are off.
+A check can wake a sleeping service. Retry if it takes longer than the probe
+timeout. Checks run on demand and make no calls to Meta or the AI provider.
+
+To see the latest build or deploy attempt, set `PRONTO_RENDER_DEPLOYS_READ_KEY`
+as a server secret with only **Deploys → Read** permission. Render supplies
+`RENDER_SERVICE_ID` for the current service. Set
+`PRONTO_ADMIN_STAGING_RENDER_SERVICE_ID` or
+`PRONTO_ADMIN_PRODUCTION_RENDER_SERVICE_ID` for the other service. The newest
+attempt can fail while a previous commit keeps serving requests, so the dialog
+shows the two separately. Runtime checks still work without a Render key.
+[Render API key permissions](https://render.com/docs/api-keys#deploys)
 
 ## Support and recovery boundaries
 

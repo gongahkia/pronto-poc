@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { enterTenantContext } from "@/lib/tenant-context";
 import { assertSameOrigin } from "@/lib/http/csrf";
 import { privatePilotEnabled } from "@/lib/pilot-policy";
+import { getEnvironmentStatus } from "@/lib/operator-environments";
 import {
   consoleAction,
   consoleServiceLog,
@@ -30,6 +31,8 @@ export async function POST(request: Request) {
       return response(await pollConsoleHealth(actor, input));
     if (input.action === "service_log")
       return response({ entries: await consoleServiceLog(actor) });
+    if (input.action === "environment_status")
+      return response(await getEnvironmentStatus());
     if (input.action === "support")
       return response(await readSupportTranscript(actor, input));
     if (input.action === "create_operator")
