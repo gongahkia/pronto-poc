@@ -1,14 +1,14 @@
 # Environment inventory
 
-First audited on 29 November 2026. The private Neon databases were provisioned
-and verified on 5 December 2026. The private web services are pending.
+First audited on 29 November 2026. The private Neon databases and private
+Render staging service were verified on 5 December 2026.
 
 | Environment | Verified state | Data and access |
 | --- | --- | --- |
 | Local development | Supported by existing setup/preview commands. No personal `.env` or `.env.local` was present during this audit. | Disposable fixtures and mock/offline providers; not real merchant data. |
 | Local private container staging | The actual private image is built locally. `pnpm pilot:container:check` creates its own database, TLS credentials and restricted runtime role, then tests the production runtime. | `NODE_ENV=production`, `PRONTO_ENVIRONMENT=staging`, a unique private staging database marker and synthetic accounts. Fixtures are removed on normal completion; optional preview mode keeps them only until stopped. |
 | Hosted shared public demo | The health and status endpoints responded successfully during this audit. Reported revision: `bd73009fe1c72b55d3d713d3f87206e772cc1191`. | Existing protected public-demo configuration and history. It is separate from the private pilot code on the local feature branch. |
-| Hosted private staging | `pronto-staging` Neon Free project in Singapore, PostgreSQL 18 with migrations 001–068. Private Render service pending. | Empty workspace database with a staging marker and a restricted runtime role. |
+| Hosted private staging | [Pronto staging](https://pronto-staging.onrender.com/login) on Render Free in Singapore, revision `ffebe1a`, automatic deploys off. Separate `pronto-staging` Neon Free project with migrations 001–068. | Founder operator accounts verified. Setup mode keeps Meta, inference and the worker disabled. |
 | Hosted private pilot production | `pronto-production` Neon Free project in Singapore, PostgreSQL 18 with migrations 001–068. Private Render service pending. | Empty workspace database with a production marker and a restricted runtime role. |
 
 Both Neon runtime connections passed verified TLS and the Pronto database
@@ -22,9 +22,12 @@ Public checks were read-only requests to
 database health plus saved model outcomes. It explicitly made no fresh provider
 probe. These requests do not establish current live Groq or Meta acceptance.
 
-The two founder admin contacts remain in ignored private local setup material.
-They have not become hosted accounts simply because their addresses are saved.
-Local container accounts use `.invalid` fixture emails instead.
+Both founders reached `/admin` after signing in to staging. Anonymous access
+redirected to login. Staging liveness returned 200, live processing readiness
+returned 503, and the Instagram webhook and unpublished policy URLs returned
+404. The founder sign-in files are stored outside Git under
+`output/private-pilot/render-staging/` with owner-only permissions. Local
+container accounts use `.invalid` fixture emails.
 
 ## Required separation before private hosting
 

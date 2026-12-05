@@ -55,6 +55,13 @@ sign-in and the Instagram webhook returns 404. Expect 503 from
 `/api/readiness`, which still checks the full processing requirements. Use
 synthetic setup data until the external prerequisites are met.
 
+On 5 December 2026, the Free Singapore staging service went live at
+`https://pronto-staging.onrender.com` on revision `ffebe1a`. The workspace
+Billing page showed Hobby with no payment method and sufficient included usage
+for the initial build. The hosted setup checks passed. See the
+[environment inventory](environments.md) for the verified login and endpoint
+results.
+
 After the first founder signs in, create the second operator through
 `pnpm admin request /api/operator/console --json-file <private-json-path>`.
 The private JSON contains `action: "create_operator"`, `name`, `email` and a
@@ -182,4 +189,5 @@ Before hosted activation:
 5. Verify shared free quotas and provider billing controls, hosted backups and
    restore, then complete the existing merchant/Meta approvals before activation.
 
-No deployment or genuine cold-start acceptance has been performed here.
+Genuine Instagram cold-start acceptance and private production deployment
+remain pending.
