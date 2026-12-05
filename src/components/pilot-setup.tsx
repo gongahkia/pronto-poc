@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-export type PilotSetupProps = { paused: boolean; prepared: boolean; metaConfigured: boolean; connectionResult?: string;
+export type PilotSetupProps = { paused: boolean; prepared: boolean; metaConfigured: boolean; connectionResult?: string; showWelcome?: boolean;
   channels: { id: string; name: string; status: string; username: string; state: string; revision: string; approved: boolean }[];
   stages: { stage: string; state: string; revision: number; details: Record<string, unknown>; evidence: Record<string, unknown> }[] };
 export function PilotSetup(props: PilotSetupProps) {
@@ -20,7 +20,16 @@ export function PilotSetup(props: PilotSetupProps) {
     finally { setBusy(false); }
   }
   return <div className="grid gap-6">
-    <section className="ss-panel"><h2>Your Instagram connection</h2>
+    {props.showWelcome && <section className="ss-panel" aria-labelledby="pilot-welcome-heading">
+      <h2 id="pilot-welcome-heading">Welcome to Pronto</h2>
+      <ol className="list-decimal space-y-2 pl-5 text-sm">
+        <li><strong>Connect Instagram.</strong> Choose your business account and approve message access in Meta.</li>
+        <li><strong>Review your setup.</strong> Add business rules and choose your brand voice and when staff should step in.</li>
+        <li><strong>Start replies.</strong> Once Pronto verifies the connection, you choose when to turn on customer replies.</li>
+      </ol>
+      <Link href="/client/setup#instagram-connection" replace className="ss-secondary">Continue setup</Link>
+    </section>}
+    <section id="instagram-connection" className="ss-panel"><h2>Your Instagram connection</h2>
       <p>Connect the Instagram professional account for this business. Meta will ask you to select its business portfolio and approve message access. Select one Instagram account.</p>
       <p>Connecting or reconnecting pauses replies. Pronto checks the setup before activation.</p>
       {props.connectionResult === "failed" && <p role="alert">Instagram authorisation was not completed. Check account access, grant messaging permission and select one account, then reconnect.</p>}

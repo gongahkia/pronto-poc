@@ -218,8 +218,11 @@ owner's name/email; daily limits have editable defaults. One request creates the
 canonical draft business, private pilot configuration, prepared self-serve
 workspace and owner invitation in one transaction. Replies remain paused. No
 model call, channel activation, email delivery or Meta authorisation occurs.
-Copy the private invitation and share it with that owner. Acceptance now lands
-on `/client/setup`; newly created workspaces need no separate Prepare click.
+**Open email draft** puts the recipient, personal note, private invitation and
+Keith and Gabriel’s AdPronto sign-off into the operator’s email app. Use
+**Customize email** to edit the subject and note first, or copy the link alone.
+Acceptance lands on `/client/setup` with a short welcome guide. Newly created
+workspaces need no separate Prepare click.
 The owner still supplies facts, reviews behaviour, consents in Meta and explicitly
 starts replies after real acceptance/activation. These steps are not preapproved.
 

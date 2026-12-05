@@ -19,7 +19,7 @@ export function WorkspaceInvitation() {
     return () => window.removeEventListener("hashchange", capture);
   }, []);
   return <main className="mx-auto max-w-md px-6 py-16"><h1 className="text-2xl font-semibold">Join your Pronto workspace</h1>
-    <p className="my-4">Use the email your business owner invited and choose a password.</p>
+    <p className="my-4">Use the email your invitation was sent to and choose a password.</p>
     <form className="grid gap-4" onSubmit={async event => {
       event.preventDefault(); setBusy(true); setError("");
       const form = new FormData(event.currentTarget);
@@ -28,7 +28,7 @@ export function WorkspaceInvitation() {
           body: JSON.stringify({ token: token.current, email: form.get("email"), password: form.get("password") }) });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error);
-        router.push("/client/setup");
+        router.replace("/client/setup?welcome=1");
       } catch (failure) { setError(failure instanceof Error ? failure.message : "Unable to join. Try again."); }
       finally { setBusy(false); }
     }}>
