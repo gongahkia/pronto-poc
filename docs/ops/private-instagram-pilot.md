@@ -105,7 +105,10 @@ An existing public-demo marker is not a private-pilot marker; create separate
 private databases rather than relabelling the demo.
 
 Create a dedicated nonowner runtime role with only the application permissions
-it needs. The pilot preflight rejects superusers, BYPASSRLS and owners of public
+it needs. On Neon, create it through SQL on the staging project. Roles created
+through the Neon Console or API inherit `neon_superuser` privileges.
+[Neon role management](https://neon.com/docs/manage/roles)
+The pilot preflight rejects superusers, BYPASSRLS and owners of public
 tables. Give the runtime role CONNECT/USAGE plus SELECT/INSERT/UPDATE/DELETE on
 application tables and USAGE/SELECT on sequences. Reapply grants for new tables
 or set appropriate default privileges under the migration owner. Keep migration
@@ -130,6 +133,9 @@ not load `.env.local`, call Meta or invoke a model. It checks configuration,
 database marker, runtime role and safe operational counts. `/api/readiness`
 adds these prerequisites to the existing worker/health checks. A successful
 preflight is not evidence of Meta approval or genuine delivery.
+
+To establish the private staging origin before Meta credentials are available,
+use the [HTTPS staging setup mode](private-pilot-free-runtime.md#https-staging-while-meta-is-pending).
 
 ## Create and invite a business
 
@@ -175,9 +181,15 @@ Configure these exact public HTTPS destinations:
 - App-level Instagram webhook: `/api/webhooks/instagram`
 - Deauthorisation callback: `/api/webhooks/meta/deauthorize`
 
-Set the app's privacy-policy and data-deletion request URLs to the reviewed,
-published policies/request process. This change does not publish legal terms or
-claim automatic handling of a Meta data-deletion callback.
+Set the app's Privacy Policy URL to `/privacy`. Under User Data Deletion,
+select **Data Deletion Instructions URL** and use `/data-deletion`. Use the
+full public HTTPS URLs and confirm they load in a signed-out session. These
+pages require a private pilot deployment and two configured values:
+`PRONTO_PRIVACY_OPERATOR_NAME` (the approved operating identity) and
+`PRONTO_PRIVACY_CONTACT_EMAIL` (a monitored, public privacy contact).
+Confirm the copy and process below before setting these values. Meta's
+signed deauthorisation callback remains a separate integration.
+[Meta data deletion settings](https://developers.facebook.com/documentation/development/create-an-app/app-dashboard/data-deletion-callback)
 
 The authorised owner prepares the self-serve workspace and opens Set up Pronto.
 They connect one professional Instagram account, select its business portfolio
@@ -195,6 +207,22 @@ The shared callback verifies the raw signature and routes each account entry
 through the existing tenant/channel checks and durable ingestion. Unknown and
 inactive accounts are ignored. Repeated events reuse existing identities.
 The existing channel-specific public-demo callback remains unchanged.
+
+### Prepare App Review evidence
+
+Use a synthetic staging workspace and authorised Instagram tester accounts.
+Give the reviewer reproducible sign-in and setup instructions and show each
+requested permission in use. Show Connect Instagram, Meta authorisation and
+the connected professional account for `instagram_basic`. For
+`instagram_manage_messages`, show a tester-initiated DM entering Pronto and the
+reply arriving in the native Instagram thread. Use a staging-only reviewer
+account if requested and share credentials through Meta's review form.
+Keep customer data and app credentials out of the recordings.
+[Meta App Review](https://developers.facebook.com/documentation/instagram-platform/app-review),
+[Unified Login permissions](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/permissions)
+
+Run the separate hosted cold-start check after the applicable access and
+merchant approvals, with the dashboards closed and approved channels only.
 
 ## Review and activate
 
@@ -261,6 +289,30 @@ self-serve source references/extracted text, rules, conflicts and active voice/
 handover settings. It excludes invitation/OAuth secrets and temporary style-upload
 samples; it is not a full physical database backup or a promise to erase backups. No automatic retention deadline
 is invented here, and the public demo's history/feedback must remain untouched.
+
+### Privacy and deletion requests
+
+Before publishing the pages, confirm the operating identity, monitored privacy
+contact, actual providers and cross-border processing, merchant notices,
+retention terms and the person responsible for each request. Review the
+[draft DPA](../legal/dpa-draft.md) alongside the public policy. Agree the
+handling and retention arrangements with each merchant. Make the designated
+privacy contact's business contact details publicly available.
+[PDPC guidance on accountability](https://www.pdpc.gov.sg/-/media/Files/PDPC/PDF-Files/Advisory-Guidelines/AG-on-Key-Concepts/Advisory-Guidelines-on-Key-Concepts-in-the-PDPA-17-May-2022.pdf#page=152)
+
+1. Acknowledge the request through the privacy inbox. Confirm the requester's
+   control of the relevant account or authority to act, using the minimum
+   information needed.
+2. Identify the exact merchant and customer or workspace. Confirm with the
+   merchant which records are in scope. For workspace offboarding, pause replies
+   and disconnect the Instagram integration.
+3. Review scoped conversation, profile, stored work and supporting records, plus
+   any copies held by providers or in backups. Apply the agreed procedure and
+   retention exceptions. The instructions page handles intake by email.
+   Disconnect and offboarding export alone do not erase conversation data.
+4. Record the outcome privately and confirm it to the requester, including
+   outstanding limits or retained records. Before serving real customers,
+   rehearse this workflow on synthetic records in the staging database.
 
 ## Remaining external acceptance
 

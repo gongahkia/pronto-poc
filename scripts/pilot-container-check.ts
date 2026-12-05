@@ -189,42 +189,41 @@ try {
     NODE_OPTIONS: "--import=/fixtures/offline-fetch.mjs",
   };
   const envfile = join(output, "runtime.env");
-  await writeFile(
-    envfile,
-    Object.entries(runtime)
-      .map(([k, v]) => `${k}=${v}`)
-      .join("\n") + "\n",
-    { mode: 0o600 },
-  );
   const stub = join(output, "offline-fetch.mjs");
   await writeFile(
     stub,
     await readFile(resolve("tests/fixtures/pilot-container-providers.mjs")),
     { mode: 0o644 },
   );
-  const startupStarted = Date.now();
-  await docker(
-    "run",
-    "-d",
-    "--name",
-    name,
-    "--network",
-    "host",
-    "--memory",
-    "512m",
-    "--memory-swap",
-    "512m",
-    "--cpus",
-    cpus,
-    "--env-file",
-    envfile,
-    "--mount",
-    `type=bind,src=${cert},dst=/fixtures/server.crt,readonly`,
-    "--mount",
-    `type=bind,src=${stub},dst=/fixtures/offline-fetch.mjs,readonly`,
-    image,
-  );
-  started = true;
+  async function startContainer(configuration: Record<string, string>) {
+    await writeFile(
+      envfile,
+      Object.entries(configuration).map(([key, value]) => `${key}=${value}`).join("\n") + "\n",
+      { mode: 0o600 },
+    );
+    await docker(
+      "run",
+      "-d",
+      "--name",
+      name,
+      "--network",
+      "host",
+      "--memory",
+      "512m",
+      "--memory-swap",
+      "512m",
+      "--cpus",
+      cpus,
+      "--env-file",
+      envfile,
+      "--mount",
+      `type=bind,src=${cert},dst=/fixtures/server.crt,readonly`,
+      "--mount",
+      `type=bind,src=${stub},dst=/fixtures/offline-fetch.mjs,readonly`,
+      image,
+    );
+    started = true;
+  }
   const ca = await readFile(cert);
   proxy = createHttpsServer(
     { cert: ca, key: await readFile(key) },
@@ -286,11 +285,11 @@ try {
       req.on("error", fail);
       req.end(init?.body ? String(init.body) : undefined);
     });
-  async function ready() {
+  async function ready(path: string) {
     for (let i = 0; i < 120; i++) {
       if (interrupted) throw new Error("Container check interrupted");
       try {
-        const r = await request("/api/readiness");
+        const r = await request(path);
         if (r.ok) return;
       } catch {}
       const state = JSON.parse(
@@ -304,7 +303,42 @@ try {
     }
     throw new Error("Container readiness timed out");
   }
-  await ready();
+  await startContainer({
+    ...runtime,
+    PRONTO_PILOT_STAGING_SETUP: "1",
+    PRONTO_PILOT_META_ENABLED: "0",
+    PRONTO_PILOT_INFERENCE_APPROVED: "0",
+    GROQ_API_KEY: "",
+    META_APP_ID: "",
+    META_APP_SECRET: "",
+    META_INSTAGRAM_CONFIG_ID: "",
+    META_WEBHOOK_VERIFY_TOKEN: "",
+    PRONTO_PRIVACY_CONTACT_EMAIL: "privacy@container.invalid",
+    PRONTO_PRIVACY_OPERATOR_NAME: "Container Fixture",
+  });
+  await ready("/api/health");
+  const setupLogin = await request("/login");
+  if (!setupLogin.ok || !(await setupLogin.text()).includes("Pronto Admin"))
+    throw new Error("Staging admin login failed");
+  for (const [path, heading] of [
+    ["/privacy", "Pronto Pilot Privacy Policy"],
+    ["/data-deletion", "Request deletion of your data"],
+  ]) {
+    const page = await request(path);
+    const html = await page.text();
+    if (!page.ok || !html.includes(heading) || !html.includes('href="mailto:privacy@container.invalid"'))
+      throw new Error(`Public staging policy failed: ${path}`);
+  }
+  if ((await request("/api/readiness")).status !== 503 ||
+      (await request("/api/webhooks/instagram")).status !== 404 ||
+      (await fixture.pool.query("select 1 from worker_heartbeats")).rowCount)
+    throw new Error("Staging setup unexpectedly enabled live processing");
+
+  await docker("rm", "-f", name);
+  started = false;
+  const startupStarted = Date.now();
+  await startContainer(runtime);
+  await ready("/api/readiness");
   const startupMs = Date.now() - startupStarted;
   const anonymous = await request("/admin", { redirect: "manual" });
   if (anonymous.status !== 307)
@@ -330,8 +364,13 @@ try {
   if (login.status !== 303 || !cookie)
     throw new Error(`Operator sign-in failed: ${login.status}`);
   const admin = await request("/admin", { headers: { cookie } });
-  if (!admin.ok || !(await admin.text()).includes("Pilot operations"))
+  if (!admin.ok || !(await admin.text()).includes("Pronto Admin"))
     throw new Error("Admin render failed");
+  for (const path of ["/privacy", "/data-deletion"]) {
+    const unpublished = await request(path);
+    if (unpublished.status !== 404)
+      throw new Error(`Unconfigured ${path} returned HTTP ${unpublished.status}`);
+  }
   const invalid = await request("/api/webhooks/instagram", {
     method: "POST",
     body: "{}",
@@ -497,7 +536,7 @@ try {
     ).stdout.trim(),
   );
   await docker("restart", "--time", "25", name);
-  await ready();
+  await ready("/api/readiness");
   await delay(3000);
   const counts = (
     await fixture.pool.query(
@@ -622,6 +661,7 @@ try {
     resourceLimits: { memoryMiB: 512, cpus: Number(cpus) },
     checks: [
       "verified database TLS and nonowner runtime",
+      "staging setup serves public policies with Meta, inference and worker disabled",
       "readiness and independent worker heartbeat",
       "anonymous admin redirect",
       "operator login and admin render",

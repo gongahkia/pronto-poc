@@ -110,6 +110,16 @@ sizes, concurrency or live-provider traffic.
 
 ## Local evidence and remaining checks
 
+On 5 December 2026 the production image passed `pnpm pilot:container:check`
+at 512 MiB and 0.1 CPU. Staging setup served the admin login and both public
+policy pages over fixture HTTPS with the worker and providers disabled.
+With publication settings unset, both policy URLs returned 404. The normal
+runtime then passed offline two-business delivery, restart recovery, PDF/OCR
+and pause checks. The build, lint and type checks passed. The default unit
+run hit the known PDF timeout at five seconds. A rerun with
+`--testTimeout=30000` passed 1,124 tests and skipped 213. The focused private
+pilot integration suite passed all six tests on disposable PostgreSQL.
+
 Four supervision tests cover worker failure, shutdown signal propagation, forced
 shutdown and spawn failure. Private-pilot integration tests use disposable
 PostgreSQL, encrypted synthetic credentials and a real worker subprocess. A saved

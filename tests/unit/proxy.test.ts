@@ -30,6 +30,20 @@ describe("proxy", () => {
     await expect(response.json()).resolves.toEqual({ error: "Unauthenticated." });
   });
 
+  it.each(["/privacy", "/data-deletion"])("serves %s only for a configured private pilot", (path) => {
+    vi.stubEnv("PRONTO_DEPLOYMENT_PROFILE", "standard");
+    vi.stubEnv("PRONTO_CUSTOMER_DEMO_ENABLED", "0");
+    vi.stubEnv("PRONTO_PRIVATE_PILOT_ENABLED", "1");
+    vi.stubEnv("PRONTO_PRIVACY_OPERATOR_NAME", "Fixture Operator");
+    vi.stubEnv("PRONTO_PRIVACY_CONTACT_EMAIL", "invalid");
+    const policy = () => proxy(new NextRequest(`http://localhost${path}`));
+    expect(policy().status).toBe(404);
+    vi.stubEnv("PRONTO_PRIVACY_CONTACT_EMAIL", "privacy@fixture.invalid");
+    expect(policy().headers.get("x-middleware-next")).toBe("1");
+    vi.stubEnv("PRONTO_CUSTOMER_DEMO_ENABLED", "1");
+    expect(policy().status).toBe(404);
+  });
+
   it("propagates a nonce to downstream request headers and CSP", () => {
     vi.stubEnv("NODE_ENV", "production");
 

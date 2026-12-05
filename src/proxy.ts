@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { safeReturnTo } from "@/lib/auth-navigation";
 import { publicAppUrl } from "@/lib/http/redirect";
 import { guestAccessEnabled } from "@/lib/guest-policy";
+import { pilotPrivacyPublication } from "@/lib/pilot-privacy";
 
 const SESSION_COOKIE = "pronto_session";
 const PROTECTED_PREFIXES = [
@@ -22,6 +23,13 @@ export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", buildContentSecurityPolicy(nonce));
+
+  if ((pathname === "/privacy" || pathname === "/data-deletion") && !pilotPrivacyPublication()) {
+    // return the status before Next can stream a not-found page as HTTP 200.
+    const response = new NextResponse("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+    applySecurityHeaders(response, nonce);
+    return response;
+  }
 
   const isProtected = PROTECTED_PREFIXES.some((prefix) =>
     pathname.startsWith(prefix),
