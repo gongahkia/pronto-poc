@@ -107,6 +107,20 @@ it("uses one submission and retains its request id after a lost response", async
   await screen.findByRole("alert");
   fireEvent.submit(button.closest("form")!);
   await screen.findByText("Workspace ready. Replies are paused.");
+  const emailLink = screen.getByRole("link", { name: "Open email draft" });
+  const draft = new URL(emailLink.getAttribute("href")!);
+  expect(draft.protocol).toBe("mailto:");
+  expect(draft.pathname).toBe("owner@fixture.invalid");
+  expect(draft.searchParams.get("subject")).toBe("Your Pronto invite for Test Shop");
+  expect(draft.searchParams.get("body")).toContain("Hi Owner,");
+  fireEvent.click(screen.getByText("Customize email"));
+  fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "Your pilot & next steps" } });
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Thanks for chatting today." } });
+  const updatedDraft = new URL(emailLink.getAttribute("href")!);
+  expect(updatedDraft.searchParams.get("subject")).toBe("Your pilot & next steps");
+  expect(updatedDraft.searchParams.get("body")).toContain("Thanks for chatting today.");
+  expect(updatedDraft.searchParams.get("body")).toContain("http://localhost:3000/invite#token=private-fixture-token");
+  expect(updatedDraft.searchParams.get("body")).toContain("Keith and Gabriel\r\nAdPronto");
   const first = JSON.parse(fetcher.mock.calls[0][1].body),
     second = JSON.parse(fetcher.mock.calls[1][1].body);
   expect(first.requestId).toBe(second.requestId);

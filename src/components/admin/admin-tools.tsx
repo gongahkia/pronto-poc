@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useId, type FormEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
+import { OwnerInviteDraft } from "./owner-invite-draft";
 import {
   Search,
   Plus,
@@ -51,7 +52,7 @@ export function AdminTools() {
     [searchError, setSearchError] = useState("");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [result, setResult] = useState<{ clientId: string; url: string } | null>(
+    [result, setResult] = useState<{ clientId: string; url: string; businessName: string; ownerName: string; ownerEmail: string } | null>(
       null,
     ),
     [copied, setCopied] = useState(false);
@@ -224,6 +225,9 @@ export function AdminTools() {
     setBusy(true);
     setError("");
     const form = new FormData(event.currentTarget);
+    const businessName = String(form.get("name") ?? "").trim();
+    const ownerName = String(form.get("ownerName") ?? "").trim();
+    const ownerEmail = String(form.get("ownerEmail") ?? "").trim().toLowerCase();
     if (!requestId.current) {
       try {
         const saved = sessionStorage.getItem("pronto.admin.onboardingRequest");
@@ -243,9 +247,9 @@ export function AdminTools() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           requestId: requestId.current,
-          name: form.get("name"),
-          ownerName: form.get("ownerName"),
-          ownerEmail: form.get("ownerEmail"),
+          name: businessName,
+          ownerName,
+          ownerEmail,
           dailyCallLimit: Number(form.get("dailyCallLimit")),
           dailyTokenLimit: Number(form.get("dailyTokenLimit")),
         }),
@@ -253,7 +257,7 @@ export function AdminTools() {
       const data = await response.json();
       if (!response.ok)
         throw Error(data.error ?? "Setup unavailable. Retry the same details.");
-      setResult({ clientId: data.clientId, url: data.url });
+      setResult({ clientId: data.clientId, url: data.url, businessName, ownerName, ownerEmail });
       router.refresh();
     } catch (e) {
       setError(
@@ -470,10 +474,8 @@ export function AdminTools() {
               <Check size={18} className="text-accent" aria-hidden="true" />
               Workspace ready. Replies are paused.
             </p>
-            <p className="text-sm text-muted">
-              Share this private link with the named owner. It expires in 48
-              hours. Email is not sent automatically.
-            </p>
+            <OwnerInviteDraft businessName={result.businessName} ownerName={result.ownerName}
+              ownerEmail={result.ownerEmail} invitationUrl={result.url} />
             <input
               aria-label="Private owner invitation"
               readOnly
