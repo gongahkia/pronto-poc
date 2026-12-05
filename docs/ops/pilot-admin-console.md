@@ -38,8 +38,9 @@ Founder creation has no screen. Operator creation is audited and passwords are h
   while visible and not editing. In staging setup mode the worker shows
   **Disabled for staging**. Open **Logs** in Services for the latest saved
   errors, deliveries and selected setup changes, refreshed every 20 seconds while
-  the log is visible. Raw message text and provider details stay out of the
-  log. The same queries run locally and when hosted.
+  the log is visible. **Copy logs** copies the displayed entries as JSON lines.
+  Raw message text and provider details stay out of the log. The same queries
+  run locally and when hosted.
 - `/admin/businesses/<UUID>`: four icon metrics, scoped work, automatically
   checked connections, usage, chat/owner-note support and searchable audit rows.
 - `/admin/businesses/<UUID>/settings`: reply pause/allowances, owner invitations

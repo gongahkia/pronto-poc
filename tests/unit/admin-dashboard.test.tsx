@@ -108,6 +108,36 @@ describe("lean admin dashboard", () => {
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+  it.each([true, false])("makes every service log entry copyable when clipboard permission is %s", async (allowed) => {
+    const entries = [
+      { id: "delivery", client_id: "business", event: "outbound.sent", source: "outbound", level: "info", occurred_at: "2026-12-05T00:00:00.000Z" },
+      { id: "error", client_id: null, event: "outbox.flush_failed", source: "outbound", level: "error", occurred_at: "2026-12-04T23:59:59.000Z" },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ entries })));
+    const writeText = allowed ? vi.fn().mockResolvedValue(undefined) : vi.fn().mockRejectedValue(new Error("Denied"));
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      const { container } = render(<ServiceLog />);
+      const dialog = container.querySelector("dialog")!;
+      dialog.showModal = () => dialog.setAttribute("open", "");
+      fireEvent.click(screen.getByRole("button", { name: "Logs" }));
+      const copy = screen.getByRole("button", { name: "Copy logs" });
+      expect(copy).toHaveProperty("disabled", true);
+      await screen.findByText("outbound.sent");
+      fireEvent.click(copy);
+      const text = entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n";
+      expect(writeText).toHaveBeenCalledWith(text);
+      if (allowed) {
+        expect(await screen.findByText("Copied 2 log entries.")).toBeTruthy();
+      } else {
+        expect(await screen.findByRole("textbox", { name: "Log text to copy" })).toHaveProperty("value", text);
+      }
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
   it("links an actual failure to its affected business and job", async () => {
     mocks.operations.mockResolvedValue({
       ...normal(),
