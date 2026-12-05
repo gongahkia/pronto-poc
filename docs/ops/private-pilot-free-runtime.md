@@ -28,14 +28,15 @@ The worker may make approved model calls once it starts draining saved jobs.
 
 ### HTTPS staging while Meta is pending
 
-Create a separate Docker web service on Render Free and a separate Neon Free
-project only after checking the account quotas and overage settings described
-below. Use the same Dockerfile and `/api/health` service health check. Select the
-reviewed branch and disable automatic deploys. Leave the existing public demo
-and Instagram test service in place. Follow the [database and operator setup
-runbook](private-instagram-pilot.md#environment-separation) through migrations,
-the staging database comment, the restricted runtime role and operator
-bootstrap. Use the assigned HTTPS staging origin for `APP_BASE_URL`.
+Create a separate Docker web service on Render Free after checking the account
+quotas and overage settings described below. Use the same Dockerfile and
+`/api/health` service health check. Select the reviewed branch and disable
+automatic deploys. Leave the existing public demo and Instagram test service
+in place. Use the verified staging database listed in the
+[environment inventory](environments.md). Follow the [database and operator
+setup runbook](private-instagram-pilot.md#environment-separation) to verify its
+current migrations and bootstrap the first operator. Use the assigned HTTPS
+staging origin for `APP_BASE_URL`.
 
 Override these values in the private Render service using the other private
 settings from `deploy/private-pilot.env.example`:

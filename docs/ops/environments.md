@@ -1,15 +1,20 @@
 # Environment inventory
 
-Audited locally on 29 November 2026. Templates and disposable fixtures are not
-provisioned hosted environments. No push or hosted deployment was performed.
+First audited on 29 November 2026. The private Neon databases were provisioned
+and verified on 5 December 2026. The private web services are pending.
 
 | Environment | Verified state | Data and access |
 | --- | --- | --- |
 | Local development | Supported by existing setup/preview commands. No personal `.env` or `.env.local` was present during this audit. | Disposable fixtures and mock/offline providers; not real merchant data. |
 | Local private container staging | The actual private image is built locally. `pnpm pilot:container:check` creates its own database, TLS credentials and restricted runtime role, then tests the production runtime. | `NODE_ENV=production`, `PRONTO_ENVIRONMENT=staging`, a unique private staging database marker and synthetic accounts. Fixtures are removed on normal completion; optional preview mode keeps them only until stopped. |
 | Hosted shared public demo | The health and status endpoints responded successfully during this audit. Reported revision: `bd73009fe1c72b55d3d713d3f87206e772cc1191`. | Existing protected public-demo configuration and history. It is separate from the private pilot code on the local feature branch. |
-| Hosted private staging | Not provisioned or connected by this work. No access to the Render/Neon control planes to verify resources outside this workspace. | Deployment/environment examples exist, but they are not evidence of a running service or database. |
-| Hosted private pilot production | Not provisioned or activated by this work. No real pilot business is activated. | Separate production database, secrets, origin and Meta configuration still required. |
+| Hosted private staging | `pronto-staging` Neon Free project in Singapore, PostgreSQL 18 with migrations 001–068. Private Render service pending. | Empty workspace database with a staging marker and a restricted runtime role. |
+| Hosted private pilot production | `pronto-production` Neon Free project in Singapore, PostgreSQL 18 with migrations 001–068. Private Render service pending. | Empty workspace database with a production marker and a restricted runtime role. |
+
+Both Neon runtime connections passed verified TLS and the Pronto database
+identity check. The same check rejected both swapped connections. Local
+connection settings are stored in the ignored `output/private-pilot/neon/`
+directory with owner-only permissions.
 
 Public checks were read-only requests to
 [health](https://pronto-ai-poc.onrender.com/api/health) and
@@ -82,14 +87,15 @@ The intended providers remain Render, Neon and Groq. Admin and merchant routes
 share one private application deployment; the command palette/onboarding flow
 adds no hosting service or paid dependency. Preserve the existing public demo.
 Using the same provider accounts is compatible with separate private services
-and databases, subject to actual account limits and spend controls. No such
-hosted resource was created by this work. Local staging can continue while the
-final genuine hosted DM/cold-start acceptance is pending.
+and databases, subject to actual account limits and spend controls. The Neon
+projects listed above were created after this clarification. The genuine hosted
+DM and cold-start acceptance remain pending.
 
 Render's Free hours are shared across the workspace (750 per month), not a
 separate allowance per web service. [Render Free](https://render.com/docs/free)
-Neon currently advertises multiple Free projects, but their actual compute,
-storage and account eligibility must still be checked. [Neon pricing](https://neon.com/pricing)
+The pilot Neon organization was verified on the Free plan at provisioning.
+Check usage against the per-project compute and storage limits before the
+pilot. [Neon Free limits](https://neon.com/docs/introduction/plans)
 No complete S$0 guarantee follows from selecting Free plans. The strict S$0
 budget, lack of paid upgrades and accepted wake delay are unchanged.
 
