@@ -97,6 +97,18 @@ describe("POST /api/auth/guest", () => {
     expect(response.status).toBe(303); expect(response.headers.get("location")).toContain("/demo?error=");
     expect(mocks.establish).not.toHaveBeenCalled();
   });
+  it("offers a retry page after an automatic entry fails unexpectedly", async () => {
+    guestEnv();
+    vi.stubEnv("PRONTO_CUSTOMER_SIMULATOR_ENABLED", "0");
+    mocks.create.mockRejectedValue(new Error("Private database detail"));
+    const response = await post({ next: "/client/home" });
+    const location = new URL(response.headers.get("location")!);
+    expect(response.status).toBe(303);
+    expect(location.pathname).toBe("/demo");
+    expect(location.searchParams.get("next")).toBe("/client/home");
+    expect(location.searchParams.get("error")).toMatch(/retry shortly/);
+    expect(location.href).not.toContain("Private");
+  });
   it("rejects cross-site submissions", async () => {
     guestEnv();
     const response = await POST(new Request("http://localhost:3000/api/auth/guest", { method: "POST", headers: { origin: "https://evil.example" }, body: form({ name: "Keith" }) }));

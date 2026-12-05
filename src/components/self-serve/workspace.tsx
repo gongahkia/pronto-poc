@@ -203,9 +203,6 @@ export function SelfServeWorkspace({
           Skip to content
         </a>
         <aside className="ss-sidebar">
-          <Link href="/client/home" className="ss-logo">
-            <span>P</span>Pronto
-          </Link>
           <nav aria-label="Workspace">
             {nav
               .filter(
@@ -237,10 +234,12 @@ export function SelfServeWorkspace({
               <button disabled>Book a consult</button>
             </span>
           </div>
-          <Link className="ss-switch" href={privatePilot ? "/client/setup" : "/demo"}>
-            {privatePilot ? "Set up Pronto" : simulatorEnabled ? "Switch demo view" : "Workspace access"}{" "}
-            <ArrowRight size={14} />
-          </Link>
+          {(privatePilot || simulatorEnabled) && (
+            <Link className="ss-switch" href={privatePilot ? "/client/setup" : "/demo"}>
+              {privatePilot ? "Set up Pronto" : "Switch demo view"}{" "}
+              <ArrowRight size={14} />
+            </Link>
+          )}
         </aside>
         <main id="workspace-content" className="ss-main">
           {error && (

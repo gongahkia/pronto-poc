@@ -102,28 +102,6 @@
   flex-direction: column;
   gap: 28px;
 }
-.ss-logo {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font:
-    800 20px ProntoJakarta,
-    Arial,
-    sans-serif;
-  text-decoration: none;
-  color: var(--ss-ink);
-  padding: 0 8px;
-}
-.ss-logo span {
-  background: var(--ss-blue);
-  color: #fff;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  font-size: 17px;
-}
 .ss-sidebar nav {
   display: flex;
   flex-direction: column;
@@ -1191,9 +1169,6 @@
     padding: 0;
     align-self: flex-end;
   }
-  .ss-logo {
-    font-size: 19px;
-  }
   .ss-main {
     padding: 24px 16px 60px;
     gap: 22px;
@@ -1499,13 +1474,11 @@
 }
 
 .ss-segment button,
-.ss-logo,
 .ss-checkbox {
   min-height: 40px;
 }
 @media (max-width: 700px), (pointer: coarse) {
   .ss-segment button,
-  .ss-logo,
   .ss-checkbox {
     min-height: 44px;
   }

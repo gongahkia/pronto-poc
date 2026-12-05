@@ -110,12 +110,13 @@ zero-downtime switch. Keep history, sessions, source approvals and credentials
 bound to their original business. Instagram does not follow a switch implicitly.
 See `docs/demos/saved-businesses.md`; fixture/reset scripts remain local-only.
 
-Demo entry is `/` → public `/demo` (view chooser) → `/demo/customer` or
-`/client/inbox`. Anonymous view selection POSTs to the existing CSRF-protected
-guest-session endpoint; the name is optional (a generated friendly default). The
-chooser GET never creates an identity or a session. Legacy `/enter` and `/login`
-redirect to the chooser on enabled demos; ordinary deployments retain sign-in. Both screens link back via **Switch demo view**. The choice is
-navigation within one reviewer session, not an authorization/role change.
+Demo entry is `/` → public `/demo`. When the simulator is off, signed-in demo
+users go directly to the workspace and the browser starts a guest session for
+anonymous visitors using the existing CSRF-protected POST. The entry GET never
+creates an identity or session. Explicit sign-out and failed entry require a
+manual retry. When the simulator is on, the chooser and optional guest name
+remain available, along with **Switch demo view**. Legacy `/enter` and `/login`
+forward to the demo entry on enabled demos. Ordinary deployments retain sign-in.
 Safe deep links continue to work; ordinary deployments do not enable the chooser.
 
 

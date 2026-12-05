@@ -1,27 +1,62 @@
 import {render,screen,cleanup} from '@testing-library/react';
 import {beforeEach,afterEach,describe,it,expect,vi} from 'vitest';
-import type {ComponentProps} from 'react';
+import {StrictMode,type ComponentProps} from 'react';
 const mocks=vi.hoisted(()=>({requireUser:vi.fn(),getSessionUser:vi.fn(),assertDemoActor:vi.fn(),redirect:vi.fn((path:string)=>{throw new Error(`redirect:${path}`);}),notFound:vi.fn(()=>{throw new Error('not-found');})}));
 vi.mock('@/lib/auth',()=>({requireUser:mocks.requireUser,getSessionUser:mocks.getSessionUser}));
 vi.mock('@/lib/customer-demo',()=>({assertDemoActor:mocks.assertDemoActor}));
-vi.mock('next/navigation',()=>({redirect:mocks.redirect,notFound:mocks.notFound}));
+vi.mock('next/navigation',()=>({redirect:mocks.redirect,notFound:mocks.notFound,usePathname:()=>'/client/home'}));
 vi.mock('next/link',()=>({default:({children,href}:ComponentProps<'a'>)=><a href={href}>{children}</a>}));
 vi.mock('@/lib/demo-business-branding',()=>({getDemoBusinessPresentation:async()=>({name:'PS.Cafe Raffles City'})}));
 import DemoEntryPage from '@/app/demo/page';
 import Home from '@/app/page';
 import LoginPage from '@/app/login/page';
 import EnterDemoPage from '@/app/enter/page';
+import {SelfServeWorkspace} from '@/components/self-serve/workspace';
 import {DemoError,DEMO_CLIENT_ID} from '@/lib/customer-demo-boundary';
 const user={userId:'reviewer',clientId:DEMO_CLIENT_ID,email:'guest@guest.invalid',name:'Keith',role:'client'};
 beforeEach(()=>{vi.clearAllMocks();mocks.requireUser.mockResolvedValue(user);mocks.getSessionUser.mockResolvedValue(user);mocks.assertDemoActor.mockResolvedValue(undefined);vi.stubEnv('PRONTO_CUSTOMER_DEMO_ENABLED','1');});
-afterEach(()=>{cleanup();vi.unstubAllEnvs();});
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllEnvs();});
 describe('guided demo entry',()=>{
-  it('keeps business access while omitting customer simulation when retired',async()=>{
+  it('opens Workspace Home for a signed-in reviewer when the simulator is off',async()=>{
     vi.stubEnv('PRONTO_CUSTOMER_SIMULATOR_ENABLED','0');
-    render(await DemoEntryPage({searchParams:Promise.resolve({})}));
-    expect(screen.queryByRole('link',{name:/Guest \/ customer/})).toBeNull();
-    expect(screen.getByRole('link',{name:/Client \/ business/})).toBeTruthy();
-    expect(screen.getByRole('heading',{name:'Open your business workspace'})).toBeTruthy();
+    vi.stubEnv('PRONTO_SELF_SERVE_ENABLED','1');
+    await expect(DemoEntryPage({searchParams:Promise.resolve({})})).rejects.toThrow('redirect:/client/home');
+    expect(mocks.assertDemoActor).toHaveBeenCalledWith(user);
+  });
+  it('starts one guest POST for Workspace Home without a chooser or a name field',async()=>{
+    vi.stubEnv('PRONTO_CUSTOMER_SIMULATOR_ENABLED','0');
+    vi.stubEnv('PRONTO_SELF_SERVE_ENABLED','1');
+    mocks.getSessionUser.mockResolvedValue(null);
+    const requestSubmit = vi.spyOn(HTMLFormElement.prototype,'requestSubmit').mockImplementation(()=>{});
+    const page = await DemoEntryPage({searchParams:Promise.resolve({next:'/admin'})});
+    expect(requestSubmit).not.toHaveBeenCalled();
+    const {container} = render(<StrictMode>{page}</StrictMode>);
+    expect(requestSubmit).toHaveBeenCalledTimes(1);
+    const form = container.querySelector('form')!;
+    expect(form.getAttribute('action')).toBe('/api/auth/guest');
+    expect(form.method).toBe('post');
+    expect(new FormData(form).get('next')).toBe('/client/home');
+    expect(screen.queryByLabelText(/Your name/)).toBeNull();
+    expect(screen.queryByRole('heading',{name:'Open your business workspace'})).toBeNull();
+  });
+  it('waits for a manual retry after failure or sign-out',async()=>{
+    vi.stubEnv('PRONTO_CUSTOMER_SIMULATOR_ENABLED','0');
+    mocks.getSessionUser.mockResolvedValue(null);
+    const requestSubmit = vi.spyOn(HTMLFormElement.prototype,'requestSubmit').mockImplementation(()=>{});
+    const view = render(await DemoEntryPage({searchParams:Promise.resolve({error:'Try again later.',next:'/client/rules'})}));
+    expect(screen.getByRole('alert').textContent).toBe('Try again later.');
+    expect(screen.getByRole('button',{name:'Try again'})).toBeTruthy();
+    expect(new FormData(view.container.querySelector('form')!).get('next')).toBe('/client/rules');
+    view.rerender(await DemoEntryPage({searchParams:Promise.resolve({signedOut:'1'})}));
+    expect(screen.getByRole('button',{name:'Open workspace'})).toBeTruthy();
+    expect(requestSubmit).not.toHaveBeenCalled();
+  });
+  it('leaves Home in the sidebar without the old logo or workspace access link',()=>{
+    const initial = {settings:null,sources:[],rules:[],conflicts:[],jobs:[]};
+    render(<SelfServeWorkspace name="Fixture" initial={initial} simulatorEnabled={false}><p>Home content</p></SelfServeWorkspace>);
+    expect(screen.getByRole('link',{name:'Home'}).getAttribute('href')).toBe('/client/home');
+    expect(screen.queryByRole('link',{name:/pronto/i})).toBeNull();
+    expect(screen.queryByRole('link',{name:'Workspace access'})).toBeNull();
   });
   it('offers both views after checking the existing authenticated demo identity',async()=>{
     render(await DemoEntryPage({searchParams:Promise.resolve({})}));

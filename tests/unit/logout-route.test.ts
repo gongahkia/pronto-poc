@@ -29,6 +29,16 @@ describe("logout route", () => {
     const response=await POST(new Request('http://localhost/api/auth/logout',{method:'POST',headers:{origin:'http://localhost',host:'localhost'}}));
     expect(response.headers.get('location')).toBe('http://localhost/demo');
   });
+  it("keeps the visitor signed out on the automatic demo entry", async () => {
+    vi.stubEnv("PRONTO_CUSTOMER_DEMO_ENABLED", "1");
+    vi.stubEnv("PRONTO_CUSTOMER_SIMULATOR_ENABLED", "0");
+    const response = await POST(new Request("http://localhost/api/auth/logout", {
+      method: "POST",
+      headers: { origin: "http://localhost", host: "localhost" },
+    }));
+    expect(mocks.logout).toHaveBeenCalled();
+    expect(response.headers.get("location")).toBe("http://localhost/demo?signedOut=1");
+  });
 
   it("audits logout when a session exists", async () => {
     mocks.getSessionUser.mockResolvedValueOnce({
