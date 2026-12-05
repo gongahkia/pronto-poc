@@ -93,14 +93,17 @@ their own application services, databases and sign-ins.
 The dialog takes the current environment's HTTPS origin from `APP_BASE_URL`.
 Set `PRONTO_ADMIN_STAGING_ORIGIN` or `PRONTO_ADMIN_PRODUCTION_ORIGIN` on the
 other deployment to check it too. A local admin can set both to check the hosted
-environments. Each target must run the version that identifies its private
+environments. Each configured origin supplies **Admin** and **Client app**
+links, including during a cold start. Each target must run the version that identifies its private
 environment in `/api/status`. The checks use `/api/status` and `/api/readiness`.
 Staging setup mode shows **Setup mode** while the worker and providers are off.
 A check can wake a sleeping service. Retry if it takes longer than the probe
 timeout. Checks run on demand and make no calls to Meta or the AI provider.
 
 To see the latest build or deploy attempt, set `PRONTO_RENDER_DEPLOYS_READ_KEY`
-as a server secret with only **Deploys → Read** permission. Render supplies
+in the Render service's **Environment** tab. Create the key in Render Account
+Settings for the workspace with only **Deploys → Read** permission. Save and
+deploy the service to load the new setting. Render supplies
 `RENDER_SERVICE_ID` for the current service. Set
 `PRONTO_ADMIN_STAGING_RENDER_SERVICE_ID` or
 `PRONTO_ADMIN_PRODUCTION_RENDER_SERVICE_ID` for the other service. The newest

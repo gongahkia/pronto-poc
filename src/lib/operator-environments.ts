@@ -33,10 +33,9 @@ function readOrigin(value: string): string | null {
   return url.origin;
 }
 
-async function checkRuntime(environment: typeof environments[number], configuredOrigin: string | undefined) {
-  if (!configuredOrigin) return { state: "no_origin" } as const;
-  const origin = readOrigin(configuredOrigin);
-  if (!origin) return { state: "invalid_origin" } as const;
+async function checkRuntime(environment: typeof environments[number], origin: string | null | undefined) {
+  if (origin === undefined) return { state: "no_origin" } as const;
+  if (origin === null) return { state: "invalid_origin" } as const;
   const options = { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(12_000) } as const;
   try {
     const response = await fetch(`${origin}/api/status`, options);
@@ -96,10 +95,11 @@ export async function getEnvironmentStatus() {
     const current = process.env.PRONTO_ENVIRONMENT === environment;
     const prefix = `PRONTO_ADMIN_${environment.toUpperCase()}`;
     const currentOrigin = current && readOrigin(process.env.APP_BASE_URL ?? "");
-    const origin = process.env[`${prefix}_ORIGIN`] || currentOrigin || undefined;
+    const configuredOrigin = process.env[`${prefix}_ORIGIN`];
+    const origin = configuredOrigin ? readOrigin(configuredOrigin) : currentOrigin || undefined;
     const serviceId = process.env[`${prefix}_RENDER_SERVICE_ID`] || (current && process.env.RENDER_SERVICE_ID) || undefined;
     const [runtime, deployment] = await Promise.all([checkRuntime(environment, origin), checkDeploy(serviceId)]);
-    return { environment, runtime, deployment };
+    return { environment, origin: runtime.state === "wrong_environment" ? null : origin ?? null, runtime, deployment };
   }));
   return { environments: results, checkedAt: new Date().toISOString() };
 }

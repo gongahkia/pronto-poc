@@ -75,11 +75,12 @@ describe("lean admin dashboard", () => {
   });
   it("checks both environments on open and refresh and keeps deploy status separate from runtime", async () => {
     vi.useFakeTimers();
+    let productionOrigin: string | null = null;
     const fetcher = vi.fn(async () => Response.json({
       checkedAt: "2026-12-05T00:00:00.000Z",
       environments: [
-        { environment: "staging", runtime: { state: "checked", application: "Responding", database: "Connected", processing: "Setup mode", revision: "a".repeat(40), adminUrl: "https://stage.example.com/admin" }, deployment: { state: "checked", label: "Build failed", warning: true, revision: "b".repeat(40), createdAt: "2026-12-05T00:00:00.000Z" } },
-        { environment: "production", runtime: { state: "no_origin" }, deployment: { state: "not_configured" } },
+        { environment: "staging", origin: "https://stage.example.com", runtime: { state: "checked", application: "Responding", database: "Connected", processing: "Setup mode", revision: "a".repeat(40) }, deployment: { state: "checked", label: "Build failed", warning: true, revision: "b".repeat(40), createdAt: "2026-12-05T00:00:00.000Z" } },
+        { environment: "production", origin: productionOrigin, runtime: { state: productionOrigin ? "no_response" : "no_origin" }, deployment: { state: "not_configured" } },
       ],
     }));
     vi.stubGlobal("fetch", fetcher);
@@ -92,11 +93,23 @@ describe("lean admin dashboard", () => {
     expect(screen.getByRole("heading", { name: "Production" })).toBeTruthy();
     for (const text of ["Responding", "Setup mode", "Build failed", "No app URL configured"])
       expect(screen.getByText(text)).toBeTruthy();
+    for (const text of ["Responding", "Connected"])
+      expect(screen.getByText(text).classList.contains("text-success")).toBe(true);
+    expect(screen.getByText("Setup mode").classList.contains("text-success")).toBe(false);
+    expect(screen.getByText("Build failed").classList.contains("text-warning")).toBe(true);
+    const preprod = within(screen.getByRole("heading", { name: "Preprod" }).closest("section")!);
+    expect(preprod.getByRole("link", { name: "Admin" }).getAttribute("href")).toBe("https://stage.example.com/admin");
+    expect(preprod.getByRole("link", { name: "Client app" }).getAttribute("href")).toBe("https://stage.example.com/client");
+    const production = within(screen.getByRole("heading", { name: "Production" }).closest("section")!);
+    expect(production.queryByRole("link")).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(1);
     await act(() => vi.advanceTimersByTimeAsync(120_000));
     expect(fetcher).toHaveBeenCalledTimes(1);
+    productionOrigin = "https://prod.example.com";
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Refresh" })));
     expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(production.getByRole("link", { name: "Admin" }).getAttribute("href")).toBe(`${productionOrigin}/admin`);
+    expect(production.getByRole("link", { name: "Client app" }).getAttribute("href")).toBe(`${productionOrigin}/client`);
   });
   it("shows the worker as disabled during staging setup and warns during normal processing", async () => {
     mocks.operations.mockResolvedValue({ ...normal(), workerFresh: false, heartbeatAt: null });

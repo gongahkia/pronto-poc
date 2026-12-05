@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ExternalLink, Layers, RefreshCw, X } from "lucide-react";
 import type { EnvironmentStatus } from "@/lib/operator-environments";
-import { Badge, dateLabel } from "./primitives";
+import { Badge } from "@/components/badge";
+import { dateLabel } from "./primitives";
 
 const buttonStyle = "inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium hover:bg-surface disabled:opacity-50";
 const runtimeMessages = {
@@ -78,22 +79,27 @@ export function EnvironmentStatusDialog() {
           {loading && <p role="status" className="text-sm text-muted">Checking environments…</p>}
           {failed && <p role="status" className="text-sm text-warning">Couldn’t refresh environment status.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
-            {report?.environments.map(({ environment, runtime, deployment }) => (
+            {report?.environments.map(({ environment, origin, runtime, deployment }) => (
               <section key={environment} className="min-w-0 rounded-xl border border-line p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold">{environment === "staging" ? "Preprod" : "Production"}</h3>
-                  {runtime.state === "checked" && (
-                    <a href={runtime.adminUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-accent hover:underline">
-                      Open admin <ExternalLink size={12} aria-hidden="true" />
-                    </a>
+                  {origin && (
+                    <div className="flex flex-wrap gap-x-3 gap-y-1">
+                      {[["/admin", "Admin"], ["/client", "Client app"]].map(([path, label]) => (
+                        <a key={path} href={`${origin}${path}`} target="_blank" rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-xs text-accent hover:underline">
+                          {label} <ExternalLink size={12} aria-hidden="true" />
+                        </a>
+                      ))}
+                    </div>
                   )}
                 </div>
                 <dl className="space-y-2 text-sm">
                   {runtime.state === "checked" ? (
                     <>
-                      <StatusRow label="Application" value={runtime.application} warning={runtime.application === "Degraded"} />
-                      <StatusRow label="Database" value={runtime.database} warning={runtime.database === "Unavailable"} />
-                      <StatusRow label="Processing" value={runtime.processing} warning={runtime.processing === "Needs attention"} />
+                      <StatusRow label="Application" value={runtime.application} tone={runtime.application === "Responding" ? "green" : "amber"} />
+                      <StatusRow label="Database" value={runtime.database} tone={runtime.database === "Connected" ? "green" : runtime.database === "Unavailable" ? "amber" : "neutral"} />
+                      <StatusRow label="Processing" value={runtime.processing} tone={runtime.processing === "Ready" ? "green" : runtime.processing === "Needs attention" ? "amber" : "neutral"} />
                       {runtime.revision && (
                         <div className="flex items-baseline justify-between gap-2">
                           <dt className="text-muted">Running commit</dt>
@@ -110,7 +116,7 @@ export function EnvironmentStatusDialog() {
                 </dl>
                 <dl className="mt-2 border-t border-line pt-2 text-sm">
                   {deployment.state === "checked" ? (
-                    <StatusRow label="Latest deploy" value={deployment.label} warning={deployment.warning} detail={
+                    <StatusRow label="Latest deploy" value={deployment.label} tone={deployment.label === "Live" ? "green" : deployment.warning ? "amber" : "neutral"} detail={
                       <>
                         {deployment.revision && <><code title={deployment.revision}>{deployment.revision.slice(0, 7)}</code> · </>}
                         <time dateTime={deployment.createdAt}>{dateLabel(deployment.createdAt)}</time>
@@ -137,12 +143,12 @@ export function EnvironmentStatusDialog() {
   );
 }
 
-function StatusRow({ label, value, warning, detail }: { label: string; value: string; warning: boolean; detail?: ReactNode }) {
+function StatusRow({ label, value, tone, detail }: { label: string; value: string; tone: "green" | "amber" | "neutral"; detail?: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-2">
       <dt className="text-muted">{label}</dt>
       <dd className="text-right">
-        <Badge warning={warning}>{value}</Badge>
+        <Badge tone={tone}>{value}</Badge>
         {detail && <div className="mt-1 text-xs text-muted">{detail}</div>}
       </dd>
     </div>

@@ -30,8 +30,8 @@ describe("pilot environment monitoring", () => {
     const fetcher = vi.fn().mockResolvedValue(status("staging", { setupMode: true, databaseUp: true }));
     vi.stubGlobal("fetch", fetcher);
     expect((await getEnvironmentStatus()).environments).toEqual([
-      { environment: "staging", runtime: { state: "checked", application: "Responding", database: "Connected", processing: "Setup mode", revision: running, adminUrl: `${preprod}/admin#services` }, deployment: { state: "not_configured" } },
-      { environment: "production", runtime: { state: "no_origin" }, deployment: { state: "not_configured" } },
+      { environment: "staging", origin: preprod, runtime: { state: "checked", application: "Responding", database: "Connected", processing: "Setup mode", revision: running, adminUrl: `${preprod}/admin#services` }, deployment: { state: "not_configured" } },
+      { environment: "production", origin: null, runtime: { state: "no_origin" }, deployment: { state: "not_configured" } },
     ]);
     expect(fetcher).toHaveBeenCalledExactlyOnceWith(`${preprod}/api/status`, expect.objectContaining({ cache: "no-store", redirect: "error" }));
   });
@@ -68,8 +68,10 @@ describe("pilot environment monitoring", () => {
     vi.stubEnv("PRONTO_ADMIN_PRODUCTION_ORIGIN", "https://127.0.0.1/");
     const fetcher = vi.fn().mockResolvedValue(Response.json({ status: "operational", checks: [], revision: null }));
     vi.stubGlobal("fetch", fetcher);
-    expect((await getEnvironmentStatus()).environments.map(({ runtime }) => runtime.state))
-      .toEqual(["wrong_environment", "invalid_origin"]);
+    expect((await getEnvironmentStatus()).environments).toMatchObject([
+      { origin: null, runtime: { state: "wrong_environment" } },
+      { origin: null, runtime: { state: "invalid_origin" } },
+    ]);
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
@@ -81,7 +83,7 @@ describe("pilot environment monitoring", () => {
     });
     vi.stubGlobal("fetch", fetcher);
     expect((await getEnvironmentStatus()).environments[0]).toMatchObject({
-      runtime: { state: "no_response" }, deployment: { state: "checked", label: "Building" },
+      origin: preprod, runtime: { state: "no_response" }, deployment: { state: "checked", label: "Building" },
     });
   });
 });
