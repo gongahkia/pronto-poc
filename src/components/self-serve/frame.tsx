@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { pilotSettings } from "@/lib/private-pilot";
 import { customerSimulatorEnabled } from "@/lib/customer-simulator-policy";
 import { DemoQueuePump } from "@/components/demo-queue-pump";
@@ -36,11 +35,20 @@ export async function SelfServeFrame({
       </main>
     );
   const business = (
-    await query<{ name: string }>("select name from clients where id=$1", [
+    await query<{ name: string; status: string }>("select name, status from clients where id=$1", [
       user.clientId,
     ])
   ).rows[0];
   const pilot = await pilotSettings(user.clientId);
+  let showSetupLink = false;
+  if (pilot?.paused && business?.status === "draft" && canManageKnowledge &&
+      await hasStaffCapability(user, user.clientId, "channel.activate")) {
+    const { rows: [setup] } = await query<{ started: boolean }>(
+      "select exists (select 1 from audit_logs where client_id=$1 and action='pilot.resumed') as started",
+      [user.clientId],
+    );
+    showSetupLink = setup?.started === false;
+  }
   return (
     <>
       {user.clientId === demoBusinessScope().clientId &&
@@ -51,6 +59,7 @@ export async function SelfServeFrame({
         canViewConversations={await canViewBusinessConversation(user, user.clientId)}
         simulatorEnabled={customerSimulatorEnabled()}
         privatePilot={Boolean(pilot)}
+        showSetupLink={showSetupLink}
         initial={
           canManageKnowledge
             ? JSON.parse(JSON.stringify(await snapshot(user.clientId)))
@@ -63,7 +72,6 @@ export async function SelfServeFrame({
               }
         }
       >
-        {pilot && <p className="ss-feedback ss-info">{pilot.paused ? "Customer replies are paused." : "Customer replies are enabled."} <Link href="/client/setup">Instagram & setup</Link></p>}
         {children}
       </SelfServeWorkspace>
     </>

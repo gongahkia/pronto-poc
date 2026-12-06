@@ -99,6 +99,17 @@ describe('guided demo entry',()=>{
     expect(screen.queryByRole('heading',{name:'Sign in'})).toBeNull();
     expect(screen.getByLabelText('Email')).toBeTruthy();expect(screen.getByLabelText('Password')).toBeTruthy();
   });
+  it('shows a compact sign-in and preserves the private client setup destination', async () => {
+    vi.stubEnv('PRONTO_CUSTOMER_DEMO_ENABLED', '0');
+    vi.stubEnv('PRONTO_PRIVATE_PILOT_ENABLED', '1');
+    mocks.getSessionUser.mockResolvedValue(null);
+    render(await LoginPage({searchParams: Promise.resolve({next: '/client/setup'})}));
+    expect(screen.getByRole('heading', {name: 'Pronto'})).toBeTruthy();
+    expect(screen.queryByText('Customer service grounded in your business.')).toBeNull();
+    expect(screen.queryByText('Answers from your business information')).toBeNull();
+    const form = screen.getByRole('button', {name: 'Sign in'}).closest('form');
+    expect(form?.querySelector('input[name="next"]')?.getAttribute('value')).toBe('/client/setup');
+  });
   it('does not render the chooser for an unavailable or unauthorized demo',async()=>{
     mocks.assertDemoActor.mockRejectedValue(new DemoError('Unavailable',404));
     await expect(DemoEntryPage({searchParams:Promise.resolve({})})).rejects.toThrow('not-found');

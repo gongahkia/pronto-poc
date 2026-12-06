@@ -35,13 +35,6 @@ export function HandoversPage() {
         title="Handovers"
         description="Choose when Pronto steps aside so you can reply in the customer’s messaging app."
       />
-      <div className="ss-handover-intro">
-        <strong>Pronto goes quiet and flags the conversation for you.</strong>
-        <p>
-          Reply directly in Instagram. Once Pronto detects your reply, it can
-          help with the customer’s next message.
-        </p>
-      </div>
       <HandoverInbox />
       <section className="ss-panel">
         <h2>Connected inbox</h2>

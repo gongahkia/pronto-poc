@@ -43,7 +43,7 @@ export function AppShell({ user, children, clientActive = "inbox", workspaceName
         <header className="border-b border-line bg-panel/95 backdrop-blur lg:hidden">
           <div className="flex items-center justify-between px-4 py-3">
             <WorkspaceMenu name={displayName} email={shownEmail} className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-semibold text-foreground">
-              {branded ? <BusinessLogo name={displayName} logoPath={business.logoPath}/> : <><span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-white">P</span>Pronto</>}
+              {branded ? <BusinessLogo name={displayName} logoPath={business.logoPath}/> : "Pronto"}
             <span className="min-w-0 flex-1 px-1">
               <span className="block truncate text-sm font-medium">{displayName}</span>
               <span className="block truncate text-xs text-muted">{shownEmail}</span>

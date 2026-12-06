@@ -25,5 +25,7 @@ it('embeds the same status dashboard in the workspace without a second main or e
  try{render(<ServiceStatus embedded/>);await screen.findByText('Service checks passed');
   expect(screen.getByRole('heading',{name:'Status (dev)'})).toBeTruthy();expect(screen.queryByRole('main')).toBeNull();
   expect(screen.queryByRole('link',{name:'Back to Pronto'})).toBeNull();
+  expect(screen.queryByText(/Automatic updates every 30 seconds/)).toBeNull();
+  expect(screen.queryByText(/A working web page does not guarantee/)).toBeNull();
  }finally{cleanup();}
 });

@@ -140,32 +140,11 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.ss-help {
-  margin-top: auto;
-  background: #f5f7fb;
-  border-radius: 12px;
-  padding: 14px;
-  font-size: 13px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.ss-help p {
-  color: var(--ss-muted);
-}
-.ss-help button {
-  text-align: left;
-  background: none;
-  color: #254fc0;
-  text-decoration: underline;
-  font-weight: 600;
-  padding: 0;
-}
-
 .ss-switch {
   display: flex;
   align-items: center;
   gap: 5px;
+  margin-top: auto;
   font-size: 12px;
   color: var(--ss-muted);
   padding: 0 12px;
@@ -955,18 +934,6 @@
 .ss-preview-result .ss-badge {
   align-self: flex-start;
 }
-.ss-handover-intro {
-  padding: 16px 20px;
-  border: 1px solid #c9d8ff;
-  border-radius: 12px;
-  background: #f2f6ff;
-  color: #233d76;
-}
-.ss-handover-intro p {
-  margin-top: 5px;
-  font-size: 13px;
-  max-width: 90ch;
-}
 .ss-alert-channels {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1160,8 +1127,7 @@
     gap: 6px;
   }
   .ss-sidebar nav button,
-  .ss-later,
-  .ss-help {
+  .ss-later {
     display: none;
   }
   .ss-switch {
@@ -1268,15 +1234,6 @@
   overflow: hidden;
   line-height: 1.6;
   color: var(--ss-muted);
-}
-
-.ss-disabled-consult {
-  align-self: flex-start;
-  display: inline-flex;
-  cursor: not-allowed;
-}
-.ss-disabled-consult button {
-  pointer-events: none;
 }
 
 .ss-connection-status {
@@ -1402,6 +1359,37 @@
 }
 .ss-usage-heading {
   margin-top: 28px !important;
+}
+.ss-usage-breakdown {
+  display: grid;
+  gap: 14px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ss-usage-breakdown > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 16px;
+}
+.ss-usage-breakdown small {
+  color: var(--ss-muted);
+}
+.ss-usage-call-count {
+  font-variant-numeric: tabular-nums;
+}
+.ss-usage-bar {
+  grid-column: 1 / -1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #edf1f8;
+}
+.ss-usage-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ss-blue);
 }
 .ss-usage-footnote {
   margin-top: 20px !important;

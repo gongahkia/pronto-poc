@@ -18,7 +18,7 @@ export function ServiceStatus({embedded=false}:{embedded?:boolean}={}){
   {!embedded&&<Link href="/" className="inline-flex items-center gap-2 text-sm text-accent"><ArrowLeft size={16} aria-hidden="true"/>Back to Pronto</Link>}
   <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="mt-1 text-2xl font-semibold">{embedded?"Status (dev)":"Service status"}</h1></div>
    <button onClick={()=>void refresh()} disabled={checking} className="ui-button px-3 py-2 text-sm">{checking?'Checking…':'Check now'}</button></div>
-  <p className="text-sm leading-6 text-muted">Automatic updates every 30 seconds. These checks read configuration and saved processing results; they do not send an AI request or spend provider credits.</p>
+  {!embedded&&<p className="text-sm leading-6 text-muted">Automatic updates every 30 seconds. These checks read configuration and saved processing results; they do not send an AI request or spend provider credits.</p>}
   {error?<p role="alert" className="rounded-lg border border-danger/25 bg-danger-bg p-4 text-sm">Could not reach the status service. Reconnecting automatically. Any results below are from the previous check.</p>:null}
   {report?<><p role="status" className={`rounded-lg border p-4 font-medium ${report.status==='operational'?'border-success/25 bg-success-bg text-success':'border-warning/25 bg-warning-bg text-foreground'}`}>
     {report.status==='operational'?'Service checks passed':report.status==='unavailable'?'Service unavailable':'Service needs attention'}</p>
@@ -28,7 +28,7 @@ export function ServiceStatus({embedded=false}:{embedded?:boolean}={}){
       <p className="mt-1 text-sm leading-6 text-muted">{check.detail}</p>{check.observedAt&&<p className="mt-1 text-xs tabular-nums text-muted">Last observation: {date(check.observedAt)}</p>}
       {check.code&&<p className="mt-1 font-mono text-xs text-muted">{check.code}</p>}</div></article>;})}</div>
    <p className="text-xs tabular-nums text-muted">Last checked: {date(report.checkedAt)}{report.revision&&<> · Revision {report.revision.slice(0,7)}</>}</p></>:!error?<p role="status" className="ui-panel p-5 text-sm text-muted">Checking service…</p>:null}
-  <p className="text-sm text-muted">A working web page does not guarantee a working AI reply. A failed saved message can remain stopped after the provider recovers; use <strong>Try again</strong> in that conversation.</p>
+  {!embedded&&<p className="text-sm text-muted">A working web page does not guarantee a working AI reply. A failed saved message can remain stopped after the provider recovers; use <strong>Try again</strong> in that conversation.</p>}
  </section>;
  return embedded?content:<main className="min-h-screen bg-surface-subtle px-4 py-8 text-foreground">{content}</main>;
 }

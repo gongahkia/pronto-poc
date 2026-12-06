@@ -1,4 +1,3 @@
-import { privatePilotEnabled } from "@/lib/pilot-policy";
 import Link from "next/link";
 import { SelfServeFrame } from "@/components/self-serve/frame";
 import "@/components/self-serve/self-serve.css";
@@ -6,6 +5,8 @@ import { requireUser } from "@/lib/auth";
 import { getWorkspaceUsage, usageMonth } from "@/lib/analytics/usage";
 import { Header } from "@/components/self-serve/workspace";
 import { getClient } from "@/lib/dashboard";
+import { pilotSettings } from "@/lib/private-pilot";
+import { hasStaffCapability } from "@/lib/staff-permissions";
 import { selfServeUIEnabled } from "@/lib/self-serve/settings";
 import { notFound } from "next/navigation";
 
@@ -31,10 +32,16 @@ export default async function SettingsPage({
     month = usageMonth().month;
     invalid = true;
   }
-  const [usage, business] = await Promise.all([
+  const [usage, business, pilot] = await Promise.all([
     getWorkspaceUsage(user.clientId, month),
     getClient(user.clientId),
+    pilotSettings(user.clientId),
   ]);
+  const canManageInstagram = pilot &&
+    await hasStaffCapability(user, user.clientId, "channel.activate") &&
+    await hasStaffCapability(user, user.clientId, "knowledge.approve");
+  const callsByPurpose = usage.breakdown;
+  const totalCalls = callsByPurpose.reduce((sum, row) => sum + row.calls, 0);
   const n = (value: number) => value.toLocaleString("en-SG");
   return (
     <SelfServeFrame allowReadOnly>
@@ -42,7 +49,14 @@ export default async function SettingsPage({
         title="Settings"
         description="Your workspace, account and recorded usage."
       />
-      {privatePilotEnabled() && <section className="ss-panel"><h2>Instagram & customer replies</h2><Link className="ss-secondary" href="/client/setup">Set up Pronto</Link></section>}
+      {canManageInstagram && (
+        <section className="ss-panel">
+          <div className="ss-row ss-wrap">
+            <h2>Instagram & customer replies</h2>
+            <Link className="ss-secondary" href="/client/setup">Manage</Link>
+          </div>
+        </section>
+      )}
       <section className="ss-panel">
         <h2>Workspace & account</h2>
         <dl className="ss-settings-details">
@@ -131,21 +145,26 @@ export default async function SettingsPage({
           {n(usage.generationCalls)} model calls. Missing detail is unknown;
           output already includes reported reasoning tokens.
         </p>
-        <h3 className="ss-usage-heading">What used your allowance</h3>
-        {usage.breakdown.length ? (
-          <dl className="ss-settings-details">
-            {usage.breakdown.map((row) => (
-              <div key={row.purpose}>
-                <dt>
+        <h3 className="ss-usage-heading">Model calls by purpose</h3>
+        {totalCalls > 0 ? (
+          <ul className="ss-usage-breakdown" role="list">
+            {callsByPurpose.map((row) => (
+              <li key={row.purpose}>
+                <span>
                   {row.purpose}
                   {row.estimatedCalls > 0 && (
                     <small> · {n(row.estimatedCalls)} estimated</small>
                   )}
-                </dt>
-                <dd>{n(row.calls)} calls</dd>
-              </div>
+                </span>
+                <span className="ss-usage-call-count">
+                  {n(row.calls)} {row.calls === 1 ? "call" : "calls"}
+                </span>
+                <div className="ss-usage-bar" aria-hidden="true">
+                  <span style={{ width: `${(row.calls / totalCalls) * 100}%` }} />
+                </div>
+              </li>
             ))}
-          </dl>
+          </ul>
         ) : (
           <p className="ss-muted">No recorded model calls this month.</p>
         )}

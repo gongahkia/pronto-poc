@@ -101,6 +101,7 @@ export function SelfServeWorkspace({
   canViewConversations = false,
   simulatorEnabled = true,
   privatePilot = false,
+  showSetupLink = false,
 }: {
   name: string;
   initial: State;
@@ -109,6 +110,7 @@ export function SelfServeWorkspace({
   canViewConversations?: boolean;
   simulatorEnabled?: boolean;
   privatePilot?: boolean;
+  showSetupLink?: boolean;
 }) {
   const [state, setState] = useState(initial),
     [busy, setBusy] = useState(false),
@@ -224,17 +226,7 @@ export function SelfServeWorkspace({
                 </Link>
               ))}
           </nav>
-          <div className="ss-help">
-            <strong>Need a hand?</strong>
-            <p>Talk through your setup with the Pronto team.</p>
-            <span
-              className="ss-disabled-consult"
-              title="Booking link coming soon"
-            >
-              <button disabled>Book a consult</button>
-            </span>
-          </div>
-          {(privatePilot || simulatorEnabled) && (
+          {(privatePilot ? showSetupLink : simulatorEnabled) && (
             <Link className="ss-switch" href={privatePilot ? "/client/setup" : "/demo"}>
               {privatePilot ? "Set up Pronto" : "Switch demo view"}{" "}
               <ArrowRight size={14} />
