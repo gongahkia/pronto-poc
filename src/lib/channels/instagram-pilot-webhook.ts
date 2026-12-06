@@ -3,6 +3,7 @@ import { pilotMetaConfig } from "./instagram-unified";
 import { instagramPayloadMatchesChannel, normalizeInstagramPayload } from "./instagram";
 import { processInboundMessages } from "./process";
 import { instagramOwnerEchoes, recordNativeOwnerReply } from "@/lib/self-serve/owner-replies";
+import { stagingInstagramTesterAllows, verifyStagingInstagramTester } from "./instagram-staging-test";
 import type { Channel } from "@/lib/types";
 
 export async function ingestPilotInstagramPayload(payload: Record<string, unknown>) {
@@ -19,8 +20,18 @@ export async function ingestPilotInstagramPayload(payload: Record<string, unknow
     if (channel.status !== "active" || channel.settings.connectionState !== "connected") continue;
     const part = { object: "instagram", entry: [entry] };
     if (!instagramPayloadMatchesChannel(part, entry.id)) throw new Error("Instagram receiving account mismatch.");
-    for (const echo of instagramOwnerEchoes(part, entry.id, config.appId)) await recordNativeOwnerReply(channel, echo);
-    const result = await processInboundMessages(normalizeInstagramPayload(channel.id, part));
+    for (const echo of instagramOwnerEchoes(part, entry.id, config.appId)) {
+      if (stagingInstagramTesterAllows(channel, echo.threadId)) await recordNativeOwnerReply(channel, echo);
+    }
+    const messages = normalizeInstagramPayload(channel.id, part);
+    const authorized = [];
+    const senders = new Map<string, boolean>();
+    for (const message of messages) {
+      const sender = message.externalThreadId;
+      if (!senders.has(sender)) senders.set(sender, await verifyStagingInstagramTester(channel, sender));
+      if (senders.get(sender)) authorized.push(message);
+    }
+    const result = await processInboundMessages(authorized);
     accepted += result.accepted; duplicates += result.duplicates;
   }
   return { ok: true, accepted, duplicates };

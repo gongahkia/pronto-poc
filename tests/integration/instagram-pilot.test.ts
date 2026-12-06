@@ -3,7 +3,10 @@ import { createHmac, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { query, getPool } from "@/lib/db";
 import { enterTenantContext } from "@/lib/tenant-context";
-import { configurePrivatePilot } from "@/lib/private-pilot";
+import { configurePrivatePilot, setPilotPaused } from "@/lib/private-pilot";
+import { activateCustomerChannel } from "@/lib/channel-activation";
+import { approveConfiguration, recordChannelActivationEvidence } from "@/lib/managed-approvals";
+import { sendChannelText } from "@/lib/channels/dispatch";
 import { startPilotInstagram, completePilotInstagram, disconnectPilotInstagram, recheckPilotSubscription, expirePilotConnections } from "@/lib/channels/instagram-pilot";
 import { decryptChannelCredentials } from "@/lib/channels/credentials";
 import { ingestPilotInstagramPayload } from "@/lib/channels/instagram-pilot-webhook";
@@ -52,7 +55,7 @@ suite("private Unified Login and multi-business delivery", () => {
   afterEach(async () => {
     enterTenantContext({ role: "operator", clientId: null });
     await query("delete from clients where id=any($1::uuid[])", [clients]);
-    await query("delete from users where id=$1", [operator.userId]); vi.unstubAllEnvs();
+    await query("delete from users where id=$1", [operator.userId]); vi.unstubAllEnvs(); vi.unstubAllGlobals();
   });
   afterAll(async () => { await getPool().end(); });
   async function connect(index = 0) {
@@ -61,7 +64,7 @@ suite("private Unified Login and multi-business delivery", () => {
     await completePilotInstagram(owners[index], { state, nonce: started.nonce, code: "fixture-code" }, fetchFn);
     return { started, state, channel: (await query<Channel>("select * from channels where client_id=$1", [clients[index]])).rows[0] };
   }
-  const entry = (id: string, messageId = "same-provider-id") => ({ id, messaging: [{ sender: { id: "222" }, recipient: { id }, timestamp: Date.now(), message: { mid: messageId, text: "Hours?" } }] });
+  const entry = (id: string, messageId = "same-provider-id", senderId = "222") => ({ id, messaging: [{ sender: { id: senderId }, recipient: { id }, timestamp: Date.now(), message: { mid: messageId, text: "Hours?" } }] });
   it("binds owner/session state, stores encrypted credentials and leaves replies off", async () => {
     const { started, state, channel } = await connect();
     expect(new URL(started.url).searchParams.get("config_id")).toBe("5678");
@@ -108,6 +111,56 @@ suite("private Unified Login and multi-business delivery", () => {
     await disconnectPilotInstagram(owners[0], channel.id);
     expect((await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[0], channel.id])).rows[0]).toMatchObject({ status: "disabled", encrypted_credentials: null });
     expect((await ingestPilotInstagramPayload({ object: "instagram", entry: [entry("111")] })).accepted).toBe(0);
+  });
+  it("lets one verified staging tester use the normal message flow before delivery evidence exists", async () => {
+    vi.stubEnv("PRONTO_PILOT_INFERENCE_APPROVED", "1");
+    const { channel } = await connect();
+    const clientId = clients[0];
+    if (!channel.updated_at) throw new Error("Expected a saved channel revision.");
+    const revision = channel.updated_at.toISOString();
+    const input = { actor: operator, clientId, channelId: channel.id, revision };
+    await approveConfiguration({ actor: owners[0], clientId, targetId: channel.id, kind: "channel", revision, evidence: "Approved for fixture testing" });
+    for (const checkKind of ["ownership", "permissions", "local_test", "provider_accepted"] as const) {
+      await recordChannelActivationEvidence({ ...input, checkKind, details: "Fixture evidence" });
+    }
+    await query("insert into selfserve_settings(client_id,enabled) values($1,true)", [clientId]);
+    const { rows: [source] } = await query("insert into selfserve_sources(client_id,type,label) values($1,'text','Hours') returning id", [clientId]);
+    await query("insert into selfserve_rules(client_id,source_id,text,ref,position,checked) values($1,$2,'Opens at 10 am','Hours',0,true)", [clientId, source.id]);
+    await query("insert into onboarding_stages(client_id,stage,state) select $1,stage,'approved' from unnest(array['profile','communications','knowledge','testing']) as stage", [clientId]);
+
+    vi.stubEnv("PRONTO_ENVIRONMENT", "production");
+    await expect(activateCustomerChannel({ ...input, stagingTester: "keith" })).rejects.toThrow("staging Instagram draft");
+    vi.stubEnv("PRONTO_ENVIRONMENT", "staging");
+    await expect(activateCustomerChannel(input)).rejects.toThrow("delivery_observed");
+    await activateCustomerChannel({ ...input, stagingTester: "@Keith" });
+    await setPilotPaused(owners[0], clientId, false);
+
+    const graph = vi.fn(async (url: string, init?: RequestInit) => {
+      const path = new URL(url).pathname;
+      if (path.endsWith("/999")) return Response.json({ id: "999", username: "unrelated" });
+      if (path.endsWith("/222")) return Response.json({ id: "222", username: "keith" });
+      if (path.endsWith("/111/messages") && init?.method === "POST") {
+        expect(JSON.parse(String(init.body)).recipient).toEqual({ id: "222" });
+        return Response.json({ message_id: "test-receipt" });
+      }
+      throw new Error("Unexpected fixture request.");
+    });
+    vi.stubGlobal("fetch", graph);
+    const payload = { object: "instagram", entry: [entry("111", "other-one", "999"), entry("111", "keith-one")] };
+    const raw = JSON.stringify(payload);
+    const signature = "sha256=" + createHmac("sha256", process.env.META_APP_SECRET!).update(raw).digest("hex");
+    const signed = () => new Request("http://localhost:3000/api/webhooks/instagram", { method: "POST", body: raw, headers: { "x-hub-signature-256": signature } });
+    expect(await (await webhookPost(signed())).json()).toMatchObject({ accepted: 1, duplicates: 0 });
+    expect(await (await webhookPost(signed())).json()).toMatchObject({ accepted: 1, duplicates: 1 });
+    expect((await query("select external_message_id from messages where client_id=$1", [clientId])).rows).toEqual([{ external_message_id: "keith-one" }]);
+    const reply = { channelId: channel.id, clientId, text: "10 am", externalThreadId: "222" };
+    await expect(sendChannelText({ ...reply, externalThreadId: "999" })).rejects.toThrow("Staging test recipient not allowed");
+    await expect(sendChannelText(reply)).resolves.toEqual({ providerMessageId: "test-receipt" });
+    expect(graph).toHaveBeenCalledTimes(3);
+
+    vi.stubEnv("PRONTO_ENVIRONMENT", "production");
+    expect(await (await webhookPost(signed())).json()).toMatchObject({ accepted: 0 });
+    await expect(sendChannelText(reply)).rejects.toThrow("Staging test recipient not allowed");
   });
   it("handles expiry and authentication failure without retrying a revoked credential", async () => {
     const { channel } = await connect();

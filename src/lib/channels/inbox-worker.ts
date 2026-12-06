@@ -25,6 +25,7 @@ import { shouldUseMockAi } from "@/lib/env";
 import { withAgentTurn, assertTurnActive } from "@/lib/agent/turn-budget";
 import { instagramTestAiProfile } from "./instagram-test-ai";
 import { isDemoInstagramChannel } from "./instagram-demo";
+import { stagingInstagramTesterAllows } from "./instagram-staging-test";
 
 export async function processInboundJob(input: { jobId?: string; requestId?: string; clientId?: string; channelId?: string;
   reservationConnector?: ReservationConnector } = {}): Promise<
@@ -61,6 +62,7 @@ async function execute(job: InboundJob, requestId?: string,
   }
   if (channelRow.settings.privatePilot === true && !privatePilotEnabled()) return "skipped";
   if (channelRow.status !== "active" || (await pilotSettings(job.client_id))?.paused) return "skipped";
+  if (!stagingInstagramTesterAllows(channelRow, conversation.external_thread_id)) return "skipped";
   if (channelRow.kind === "instagram" && channelRow.settings.authMode === "instagram_login" &&
       process.env.PRONTO_INSTAGRAM_LOGIN_ENABLED !== "1") return "skipped";
   if (["whatsapp", "instagram", "messenger", "email"].includes(channelRow.kind) &&

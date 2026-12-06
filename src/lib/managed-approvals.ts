@@ -88,11 +88,12 @@ export async function recordChannelActivationEvidence(input: {
 }
 
 export async function assertChannelActivationEvidence(
-  db: Queryable, clientId: string, channelId: string, revision: string, localOnly: boolean,
+  db: Queryable, clientId: string, channelId: string, revision: string, localOnly: boolean, requireObservedDelivery = true,
 ): Promise<void> {
   const required: ChannelEvidenceKind[] = localOnly
     ? ["ownership", "local_test"]
-    : ["ownership", "permissions", "local_test", "provider_accepted", "delivery_observed"];
+    : ["ownership", "permissions", "local_test", "provider_accepted"];
+  if (!localOnly && requireObservedDelivery) required.push("delivery_observed");
   const result = await db.query<{ check_kind: ChannelEvidenceKind }>(
     `select check_kind from channel_activation_evidence
      where client_id = $1 and channel_id = $2 and revision = $3`,

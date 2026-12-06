@@ -3,6 +3,7 @@ import { processingFailure } from "@/lib/agent/processing-error";
 import { query, transaction, type Queryable } from "@/lib/db";
 import type { NormalizedInboundMessage } from "@/lib/channels/types";
 import type { Channel, Conversation, Message } from "@/lib/types";
+import { stagingInstagramTesterAllows } from "./instagram-staging-test";
 
 export type InboundJob = {
   id: string;
@@ -37,6 +38,7 @@ export async function ingestInboundMessage(inbound: NormalizedInboundMessage,
     const channel = channelResult.rows[0];
     if (!channel) throw new Error("Inbound channel not found.");
     if (channel.status !== "active") throw new Error("Inbound channel is disabled or inactive.");
+    if (!stagingInstagramTesterAllows(channel, inbound.externalThreadId)) throw new Error("Staging test sender not allowed.");
 
     const pilot = await pilotSettings(channel.client_id, db, true);
     const conversation = await db.query<Conversation>(

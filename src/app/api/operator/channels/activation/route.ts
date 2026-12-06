@@ -23,6 +23,8 @@ export async function POST(request: Request) {
         checkKind: checkKind as typeof channelEvidenceKinds[number], details: String(form.get("details") ?? "") });
     } else if (action === "activate") {
       await activateCustomerChannel({ actor, clientId, channelId, revision });
+    } else if (action === "activate_staging_test") {
+      await activateCustomerChannel({ actor, clientId, channelId, revision, stagingTester: String(form.get("testerUsername") ?? "") });
     } else if (action === "publish_draft") {
       await publishChannelDraft({ clientId, channelId, actorUserId: actor.userId });
     } else if (action === "check_draft") {

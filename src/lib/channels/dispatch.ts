@@ -19,6 +19,7 @@ import { assertCustomerDemoEnabled, isCustomerDemoChannel } from "@/lib/customer
 import { protectedDemoDeployment } from "@/lib/deployment-profile";
 import { instagramTestAiProfile } from "./instagram-test-ai";
 import { isDemoInstagramChannel } from "./instagram-demo";
+import { stagingInstagramTesterAllows } from "./instagram-staging-test";
 
 export async function sendChannelText(input: {
   channelId: string;
@@ -55,6 +56,7 @@ export async function sendChannelText(input: {
   if (channel.status !== "active") {
     throw new Error("Channel is disabled or inactive; outbound send blocked.");
   }
+  if (!stagingInstagramTesterAllows(channel, input.externalThreadId)) throw new ChannelPolicyError("Staging test recipient not allowed.");
   if (protectedDemoDeployment() && !isCustomerDemoChannel(channel) && !isDemoInstagramChannel(channel))
     throw new ChannelPolicyError("Protected demo delivery permits only the synthetic console channel.");
   if (process.env.PRONTO_DEMO_ONLY_DELIVERY === "1" && channel.kind !== "console" &&
