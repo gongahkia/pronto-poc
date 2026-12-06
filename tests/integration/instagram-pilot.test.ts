@@ -7,7 +7,7 @@ import { configurePrivatePilot, setPilotPaused } from "@/lib/private-pilot";
 import { activateCustomerChannel } from "@/lib/channel-activation";
 import { approveConfiguration, recordChannelActivationEvidence } from "@/lib/managed-approvals";
 import { sendChannelText } from "@/lib/channels/dispatch";
-import { startPilotInstagram, completePilotInstagram, disconnectPilotInstagram, recheckPilotSubscription, expirePilotConnections } from "@/lib/channels/instagram-pilot";
+import { startPilotInstagram, completePilotInstagram, disconnectPilotInstagram, recheckPilotSubscription, expirePilotConnections, pilotInstagramPhoto } from "@/lib/channels/instagram-pilot";
 import { decryptChannelCredentials } from "@/lib/channels/credentials";
 import { ingestPilotInstagramPayload } from "@/lib/channels/instagram-pilot-webhook";
 import { POST as webhookPost } from "@/app/api/webhooks/instagram/route";
@@ -85,6 +85,22 @@ suite("private Unified Login and multi-business delivery", () => {
     await connect();
     await expect(connect(1)).rejects.toThrow();
     expect((await query("select external_id from channels where client_id=$1", [clients[1]])).rows[0].external_id).toBeNull();
+  });
+  it("loads an avatar with the connected account credentials and validates the returned identity", async () => {
+    const { channel } = await connect();
+    const photoUrl = "https://scontent.cdninstagram.com/business.jpg";
+    const graph = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ id: "111", profile_picture_url: photoUrl }))
+      .mockResolvedValueOnce(Response.json({ id: "222", profile_picture_url: photoUrl }));
+    vi.stubGlobal("fetch", graph);
+
+    await expect(pilotInstagramPhoto(channel, "1234")).resolves.toBe(photoUrl);
+    const [url, init] = graph.mock.calls[0];
+    expect(String(url)).toMatch(/graph\.facebook\.com\/v[\d.]+\/111\?fields=id%2Cprofile_picture_url$/);
+    expect(init?.headers).toEqual({ Authorization: "Bearer fixture-access-token" });
+    await expect(pilotInstagramPhoto(channel, "1234")).resolves.toBeUndefined();
+    await expect(pilotInstagramPhoto(channel, "2222")).resolves.toBeUndefined();
+    expect(graph).toHaveBeenCalledTimes(2);
   });
   it("saves subscription failure visibly and supports an explicit read-back check", async () => {
     failSubscription = true; const { channel } = await connect();

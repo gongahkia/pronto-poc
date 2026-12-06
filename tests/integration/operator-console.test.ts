@@ -17,6 +17,7 @@ import { getPool, query } from "@/lib/db";
 import { enterTenantContext } from "@/lib/tenant-context";
 import type { SessionUser } from "@/lib/auth";
 import { configurePrivatePilot } from "@/lib/private-pilot";
+import { getWorkspaceUsage } from "@/lib/analytics/usage";
 import {
   consoleBusinesses,
   consoleWork,
@@ -103,6 +104,32 @@ suite("private operator console", () => {
   });
   afterAll(async () => {
     await getPool().end();
+  });
+  it("groups workspace activity by UTC day and counts duplicate deliveries once", async () => {
+    const clientId = clients[0];
+    const { rows: [message] } = await query<{ id: string }>(
+      `insert into messages(client_id,channel_id,conversation_id,external_message_id,sender_role,body,metadata)
+       values($1,$2,$3,'fixture-reply','agent','Fixture reply','{"generationMode":"real"}') returning id`,
+      [clientId, channel, conversation],
+    );
+    await query(`insert into outbound_messages(client_id,channel_id,conversation_id,external_thread_id,body,status,idempotency_key,metadata,sent_at)
+      select $1,$2,$3,'fixture','Fixture reply','sent',gen_random_uuid()::text,jsonb_build_object('agentMessageId',$4::text),day
+      from unnest(array['2026-12-04 01:00+08','2026-12-04 12:00+08']::timestamptz[]) as day`,
+      [clientId, channel, conversation, message.id]);
+    await query(`insert into agent_usage_events(client_id,provider,model,operation,metadata,created_at)
+      values($1,'groq','fixture','generation','{"providerResponseId":"response-1"}','2026-12-04 01:00+08'),
+        ($1,'groq','fixture','generation','{"providerResponseId":"response-1"}','2026-12-04 12:00+08'),
+        ($1,'groq','fixture','embedding','{}','2026-12-04 12:00+08'),
+        ($2,'groq','fixture','generation','{}','2026-12-04 12:00+08')`, [clientId, clients[1]]);
+
+    enterTenantContext({ role: "client", clientId });
+    const usage = await getWorkspaceUsage(clientId, "2026-12");
+    expect(usage).toMatchObject({ deliveredReplies: 1, generationCalls: 1, embeddingCalls: 1 });
+    expect(usage.daily).toHaveLength(31);
+    expect(usage.daily.slice(2, 4)).toEqual([
+      { date: "2026-12-03", deliveredReplies: 1, modelCalls: 1 },
+      { date: "2026-12-04", deliveredReplies: 0, modelCalls: 0 },
+    ]);
   });
   it("projects business health and reservations without loading transcripts or credentials", async () => {
     await query(

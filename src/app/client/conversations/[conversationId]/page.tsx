@@ -56,7 +56,6 @@ export default async function ClientConversationPage({
     <Link href="/client/conversations" className="ss-back"><ArrowLeft size={17} aria-hidden="true" /> All conversations</Link>
     <Header title={customerDisplayName(conversation)}
       description="Review the saved conversation and the decisions behind Pronto’s replies." />
-    <p className="ss-feedback ss-info">Reply directly in the customer’s messaging app. This view shows the saved conversation; it does not send messages.</p>
     {(activeEscalation || conversation.owner_action_required) && <section className="ss-panel">
       <h2>{conversation.status === "escalated" || conversation.ai_should_respond === false ? "Pronto is paused" : "Your review is needed"}</h2>
       <p>{handoverReason(activeEscalation?.reason_code ?? null)}</p>

@@ -4,6 +4,8 @@ import "@/components/self-serve/self-serve.css";
 import { requireUser } from "@/lib/auth";
 import { getWorkspaceUsage, usageMonth } from "@/lib/analytics/usage";
 import { Header } from "@/components/self-serve/workspace";
+import { UsageChart } from "@/components/self-serve/usage-chart";
+import { AutoApplyForm } from "@/components/auto-apply-form";
 import { getClient } from "@/lib/dashboard";
 import { pilotSettings } from "@/lib/private-pilot";
 import { hasStaffCapability } from "@/lib/staff-permissions";
@@ -92,13 +94,12 @@ export default async function SettingsPage({
             Export CSV
           </a>
         </div>
-        <form className="ss-usage-period" action="/client/settings">
+        <AutoApplyForm className="ss-usage-period" action="/client/settings">
           <label className="ss-field">
             Usage month
-            <input type="month" name="month" defaultValue={month} required />
+            <input key={month} type="month" name="month" defaultValue={month} required />
           </label>
-          <button className="ss-secondary">Show usage</button>
-        </form>
+        </AutoApplyForm>
         {invalid && (
           <p role="alert" className="ss-feedback ss-warning">
             Choose a valid month. Showing the current month instead.
@@ -121,6 +122,7 @@ export default async function SettingsPage({
             <p>Setup, planning, intake and analytics</p>
           </div>
         </dl>
+        <UsageChart days={usage.daily} />
         <h3>Provider-reported tokens</h3>
         <dl className="ss-settings-details">
           <div>

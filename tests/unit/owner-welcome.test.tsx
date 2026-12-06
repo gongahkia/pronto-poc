@@ -34,3 +34,17 @@ it("lets the owner continue from the welcome guide to normal setup", () => {
   rerender(<PilotSetup {...props} />);
   expect(screen.queryByRole("heading", { name: "Welcome to Pronto" })).toBeNull();
 });
+
+it("shows the connected account photo and offers reauthorisation after expiry", () => {
+  const channel = { id: "fixture", name: "Business", status: "active", username: "business", state: "connected", revision: "1", approved: true,
+    photoUrl: "https://scontent.cdninstagram.com/business.jpg" };
+  const props = { paused: false, prepared: true, metaConfigured: true, channels: [channel], stages: [] };
+  const { rerender, container } = render(<PilotSetup {...props} />);
+  expect(container.querySelector("img")?.getAttribute("src")).toBe(channel.photoUrl);
+  expect(screen.getByRole("button", { name: "Disconnect Instagram" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Reconnect Instagram" })).toBeNull();
+
+  rerender(<PilotSetup {...props} channels={[{ ...channel, status: "disabled", state: "expired", photoUrl: undefined }]} />);
+  expect(screen.getByRole("button", { name: "Reconnect Instagram" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Disconnect Instagram" })).toBeNull();
+});

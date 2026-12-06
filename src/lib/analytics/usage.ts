@@ -7,10 +7,12 @@ export function usageMonth(value?: string, now = new Date()) {
   const until = new Date(Date.UTC(from.getUTCFullYear(),from.getUTCMonth()+1,1));
   return { month, from: from.toISOString(), until: until.toISOString() };
 }
-export const deliveredReplySql = `m.sender_role='agent' and m.metadata->>'generationMode'='real'
-  and coalesce(m.metadata->>'responseProvider','')<>'mock'
-  and exists(select 1 from outbound_messages o where o.client_id=m.client_id and o.conversation_id=m.conversation_id
-    and o.metadata->>'agentMessageId'=m.id::text and o.status='sent' and o.sent_at >= $2 and o.sent_at < $3)`;
+const realReplySql = `m.sender_role='agent' and m.metadata->>'generationMode'='real'
+  and coalesce(m.metadata->>'responseProvider','')<>'mock'`;
+const successfulDeliverySql = `o.client_id=m.client_id and o.conversation_id=m.conversation_id
+  and o.metadata->>'agentMessageId'=m.id::text and o.status='sent' and o.sent_at >= $2 and o.sent_at < $3`;
+export const deliveredReplySql = `${realReplySql}
+  and exists(select 1 from outbound_messages o where ${successfulDeliverySql})`;
 export type MeteredEvent = { id: string; provider: string; model: string; operation: string; input_tokens: number; output_tokens: number;
   metadata: Record<string,unknown>; created_at: Date };
 export async function getUsageEvents(clientId: string, from: string, until: string) {
@@ -46,8 +48,34 @@ export function summarizeUsage(events: MeteredEvent[], period: ReturnType<typeof
 export async function getWorkspaceUsage(clientId: string, month?: string) {
   const period=usageMonth(month);
   const [events,replies]=await Promise.all([getUsageEvents(clientId,period.from,period.until),
-    query<{count:number}>(`select count(*)::int count from messages m where m.client_id=$1 and ${deliveredReplySql}`,[clientId,period.from,period.until])]);
-  return summarizeUsage(events,period,replies.rows[0].count);
+    query<{ date: string; count: number }>(`select to_char(delivered_at at time zone 'UTC', 'YYYY-MM-DD') as date, count(*)::int as count
+      from (
+        select min(o.sent_at) as delivered_at from messages m
+        join outbound_messages o on ${successfulDeliverySql}
+        where m.client_id=$1 and ${realReplySql} group by m.id
+      ) deliveries group by 1`, [clientId, period.from, period.until])]);
+  return {
+    ...summarizeUsage(events, period, replies.rows.reduce((total, day) => total + day.count, 0)),
+    daily: dailyUsage(events, period, replies.rows),
+  };
+}
+
+export type UsageDay = { date: string; modelCalls: number; deliveredReplies: number };
+
+function dailyUsage(events: MeteredEvent[], period: ReturnType<typeof usageMonth>, replies: { date: string; count: number }[]): UsageDay[] {
+  const days = new Map<string, UsageDay>();
+  const repliesByDay = new Map(replies.map(({ date, count }) => [date, count]));
+  const until = Date.parse(period.until);
+  for (let time = Date.parse(period.from); time < until; time += 86_400_000) {
+    const date = new Date(time).toISOString().slice(0, 10);
+    days.set(date, { date, modelCalls: 0, deliveredReplies: repliesByDay.get(date) ?? 0 });
+  }
+  for (const event of events) {
+    if (event.operation !== 'generation') continue;
+    const day = days.get(event.created_at.toISOString().slice(0, 10));
+    if (day) day.modelCalls++;
+  }
+  return [...days.values()];
 }
 export function usageCsv(events: MeteredEvent[]) {
   const cell=(value:unknown)=>{let s=String(value??'');if(/^[=+@\-\t\r]/.test(s))s=`'${s}`;return `"${s.replace(/"/g,'""')}"`;};

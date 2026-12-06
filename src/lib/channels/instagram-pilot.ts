@@ -7,8 +7,27 @@ import { decryptChannelCredentials, encryptedChannelCredentialValues } from "@/l
 import { privatePilotEnabled, requirePrivatePilot } from "@/lib/pilot-policy";
 import { isInstagramTokenExpired } from "./instagram";
 import { createInstagramLoginState, verifyInstagramLoginState } from "./instagram-login";
-import { pilotMetaConfig, nonceHash, unifiedAuthorizationUrl, exchangeUnifiedCode, ensureUnifiedSubscription } from "./instagram-unified";
+import { pilotMetaConfig, nonceHash, unifiedAuthorizationUrl, exchangeUnifiedCode, ensureUnifiedSubscription, unifiedGraph } from "./instagram-unified";
+import { instagramPhotoUrl } from "./instagram-profile-data";
 import type { Channel } from "@/lib/types";
+
+export async function pilotInstagramPhoto(channel: Channel, appId?: string) {
+  const accountId = channel.external_id;
+  if (!appId || channel.kind !== "instagram" || channel.status === "disabled" ||
+    channel.settings.privatePilot !== true || channel.settings.authMode !== "unified_login" ||
+    channel.settings.metaAppId !== appId || !accountId || !/^\d+$/.test(accountId)) return;
+
+  try {
+    const { credentials } = decryptChannelCredentials(channel);
+    const token = credentials.accessToken;
+    if (typeof token !== "string" || !token || credentials.appId !== appId || credentials.igUserId !== accountId) return;
+    const profile = await unifiedGraph(accountId, token, { query: { fields: "id,profile_picture_url" }, timeoutMs: 2000 });
+    if (profile.id === accountId) return instagramPhotoUrl(profile.profile_picture_url);
+  } catch {
+    // Account setup remains usable when Meta cannot return an avatar.
+    return;
+  }
+}
 
 async function invalidateWork(db: import("@/lib/db").Queryable, clientId: string, channelId: string) {
   await db.query("update private_pilot_settings set paused=true,version=version+1,updated_at=now() where client_id=$1", [clientId]);

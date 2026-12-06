@@ -9,6 +9,7 @@ import type {
 } from "@/lib/reporting";
 import { channelDefinition, channelDefinitions } from "@/lib/channels/catalog";
 import { Badge } from "@/components/badge";
+import { AutoApplyForm } from "@/components/auto-apply-form";
 import { StatCard } from "@/components/stat-card";
 import { formatDateTime } from "@/lib/date-format";
 import { plainMessageText } from "@/lib/message-text";
@@ -44,13 +45,16 @@ export function ConversationFilterForm({
   action,
   filters,
   includeSimulator = true,
+  autoApply = false,
 }: {
   action: string;
   filters: ConversationFilterInput;
   includeSimulator?: boolean;
+  autoApply?: boolean;
 }) {
+  const Form = autoApply ? AutoApplyForm : "form";
   return (
-    <form action={action} className="space-y-3 border-b border-line p-4">
+    <Form action={action} className="space-y-3 border-b border-line p-4">
       {filters.sort && <input type="hidden" name="sort" value={filters.sort}/>}
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_12rem_auto]">
         <div className="relative min-w-0">
@@ -66,8 +70,12 @@ export function ConversationFilterForm({
           </option>)}
         </select>
         <div className="flex gap-2">
-          <button className="ui-primary-button px-3 py-2" aria-label="Apply filters" title="Apply filters"><Filter size={18} aria-hidden="true"/></button>
-          <Link href={action} className="ui-button px-3 py-2" aria-label="Reset filters" title="Reset filters"><RotateCcw size={18} aria-hidden="true"/></Link>
+          {autoApply ? (
+            <button type="reset" className="ui-button px-3 py-2" aria-label="Reset filters" title="Reset filters"><RotateCcw size={18} aria-hidden="true"/></button>
+          ) : <>
+            <button className="ui-primary-button px-3 py-2" aria-label="Apply filters" title="Apply filters"><Filter size={18} aria-hidden="true"/></button>
+            <Link href={action} className="ui-button px-3 py-2" aria-label="Reset filters" title="Reset filters"><RotateCcw size={18} aria-hidden="true"/></Link>
+          </>}
         </div>
       </div>
       <details className="group text-sm">
@@ -88,7 +96,7 @@ export function ConversationFilterForm({
             className="ui-input mt-1 block w-full px-3 py-2 text-sm" aria-label="To date"/></label>
         </div>
       </details>
-    </form>
+    </Form>
   );
 }
 

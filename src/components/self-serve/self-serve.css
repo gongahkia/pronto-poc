@@ -1357,6 +1357,84 @@
 .ss-usage-stats p {
   font-size: 12px;
 }
+.ss-usage-activity {
+  margin: 0 0 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--ss-border);
+}
+.ss-usage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 8px 0 20px;
+  font-size: 12px;
+}
+.ss-usage-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ss-usage-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.ss-usage-reply {
+  background: #008174;
+}
+.ss-usage-model {
+  background: var(--ss-blue);
+}
+.ss-usage-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  height: 154px;
+  margin-right: 6px;
+}
+.ss-usage-axis {
+  display: grid;
+  text-align: right;
+  align-content: space-between;
+  transform: translateY(-8px);
+  height: calc(100% + 16px);
+  color: var(--ss-muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+.ss-usage-days {
+  position: relative;
+  display: grid;
+}
+.ss-usage-gridline {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px solid var(--ss-border);
+  pointer-events: none;
+}
+.ss-usage-day {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 1px;
+}
+.ss-usage-day > div {
+  width: 36%;
+  max-width: 12px;
+  border-radius: 2px 2px 0 0;
+}
+.ss-usage-day-label {
+  position: absolute;
+  top: calc(100% + 5px);
+  color: var(--ss-muted);
+  font-size: 11px;
+}
+.ss-usage-axis-caption {
+  margin: 25px 0 0 !important;
+  text-align: center;
+  font-size: 12px;
+}
 .ss-usage-heading {
   margin-top: 28px !important;
 }

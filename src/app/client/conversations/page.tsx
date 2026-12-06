@@ -54,6 +54,7 @@ export default async function ConversationsPage({
           action="/client/conversations"
           filters={filters}
           includeSimulator={false}
+          autoApply
         />
         {conversations.length ? (
           <ol className="ss-conversation-list" aria-label="Saved conversations">

@@ -49,14 +49,14 @@ export function unifiedAuthorizationUrl(config: PilotMetaConfig, state: string) 
 
 // Provider bodies/URLs may contain tokens. Only controlled errors cross this boundary.
 export async function unifiedGraph(path: string, token: string, options: {
-  query?: Record<string, string>; method?: "GET" | "POST" | "DELETE"; form?: Record<string, string>; fetchFn?: typeof fetch;
+  query?: Record<string, string>; method?: "GET" | "POST" | "DELETE"; form?: Record<string, string>; fetchFn?: typeof fetch; timeoutMs?: number;
 } = {}): Promise<Record<string, unknown>> {
   if (!/^(oauth\/access_token|debug_token|me(?:\/assigned_instagram_accounts)?|\d+(?:\/subscribed_apps)?)$/.test(path)) throw new Error("Unsupported Meta path.");
   const url = new URL(`https://graph.facebook.com/${metaGraphVersion()}/${path}`);
   for (const [key, value] of Object.entries(options.query ?? {})) url.searchParams.set(key, value);
   try {
     const response = await (options.fetchFn ?? fetch)(url, { method: options.method ?? "GET", redirect: "error", cache: "no-store",
-      headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000),
+      headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(options.timeoutMs ?? 8000),
       ...(options.form ? { body: new URLSearchParams(options.form) } : {}) });
     if (!response.ok) throw new Error("Meta rejected the connection request.");
     const text = await response.text(); if (text.length > 131072) throw new Error("Meta response exceeded the connection limit.");
