@@ -246,11 +246,14 @@ export function BusinessRules() {
                         <p className="ss-inline ss-muted">
                           <LoaderCircle className="ss-spin" size={16} />
                           <span>
-                            {s.progress?.stage ?? "Extracting facts and checking for conflicts"}.
-                            {s.progress?.total !== null && s.progress?.total !== undefined && s.progress.completed !== null &&
-                              ` ${s.progress.completed} of ${s.progress.total} ${s.progress.stage === "Extracting business rules" ? "source sections" : s.progress.stage === "Checking source accuracy" ? "rules" : "comparisons"} checked in this stage.`}
-                            {s.progress?.retryAt && ` Next retry after ${formatDateTime(s.progress.retryAt)}.`}
-                            {" "}This source is not live yet. Work is saved; keep this page open to continue processing.
+                            {s.progress?.retryAt ? <>
+                              {s.progress.retryNotice ?? "Processing is waiting to retry."}
+                              {` Next retry after ${formatDateTime(s.progress.retryAt)}. Progress is saved.`}
+                            </> : <>
+                              {s.progress?.stage ?? "Extracting facts and checking for conflicts"}.
+                              {s.progress?.total !== null && s.progress?.total !== undefined && s.progress.completed !== null &&
+                                ` ${s.progress.completed} of ${s.progress.total} ${s.progress.stage === "Extracting business rules" ? "source sections" : s.progress.stage === "Checking source accuracy" ? "rules" : "comparisons"} checked in this stage.`}
+                            </>}
                           </span>
                         </p>
                       )}

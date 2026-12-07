@@ -49,9 +49,24 @@ suite("private tenant inference and reply controls", () => {
     expect(results.filter(r => r.status === "fulfilled")).toHaveLength(3);
     expect((await query("select calls,reserved_tokens from private_pilot_usage where client_id=$1", [client])).rows[0]).toMatchObject({ calls: 3, reserved_tokens: "3000" });
     const perform = vi.fn(async () => ({}));
-    await expect(withAgentTurn(() => runTurnModelCall("selfserve_source", 10, 10, perform), { clientId: client })).rejects.toThrow("allowance");
+    const { rows: [{ reset_at }] } = await query<{ reset_at: Date }>(
+      "select ((now() at time zone 'UTC')::date + 1)::timestamp at time zone 'UTC' as reset_at",
+    );
+    await expect(withAgentTurn(() => runTurnModelCall("selfserve_source", 10, 10, perform), { clientId: client }))
+      .rejects.toMatchObject({ name: "PilotModelAllowanceError", resetAt: reset_at });
     expect(perform).not.toHaveBeenCalled();
     await expect(reservePilotModelCall(other, 1000000)).resolves.toBeUndefined();
+  });
+  it("distinguishes a temporarily depleted token allowance from a request too large for any day", async () => {
+    await reservePilotModelCall(client, 8500);
+    await expect(reservePilotModelCall(client, 2000)).rejects.toMatchObject({
+      name: "PilotModelAllowanceError", resetAt: expect.any(Date),
+    });
+    await expect(reservePilotModelCall(client, 11000)).rejects.toMatchObject({
+      name: "PilotModelAllowanceError", resetAt: null,
+    });
+    expect((await query("select calls,reserved_tokens from private_pilot_usage where client_id=$1", [client])).rows[0])
+      .toMatchObject({ calls: 1, reserved_tokens: "8500" });
   });
   it("persists paused ingestion and suppresses queued/stale answers after resume without dispatch", async () => {
     await query("insert into channels(id,client_id,kind,name,status) values($1,$2,'instagram','Pilot','active')", [channel, client]);

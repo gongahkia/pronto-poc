@@ -56,7 +56,7 @@ export type State = {
     topic: string;
     explanation: string;
   }[];
-  jobs: { id: string; kind: string; status: string; error: string | null }[];
+  jobs: { id: string; kind: string; status: string; error: string | null; retry_at?: string | null }[];
 };
 export async function api<T = State>(
   path = "",
@@ -150,9 +150,9 @@ export function SelfServeWorkspace({
     },
     [refresh, path],
   );
-  const hasPending = state.sources.some(s => s.status === "processing" &&
+  const hasPending = state.sources.some(s => s.status === "processing" && !s.progress?.retryAt &&
     ["pending", "processing"].includes(s.progress?.jobStatus ?? "")) || state.jobs.some(
-    (j) => j.status === "pending" || j.status === "processing",
+    (j) => j.status === "processing" || (j.status === "pending" && !j.retry_at),
   );
   useEffect(() => {
     if (!canManageKnowledge) return;

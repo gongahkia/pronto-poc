@@ -55,6 +55,7 @@ import {
   GET as configurationGet,
 } from "@/app/api/self-serve/[[...path]]/route";
 import { createEscalation } from "@/lib/agent/engine";
+import { PilotModelAllowanceError } from "@/lib/private-pilot";
 const auth = vi.hoisted(() => ({
   user: null as import("@/lib/auth").SessionUser | null,
 }));
@@ -181,6 +182,42 @@ dbDescribe("self-serve configuration on owned PostgreSQL", () => {
     await getPool().query("update selfserve_jobs set created_at=now()-interval '2 days' where client_id=$1", [client]);
     expect((await current()).sources[0].progress.jobStatus).toBe("pending");
     expect((await current()).jobs).toHaveLength(0);
+  });
+  it("saves extracted rules when the allowance runs out and resumes checking after the reset", async () => {
+    const id = randomUUID();
+    const resetAt = new Date(Date.now() + 60 * 60 * 1000);
+    await addSource(client, actor, { id, type: "text", label: "Hours", text: "We open at 10 am on Tuesdays." });
+    await processSelfServeJobs(client);
+    await processSelfServeJobs(client);
+    model.mockRejectedValueOnce(new PilotModelAllowanceError(resetAt));
+    await processSelfServeJobs(client);
+
+    const state = await current();
+    expect(state.sources[0]).toMatchObject({ status: "processing", error: null, progress: {
+      retryAt: resetAt.toISOString(), retryNotice: expect.stringContaining("daily AI allowance"), completed: 1,
+    } });
+    expect(state.jobs[0]).toMatchObject({ status: "pending", retry_at: resetAt });
+    expect(state.rules).toHaveLength(0);
+    expect((await query("select attempts from selfserve_jobs where client_id=$1 and target_id=$2", [client, id])).rows[0].attempts).toBe(0);
+    expect(await processSelfServeJobs(client)).toMatchObject({ processed: false });
+    expect(model).toHaveBeenCalledTimes(2);
+
+    await query("update selfserve_jobs set available_at=now() where client_id=$1 and target_id=$2", [client, id]);
+    await processSelfServeJobs(client);
+    await processSelfServeJobs(client);
+    expect((await current()).sources[0].status).toBe("ready");
+    expect((await current()).rules).toHaveLength(1);
+    expect(model.mock.calls.map(([, purpose]) => purpose)).toEqual(["rules", "faithfulness", "faithfulness"]);
+  });
+  it("explains when a source step cannot fit within a full daily allowance", async () => {
+    const id = randomUUID();
+    await addSource(client, actor, { id, type: "text", label: "Hours", text: "We open at 10 am on Tuesdays." });
+    await processSelfServeJobs(client);
+    model.mockRejectedValueOnce(new PilotModelAllowanceError(null));
+    await processSelfServeJobs(client);
+    expect((await current()).sources[0]).toMatchObject({
+      status: "failed", error: expect.stringContaining("exceeds the workspace's daily AI allowance"), can_retry: true,
+    });
   });
   it("queues preset previews for the real-model job path without activating the preset", async () => {
     const id = randomUUID(), before = (await current()).settings!.voice;

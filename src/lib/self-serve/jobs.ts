@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { query, transaction, type Queryable } from "@/lib/db";
 import { recordAuditLog } from "@/lib/audit";
 import { ProviderRequestError } from "@/lib/llm/errors";
+import { PilotModelAllowanceError } from "@/lib/private-pilot";
 import { extractUrlSource } from "@/lib/knowledge/source-extract";
 import { chunkText } from "@/lib/knowledge/chunk";
 import { hasStaffCapability } from "@/lib/staff-permissions";
@@ -141,24 +142,32 @@ async function processOne(clientId: string) {
       await processVoiceJob(job);
     }
   } catch (error) {
-    logWarn("selfserve.processing_failed", {
+    const resetAt = error instanceof PilotModelAllowanceError ? error.resetAt : null;
+    logWarn(resetAt ? "selfserve.allowance_deferred" : "selfserve.processing_failed", {
       clientId,
       jobId: job.id,
       kind: job.kind,
       error,
     });
-    const retry =
+    const retry = resetAt !== null || (
       error instanceof ProviderRequestError &&
       error.retryable &&
-      job.attempts < 5;
+      job.attempts < 5);
     const message =
-      error instanceof ProviderRequestError
+      error instanceof PilotModelAllowanceError
+        ? resetAt
+          ? "The workspace has reached its daily AI allowance. Processing will resume after it resets."
+          : "This processing step exceeds the workspace's daily AI allowance. Ask your Pronto operator to review the limit."
+        : error instanceof ProviderRequestError
         ? `AI processing is temporarily unavailable (${error.code}). ${retry ? "We will retry." : "Retry after checking the model configuration."}`
         : error instanceof SelfServeError || error instanceof DocumentError
           ? error.message
           : "We could not finish processing this item. Try again or provide a readable text version.";
     const changed = await query(
-      `update selfserve_jobs set status=$3,error=$4,lease_until=null,available_at=now()+make_interval(secs=>$5),updated_at=now() where client_id=$1 and id=$2 and status='processing' and lease_token=$6 returning id`,
+      `update selfserve_jobs set status=$3,error=$4,lease_until=null,
+        available_at=coalesce($7::timestamptz,now()+make_interval(secs=>$5)),
+        attempts=attempts-case when $7::timestamptz is not null then 1 else 0 end,updated_at=now()
+       where client_id=$1 and id=$2 and status='processing' and lease_token=$6 returning id`,
       [
         clientId,
         job.id,
@@ -171,6 +180,7 @@ async function processOne(clientId: string) {
             : 5,
         ),
         job.lease_token,
+        resetAt,
       ],
     );
     if (!changed.rowCount) return { processed: true };

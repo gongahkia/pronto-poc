@@ -9,6 +9,13 @@ import { requireStaffCapability } from "@/lib/staff-permissions";
 
 export type PilotSettings = { client_id: string; paused: boolean; version: string;
   response_provider: "groq"; response_model: string; daily_call_limit: number; daily_token_limit: string };
+
+export class PilotModelAllowanceError extends LlmConfigurationError {
+  constructor(public readonly resetAt: Date | null) {
+    super("groq", resetAt ? "The workspace daily model allowance has been reached." : "The request exceeds the workspace daily model allowance.");
+    this.name = "PilotModelAllowanceError";
+  }
+}
 export async function pilotSettings(clientId: string, db: Queryable = { query }, lock = false): Promise<PilotSettings | null> {
   if (!privatePilotEnabled()) return null;
   return (await db.query<PilotSettings>(`select * from private_pilot_settings where client_id=$1${lock ? " for share" : ""}`, [clientId])).rows[0] ?? null;
@@ -46,12 +53,18 @@ export async function reservePilotModelCall(clientId: string, tokens: number): P
     const settings = await pilotSettings(clientId, db, true); if (!settings) return;
     const reserved = Math.max(1, Math.ceil(tokens));
     if (!Number.isSafeInteger(reserved)) throw new LlmConfigurationError("groq", "Invalid pilot token reservation.");
+    if (reserved > Number(settings.daily_token_limit)) throw new PilotModelAllowanceError(null);
     const day = "(now() at time zone 'UTC')::date";
     await db.query(`insert into private_pilot_usage(client_id,day) values($1,${day}) on conflict do nothing`, [clientId]);
     const updated = await db.query(`update private_pilot_usage set calls=calls+1,reserved_tokens=reserved_tokens+$2
       where client_id=$1 and day=${day} and calls<$3 and reserved_tokens+$2<=$4 returning calls`,
       [clientId, reserved, settings.daily_call_limit, settings.daily_token_limit]);
-    if (!updated.rowCount) throw new LlmConfigurationError("groq", "The workspace daily model allowance has been reached.");
+    if (!updated.rowCount) {
+      const { rows: [{ reset_at }] } = await db.query<{ reset_at: Date }>(
+        `select ((${day} + 1)::timestamp at time zone 'UTC') as reset_at`,
+      );
+      throw new PilotModelAllowanceError(reset_at);
+    }
   });
 }
 export async function setPilotPaused(actor: SessionUser, clientId: string, paused: boolean) {

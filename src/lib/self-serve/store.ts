@@ -206,19 +206,19 @@ export async function snapshot(clientId: string) {
     query<{
       id: string; type: string; label: string; status: string; revision: number;
       file_meta: unknown; error: string | null; created_at: Date; can_retry: boolean;
-      job_status: string | null; attempts: number | null; available_at: Date | null;
+      job_status: string | null; job_error: string | null; available_at: Date | null;
       processing_counts: Parameters<typeof sourceProgress>[0]["processing_counts"];
     }>(
       `select s.id,s.type,s.label,s.status,s.revision,s.file_meta,s.error,s.created_at,
         (s.type<>'file' or s.extracted_text is not null) as can_retry,
-        j.status as job_status,j.attempts,j.available_at,
+        j.status as job_status,j.error as job_error,j.available_at,
         jsonb_build_object('phase',j.result->>'phase','cursor',j.result->'cursor',
           'verifyCursor',j.result->'verifyCursor','judgeCursor',j.result->'judgeCursor',
           'segments',case when jsonb_typeof(j.result->'segments')='array' then jsonb_array_length(j.result->'segments') end,
           'rules',case when jsonb_typeof(j.result->'rules')='array' then jsonb_array_length(j.result->'rules') end,
           'pairs',case when jsonb_typeof(j.result->'pairs')='array' then jsonb_array_length(j.result->'pairs') end) as processing_counts
        from selfserve_sources s left join lateral (
-         select status,attempts,available_at,result from selfserve_jobs
+         select status,error,available_at,result from selfserve_jobs
          where client_id=$1 and target_id=s.id and kind='source' and revision=s.revision
          order by created_at desc,id desc limit 1
        ) j on true
@@ -237,7 +237,9 @@ export async function snapshot(clientId: string) {
       [clientId],
     ),
     query(
-      `select id,kind,status,error,created_at from selfserve_jobs where client_id=$1 and created_at>now()-interval '1 day' order by created_at desc limit 30`,
+      `select id,kind,status,error,created_at,
+        case when status='pending' and available_at>now() then available_at end as retry_at
+       from selfserve_jobs where client_id=$1 and created_at>now()-interval '1 day' order by created_at desc limit 30`,
       [clientId],
     ),
     query<{ id: string; name: string; status: string }>(
@@ -247,8 +249,8 @@ export async function snapshot(clientId: string) {
   ]);
   return {
     settings,
-    sources: sources.rows.map(({ job_status, attempts, available_at, processing_counts, ...source }) => ({
-      ...source, progress: sourceProgress({ status: source.status, job_status, attempts, available_at, processing_counts }),
+    sources: sources.rows.map(({ job_status, job_error, available_at, processing_counts, ...source }) => ({
+      ...source, progress: sourceProgress({ status: source.status, job_status, job_error, available_at, processing_counts }),
     })),
     rules: rules.rows,
     conflicts: conflicts.rows,
