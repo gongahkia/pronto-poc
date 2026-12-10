@@ -13,7 +13,7 @@ const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   "base-url": { type: "string", default: "http://localhost:3000" },
   "session-file": { type: "string" }, "credentials-file": { type: "string" },
   "client-id": { type: "string" }, "conversation-id": { type: "string" },
-  "source-id": { type: "string" }, "offset": { type: "string" },
+  "source-id": { type: "string" }, "offset": { type: "string" }, "reason": { type: "string" },
   "method": { type: "string", default: "POST" },
   "form-file": { type: "string" }, "json-file": { type: "string" },
   "upload": { type: "string" }, "output-file": { type: "string" },
@@ -64,7 +64,7 @@ async function credentials(): Promise<{ email: string; password: string }> {
 async function main() {
   const command = positionals[0];
   if (!command || command === "help") {
-    console.log("Pronto operator CLI: login | inspect <clients|client|knowledge|source|channels|configuration|conversations|conversation|operations> | request /api/operator/<path> --form-file <private.json> | logout\nOptions: --base-url, --session-file, --client-id, --conversation-id, --source-id, --offset, --method POST|DELETE, --json-file, --upload (PDF form field: file), --output-file. See docs/ops/operator-cli.md.");
+    console.log("Pronto operator CLI: login | inspect <clients|client|knowledge|source|channels|configuration|conversations|conversation|operations> | request /api/operator/<path> --form-file <private.json> | logout\nOptions: --base-url, --session-file, --client-id, --conversation-id, --source-id, --offset, --reason (required for conversations|conversation|knowledge|source), --method POST|DELETE, --json-file, --upload (PDF form field: file), --output-file. See docs/ops/operator-cli.md.");
     return;
   }
   const base = new URL(values["base-url"]!);
@@ -102,6 +102,7 @@ async function main() {
     if (values["conversation-id"]) params.set("conversationId", values["conversation-id"]);
     if (values["source-id"]) params.set("sourceId", values["source-id"]);
     if (values.offset) params.set("offset", values.offset);
+    if (values.reason) params.set("reason", values.reason);
     path = `/api/operator/inspect?${params}`;
   } else if (command === "request") {
     if (!["POST", "DELETE"].includes(values.method!)) throw new Error("Administrative mutations support POST or DELETE only.");
