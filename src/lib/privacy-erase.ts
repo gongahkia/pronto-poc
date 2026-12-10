@@ -402,7 +402,9 @@ export async function eraseCustomer(
 const RETENTION_LOCK_NAME = "privacy-retention-sweep";
 
 /** PRONTO_RETENTION_DAYS: unset, empty or 0 disables the sweep. */
-export function retentionDays(env: NodeJS.ProcessEnv = process.env): number | null {
+export function retentionDays(
+  env: Record<string, string | undefined> = process.env,
+): number | null {
   const raw = env.PRONTO_RETENTION_DAYS?.trim();
   if (!raw || raw === "0") return null;
   if (!/^\d{1,5}$/.test(raw)) {
