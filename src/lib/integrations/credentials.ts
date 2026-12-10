@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { openSecret, sealSecret } from "@/lib/secret-envelope";
 import type { QueryResultRow } from "pg";
 import { query } from "@/lib/db";
 import type { IntegrationCredentialRecord, IntegrationProvider } from "@/lib/integrations/types";
@@ -40,7 +40,7 @@ export async function upsertIntegrationCredential(input: {
   if (!trimmed) {
     return;
   }
-  const encrypted = encryptSecret(trimmed);
+  const encrypted = sealSecret(trimmed, integrationCredentialBinding(input));
   await query(
     `
       insert into integration_credentials (
@@ -99,11 +99,11 @@ export async function resolveIntegrationCredential(input: {
     return null;
   }
   return {
-    apiKey: decryptSecret({
+    apiKey: openSecret({
       ciphertext: row.encrypted_api_key,
       nonce: row.encryption_nonce,
       tag: row.encryption_tag,
-    }),
+    }, integrationCredentialBinding({ clientId: row.client_id, provider: row.provider, label: row.label })).toString("utf8"),
     metadata: row.metadata ?? {},
   };
 }
@@ -146,35 +146,9 @@ export async function deleteIntegrationCredential(input: {
   );
 }
 
-function encryptSecret(value: string): { ciphertext: string; nonce: string; tag: string } {
-  const nonce = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", encryptionKey(), nonce);
-  const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return {
-    ciphertext: ciphertext.toString("base64"),
-    nonce: nonce.toString("base64"),
-    tag: tag.toString("base64"),
-  };
-}
-
-function decryptSecret(input: { ciphertext: string; nonce: string; tag: string }): string {
-  const decipher = createDecipheriv(
-    "aes-256-gcm",
-    encryptionKey(),
-    Buffer.from(input.nonce, "base64"),
-  );
-  decipher.setAuthTag(Buffer.from(input.tag, "base64"));
-  const plaintext = Buffer.concat([
-    decipher.update(Buffer.from(input.ciphertext, "base64")),
-    decipher.final(),
-  ]);
-  return plaintext.toString("utf8");
-}
-
-function encryptionKey(): Buffer {
-  const material = validatedSecretMaterial("PRONTO_SECRETS_KEY");
-  return createHash("sha256").update(material).digest();
+/** AES-GCM additional data: an integration key only decrypts for its own business/provider/label row. */
+export function integrationCredentialBinding(input: { clientId: string; provider: string; label?: string | null }): string {
+  return `integration:${input.clientId}:${input.provider}:${input.label ?? ""}`;
 }
 
 async function safeQuery<T extends QueryResultRow>(

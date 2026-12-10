@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     [channelId],
   );
   const channel = channelResult.rows[0]
-    ? decryptChannelCredentials(channelResult.rows[0])
+    ? decryptChannelCredentials(channelResult.rows[0], { channelId })
     : undefined;
   if (!channel) {
     return NextResponse.json({ error: "Channel not found." }, { status: 404 });
@@ -106,7 +106,7 @@ export async function POST(request: Request) {
   }
   const protectedValues = protectChannelSettingsSecrets(settings, credentialValue,
     ["verifyToken", "webhookSecret", "eventWebhookSecret"]);
-  const encryptedCredentials = encryptedChannelCredentialValues(protectedValues.credentials);
+  const encryptedCredentials = encryptedChannelCredentialValues(protectedValues.credentials, { channelId });
 
   if (status === "active") {
     const existingDraft = await query<{ base_updated_at: Date }>(

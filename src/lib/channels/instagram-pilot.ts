@@ -75,9 +75,10 @@ export async function completePilotInstagram(actor: SessionUser, input: { state:
     await pilotSettings(state.clientId, db, true);
     const current = (await db.query<Channel & { updated_at: Date }>("select * from channels where client_id=$1 and id=$2 for update", [state.clientId, state.channelId])).rows[0];
     if (!current || new Date(current.updated_at).getTime() !== new Date(attempt.channel_revision).getTime()) throw new Error("The connection changed. Start again.");
-    const encrypted = encryptedChannelCredentialValues({ accessToken: connection.token, appSecret: config.appSecret, appId: config.appId,
+    // META_APP_SECRET is app-wide: it is read from the environment at use time, never copied per channel.
+    const encrypted = encryptedChannelCredentialValues({ accessToken: connection.token, appId: config.appId,
       igUserId: connection.account.id, businessId: connection.businessId, configId: config.configId,
-      tokenExpiresAt: connection.expiresAt, dataAccessExpiresAt: connection.dataAccessExpiresAt });
+      tokenExpiresAt: connection.expiresAt, dataAccessExpiresAt: connection.dataAccessExpiresAt }, { channelId: state.channelId });
     await db.query(`update channels set external_id=$3,status='draft',name=$4,settings=$5,credentials='{}',encrypted_credentials=$6,
       credentials_encryption_nonce=$7,credentials_encryption_tag=$8,last_health_status=$9,last_health_check_at=now(),updated_at=now()
       where client_id=$1 and id=$2`, [state.clientId, state.channelId, connection.account.id, "@" + connection.account.username,

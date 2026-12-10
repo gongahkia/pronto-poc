@@ -1,5 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { validatedSecretMaterial } from "@/lib/secret-key";
+import { openSecret, sealSecret, sealedSecretNeedsReseal } from "@/lib/secret-envelope";
 
 export type ChannelCredentialColumns = {
   encrypted_credentials?: string | null;
@@ -26,8 +25,29 @@ function containsSensitiveSettingKey(value: unknown): boolean {
     sensitiveSettingName.test(key) || containsSensitiveSettingKey(entry));
 }
 
+/** Storage context used as AES-GCM additional data for a channel's credentials. */
+export function channelCredentialBinding(channelId: string): string {
+  if (!channelId) throw new Error("A channel id is required to bind channel credentials.");
+  return `channel:${channelId}`;
+}
+
+function rowChannelId(channel: object, explicit?: string): string | undefined {
+  if (explicit) return explicit;
+  const row = channel as { id?: unknown; channel_id?: unknown };
+  if (typeof row.id === "string" && row.id) return row.id;
+  if (typeof row.channel_id === "string" && row.channel_id) return row.channel_id;
+  return undefined;
+}
+
+/**
+ * Restores a channel's encrypted credentials (and encrypted webhook settings).
+ * Credentials sealed with a channel binding only decrypt for that channel id,
+ * which is read from `options.channelId`, the row `id`, or a draft's
+ * `channel_id`. Old-format rows still decrypt with the current or previous key.
+ */
 export function decryptChannelCredentials<T extends ChannelWithCredentialColumns>(
   channel: T,
+  options: { channelId?: string } = {},
 ): T {
   if (
     !channel.encrypted_credentials ||
@@ -37,11 +57,12 @@ export function decryptChannelCredentials<T extends ChannelWithCredentialColumns
     return channel;
   }
 
-  const decrypted = decryptCredentials({
+  const channelId = rowChannelId(channel, options.channelId);
+  const decrypted = parseCredentialObject(openSecret({
     ciphertext: channel.encrypted_credentials,
     nonce: channel.credentials_encryption_nonce,
     tag: channel.credentials_encryption_tag,
-  });
+  }, channelId ? channelCredentialBinding(channelId) : undefined));
   const { [encryptedSettingsKey]: settingsSecrets, ...credentials } = decrypted;
   return {
     ...channel,
@@ -58,8 +79,14 @@ export function decryptChannelList<T extends ChannelWithCredentialColumns>(
   return channels.map((channel) => decryptChannelCredentials(channel));
 }
 
+/**
+ * Encrypts a credential object for storage. Pass `channelId` for channel and
+ * channel-draft rows so the ciphertext is bound to that channel. Other callers
+ * (for example temporary uploads) may omit it and store an unbound value.
+ */
 export function encryptedChannelCredentialValues(
   credentials: Record<string, unknown>,
+  options: { channelId?: string } = {},
 ): {
   credentials: Record<string, unknown>;
   encryptedCredentials: string | null;
@@ -75,13 +102,25 @@ export function encryptedChannelCredentialValues(
     };
   }
 
-  const encrypted = encryptCredentials(credentials);
+  const encrypted = sealSecret(
+    JSON.stringify(credentials),
+    options.channelId ? channelCredentialBinding(options.channelId) : undefined,
+  );
   return {
     credentials: {},
     encryptedCredentials: encrypted.ciphertext,
     nonce: encrypted.nonce,
     tag: encrypted.tag,
   };
+}
+
+/**
+ * Whether stored channel or channel-draft credentials need rewriting by
+ * `pnpm secrets:reencrypt`: old envelope, an older key, or not bound to the channel.
+ */
+export function channelCredentialsNeedReencryption(channel: ChannelCredentialColumns): boolean {
+  if (!channel.encrypted_credentials) return false;
+  return sealedSecretNeedsReseal({ ciphertext: channel.encrypted_credentials }, true);
 }
 
 export function protectChannelSettingsSecrets(
@@ -108,48 +147,10 @@ export function protectChannelSettingsSecrets(
   };
 }
 
-function encryptCredentials(value: Record<string, unknown>): {
-  ciphertext: string;
-  nonce: string;
-  tag: string;
-} {
-  const nonce = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", encryptionKey(), nonce);
-  const ciphertext = Buffer.concat([
-    cipher.update(JSON.stringify(value), "utf8"),
-    cipher.final(),
-  ]);
-  const tag = cipher.getAuthTag();
-  return {
-    ciphertext: ciphertext.toString("base64"),
-    nonce: nonce.toString("base64"),
-    tag: tag.toString("base64"),
-  };
-}
-
-function decryptCredentials(input: {
-  ciphertext: string;
-  nonce: string;
-  tag: string;
-}): Record<string, unknown> {
-  const decipher = createDecipheriv(
-    "aes-256-gcm",
-    encryptionKey(),
-    Buffer.from(input.nonce, "base64"),
-  );
-  decipher.setAuthTag(Buffer.from(input.tag, "base64"));
-  const plaintext = Buffer.concat([
-    decipher.update(Buffer.from(input.ciphertext, "base64")),
-    decipher.final(),
-  ]).toString("utf8");
-  const parsed = JSON.parse(plaintext) as unknown;
+function parseCredentialObject(plaintext: Buffer): Record<string, unknown> {
+  const parsed = JSON.parse(plaintext.toString("utf8")) as unknown;
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Encrypted channel credentials did not decrypt to an object.");
   }
   return parsed as Record<string, unknown>;
-}
-
-function encryptionKey(): Buffer {
-  const material = validatedSecretMaterial("PRONTO_SECRETS_KEY");
-  return createHash("sha256").update(material).digest();
 }
