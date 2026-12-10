@@ -69,6 +69,59 @@ export function HandoversPage() {
           </div>
         </div>
       </section>
+      {state.ownerAlerts && (
+        <section className="ss-panel" aria-labelledby="ss-owner-alerts">
+          <div className="ss-row">
+            <div>
+              <h2 id="ss-owner-alerts">Email me about handovers</h2>
+              <p className="ss-muted">
+                Pronto emails you when a conversation is handed over, and once
+                more if it is still waiting after an hour. Pronto never messages
+                the customer about the handover.
+              </p>
+            </div>
+            <button
+              className="ss-toggle"
+              role="switch"
+              aria-checked={state.ownerAlerts.email_enabled}
+              aria-label="Email me about handovers"
+              disabled={busy}
+              onClick={() =>
+                run(
+                  () =>
+                    api("/settings", "PATCH", {
+                      version: settings.version,
+                      owner_email_alerts: !state.ownerAlerts!.email_enabled,
+                    }),
+                  state.ownerAlerts!.email_enabled
+                    ? "Handover emails turned off."
+                    : "Handover emails turned on.",
+                )
+              }
+            >
+              <span />
+            </button>
+          </div>
+          {state.ownerAlerts.email_enabled &&
+            (state.ownerAlerts.recipients.length ? (
+              <p className="ss-muted">
+                Sent to {state.ownerAlerts.recipients.join(", ")}.
+              </p>
+            ) : (
+              <p className="ss-feedback ss-info" role="status">
+                No owner account email can receive alerts yet. Ask Pronto to
+                check your account.
+              </p>
+            ))}
+          {state.ownerAlerts.email_enabled &&
+            !state.ownerAlerts.delivery_configured && (
+              <p className="ss-feedback ss-info" role="status">
+                Pronto is still setting up alert email. Handovers stay listed
+                in Conversations meanwhile.
+              </p>
+            )}
+        </section>
+      )}
       <section className="ss-panel">
         <h2>When to hand over</h2>
         <p className="ss-muted">
