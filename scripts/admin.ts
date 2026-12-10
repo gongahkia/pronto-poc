@@ -61,6 +61,13 @@ async function credentials(): Promise<{ email: string; password: string }> {
   finally { passwordPrompt.close(); process.stdout.write("\n"); }
 }
 
+async function authenticatorCode(): Promise<string> {
+  if (!process.stdin.isTTY) throw new Error("This operator uses an authenticator; sign in from an interactive terminal.");
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  try { return (await prompt.question("Authenticator or recovery code: ")).trim(); }
+  finally { prompt.close(); }
+}
+
 async function main() {
   const command = positionals[0];
   if (!command || command === "help") {
@@ -79,11 +86,20 @@ async function main() {
   });
   if (command === "login") {
     const input = await credentials();
-    const response = await send("/api/auth/login", undefined, new URLSearchParams(input));
+    let response = await send("/api/auth/login", undefined, new URLSearchParams(input));
+    const location = response.headers.get("location") ?? "";
+    if (response.status === 303 && new URL(location, origin).pathname === "/account/mfa")
+      throw new Error("Set up authenticator sign-in in the browser first (Admin → Security), then retry.");
+    const challenge = response.headers.getSetCookie().find(value => value.startsWith("pronto_mfa_challenge="))?.split(";")[0];
+    if (response.status === 303 && challenge) {
+      // Operators with an authenticator complete the same second step as the browser.
+      response = await send("/api/auth/mfa/verify", challenge, new URLSearchParams({ code: await authenticatorCode() }));
+    }
     const cookie = response.headers.getSetCookie().find(value => value.startsWith("pronto_session="))?.split(";")[0];
     if (response.status !== 303 || !cookie || (await send("/api/operator/inspect?view=clients", cookie)).status !== 200)
       throw new Error("Operator sign-in failed. Business accounts cannot use this CLI.");
-    await privateWrite(sessionPath, JSON.stringify({ origin, cookie, expiresAt: Date.now() + 7 * 86400_000 }));
+    // Operator sessions are server-limited (PRONTO_OPERATOR_SESSION_HOURS, default 12); this is only a local hint.
+    await privateWrite(sessionPath, JSON.stringify({ origin, cookie, expiresAt: Date.now() + 12 * 3600_000 }));
     console.log("Operator authenticated. Session stored in a private file; no business role was assumed.");
     return;
   }

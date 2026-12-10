@@ -11,6 +11,8 @@ import {
   createConsoleOperator,
   readSupportTranscript,
 } from "@/lib/operator-console";
+import { MfaError } from "@/lib/mfa";
+import { revokeSessionsAsOperator } from "@/lib/session-admin";
 export async function POST(request: Request) {
   const csrf = assertSameOrigin(request);
   if (csrf) return csrf;
@@ -37,8 +39,12 @@ export async function POST(request: Request) {
       return response(await readSupportTranscript(actor, input));
     if (input.action === "create_operator")
       return response(await createConsoleOperator(actor, input));
+    if (input.action === "revoke_sessions")
+      return response(await revokeSessionsAsOperator(actor, input));
     return response({ ok: true, ...(await consoleAction(actor, input)) });
-  } catch {
+  } catch (error) {
+    if (error instanceof MfaError)
+      return response({ error: error.message, mfa: error.code }, 403);
     return response(
       {
         error:
