@@ -146,7 +146,7 @@ export async function deleteIntegrationCredential(input: {
   );
 }
 
-function encryptSecret(value: string): { ciphertext: string; nonce: string; tag: string } {
+export function encryptSecret(value: string): { ciphertext: string; nonce: string; tag: string } {
   const nonce = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", encryptionKey(), nonce);
   const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
@@ -158,7 +158,7 @@ function encryptSecret(value: string): { ciphertext: string; nonce: string; tag:
   };
 }
 
-function decryptSecret(input: { ciphertext: string; nonce: string; tag: string }): string {
+export function decryptSecret(input: { ciphertext: string; nonce: string; tag: string }): string {
   const decipher = createDecipheriv(
     "aes-256-gcm",
     encryptionKey(),
