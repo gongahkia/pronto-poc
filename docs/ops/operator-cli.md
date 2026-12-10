@@ -40,6 +40,14 @@ accepts a locally prepared JSON object with `email` and `password`, owned by the
 current user with mode 600. Delete that input when finished. This is optional;
 interactive login does not require a credential file.
 
+Operators with an authenticator are prompted for a 6-digit code (or a recovery
+code) after the password; the code step requires an interactive terminal. When
+operator MFA is required and you have not set it up, finish setup in the browser
+first (`/account/mfa`, or **Admin → Security**). Operator sessions last 12 hours
+by default (`PRONTO_OPERATOR_SESSION_HOURS`). `pnpm admin logout` ends the session
+on the server and, because it increments the account's session version, also
+signs that operator out of the browser.
+
 Session files default to `~/.local/state/pronto/operator-<origin-hash>.json`,
 mode 600. `--session-file` overrides the location. Never share these files or
 include them in logs. A session is pinned to its application origin and checked
