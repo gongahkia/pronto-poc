@@ -32,6 +32,25 @@ jobs:
           docker exec pronto-render-ci pdftoppm -scale-to 1800 -png -singlefile /tmp/pronto-policy.pdf /tmp/pronto-policy
           docker exec pronto-render-ci tesseract /tmp/pronto-policy.png stdout -l eng | grep -q 'Open daily'
 
+  pilot-image:
+    # Staging and production run deploy/render-pilot.Dockerfile, not the demo image above.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.21.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the private pilot image from a clean checkout
+        run: docker build --file deploy/render-pilot.Dockerfile --tag pronto-pilot-local:verified .
+      - name: Run the private pilot container acceptance check
+        # Creates its own disposable PostgreSQL fixture with TLS and a restricted
+        # runtime role; provider traffic is stubbed and no real keys are used.
+        run: pnpm pilot:container:check
+
   verify:
     # Playwright 1.60.0 supports Noble; ubuntu-latest now selects unsupported 26.04.
     runs-on: ubuntu-24.04
