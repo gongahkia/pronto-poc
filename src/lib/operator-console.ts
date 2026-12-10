@@ -12,6 +12,7 @@ import { listOnboardingStages } from "@/lib/onboarding";
 import { getChannelActivationSummary } from "@/lib/managed-approvals";
 import { retrySource } from "@/lib/self-serve/settings";
 import { flushOutboundMessage } from "@/lib/channels/outbox";
+import { eraseCustomer } from "@/lib/privacy-erase";
 
 export function assertConsoleOperator(actor: SessionUser) {
   requirePrivatePilot();
@@ -367,6 +368,13 @@ export async function consoleAction(actor: SessionUser, input: unknown) {
     clientId: data.clientId,
   });
   return { status: result.status };
+}
+
+// Privacy erasure of one customer's data. Requires typed confirmation; see
+// docs/ops/private-instagram-pilot.md for the request procedure.
+export async function consoleEraseCustomer(actor: SessionUser, input: unknown) {
+  assertConsoleOperator(actor);
+  return eraseCustomer({ userId: actor.userId }, input);
 }
 
 export type ConsoleWork = ConsoleAttention & { conversation_id: string | null };

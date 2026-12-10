@@ -55,6 +55,7 @@ async function main() {
       }
       await flushStaffNotifications(batchLimit);
       await refreshDueChopeAvailability();
+      await (await import("../src/lib/privacy-erase")).runRetentionSweep(); // PRONTO_RETENTION_DAYS; hourly; never throws
       await getPool().query(
         `insert into worker_heartbeats (name, updated_at) values ('inbound-outbound', now())
          on conflict (name) do update set updated_at = now()`,

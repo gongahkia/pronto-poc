@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   environments: vi.fn(),
   action: vi.fn(),
   create: vi.fn(),
+  erase: vi.fn(),
 }));
 vi.mock("@/lib/auth", () => ({ getSessionUser: mocks.actor }));
 vi.mock("@/lib/operator-environments", () => ({ getEnvironmentStatus: mocks.environments }));
@@ -14,7 +15,9 @@ vi.mock("@/lib/operator-console", () => ({
   consoleServiceLog: mocks.serviceLog,
   consoleAction: mocks.action,
   createConsoleOperator: mocks.create,
+  consoleEraseCustomer: mocks.erase,
 }));
+import { CustomerEraseError } from "@/lib/privacy-erase";
 import { POST } from "@/app/api/operator/console/route";
 const request = (body: unknown, origin = "http://localhost:3000") =>
   new Request("http://localhost:3000/api/operator/console", {
@@ -92,5 +95,30 @@ describe("console mutation boundary", () => {
     const failure = await POST(request({ action: "pause" }));
     expect(failure.status).toBe(409);
     expect(await failure.text()).not.toContain("SECRET");
+  });
+  it("routes customer erasure with the session identity and returns safe validation errors", async () => {
+    const actor = { role: "operator", userId: "real-actor", clientId: null };
+    mocks.actor.mockResolvedValue(actor);
+    mocks.erase.mockResolvedValue({ dryRun: false, identifierHash: "hash", channelIds: [], counts: { conversations: 1 } });
+    const body = { action: "erase_customer", clientId: "client", channelKind: "instagram", customerHandle: "@diner", confirm: "ERASE @diner" };
+    const response = await POST(request(body));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toMatchObject({ ok: true, counts: { conversations: 1 } });
+    expect(mocks.erase).toHaveBeenCalledWith(actor, body);
+    expect(mocks.action).not.toHaveBeenCalled();
+    mocks.erase.mockRejectedValue(new CustomerEraseError("Type confirm as ERASE."));
+    const invalid = await POST(request(body));
+    expect(invalid.status).toBe(422);
+    expect(await invalid.json()).toEqual({ error: "Type confirm as ERASE." });
+    mocks.erase.mockRejectedValue(new Error("database SECRET"));
+    const failure = await POST(request(body));
+    expect(failure.status).toBe(409);
+    expect(await failure.text()).not.toContain("SECRET");
+  });
+  it("does not erase for merchant accounts", async () => {
+    mocks.actor.mockResolvedValue({ role: "client", clientId: "merchant" });
+    expect((await POST(request({ action: "erase_customer" }))).status).toBe(403);
+    expect(mocks.erase).not.toHaveBeenCalled();
   });
 });
