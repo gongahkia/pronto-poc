@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPool } from "@/lib/db";
-import { ingestInboundMessage } from "@/lib/channels/inbox";
+import { expireExhaustedInboundLeases, ingestInboundMessage } from "@/lib/channels/inbox";
 import { processInboundJob } from "@/lib/channels/inbox-worker";
 import { flushRetryableOutboundMessages, markStaleOutboundUncertain } from "@/lib/channels/outbox";
+import { ProviderSendError } from "@/lib/channels/provider-error";
+import { LlmConfigurationError } from "@/lib/llm/errors";
 import { getClientAttentionItems } from "@/lib/dashboard";
 
 const fakes = vi.hoisted(() => ({
@@ -228,5 +230,119 @@ dbDescribe("durable inbound processing in isolated PostgreSQL", () => {
     ]);
     await flushRetryableOutboundMessages({ maxAttempts: 1 });
     expect(fakes.sendChannelText).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands a dead message to a person silently and later messages follow human ownership", async () => {
+    fakes.runAgentForMessage.mockRejectedValueOnce(new LlmConfigurationError("groq", "daily allowance exhausted"));
+    const first = await ingestInboundMessage(inbound(channelId, "dead-first"));
+    const second = await ingestInboundMessage(inbound(channelId, "dead-second"));
+    await expect(processInboundJob({ jobId: first.jobId })).rejects.toThrow(/not configured/);
+    const db = getPool();
+    expect((await db.query("select status from inbound_jobs where id = $1", [first.jobId])).rows[0].status).toBe("dead");
+    const escalations = await db.query(
+      "select id, message_id, reason_code, status, allow_ai_followups from escalations where conversation_id = $1",
+      [first.conversationId]);
+    expect(escalations.rows).toEqual([expect.objectContaining({ message_id: first.messageId,
+      reason_code: "operational_failure", status: "open", allow_ai_followups: false })]);
+    expect((await db.query("select status from conversations where id = $1", [first.conversationId])).rows[0].status)
+      .toBe("escalated");
+    expect((await db.query("select id from staff_notification_jobs where escalation_id = $1",
+      [escalations.rows[0].id])).rowCount).toBe(1);
+    // The dead job no longer blocks the conversation; the later message is
+    // stored and skipped because a person now owns the conversation.
+    expect(await processInboundJob()).toEqual({ jobId: second.jobId, outcome: "skipped" });
+    const third = await ingestInboundMessage(inbound(channelId, "dead-third"));
+    expect(await processInboundJob()).toEqual({ jobId: third.jobId, outcome: "skipped" });
+    expect(fakes.runAgentForMessage).toHaveBeenCalledTimes(1);
+    // Silent handover: nothing is queued to the customer.
+    expect((await db.query("select id from outbound_messages where client_id = $1", [clientId])).rows).toEqual([]);
+    // An operator retry after fixing the cause releases only that operational handover.
+    await db.query("update inbound_jobs set status = 'pending', attempt_count = 0, available_at = now() where id = $1", [first.jobId]);
+    expect(await processInboundJob({ jobId: first.jobId })).toEqual({ jobId: first.jobId, outcome: "answered" });
+    expect((await db.query("select status from escalations where id = $1", [escalations.rows[0].id])).rows[0].status)
+      .toBe("resolved");
+  });
+
+  it("hands over a message whose final attempt lost its worker lease", async () => {
+    const first = await ingestInboundMessage(inbound(channelId, "lease-dead"));
+    await getPool().query(`update inbound_jobs set status = 'processing', attempt_count = 5,
+      lease_expires_at = now() - interval '1 second' where id = $1`, [first.jobId]);
+    expect(await expireExhaustedInboundLeases()).toBe(1);
+    const rows = await getPool().query("select reason_code, reason_detail from escalations where message_id = $1",
+      [first.messageId]);
+    expect(rows.rows).toEqual([{ reason_code: "operational_failure", reason_detail: expect.stringContaining("lease_expired") }]);
+  });
+
+  it("claims fairly across businesses while keeping each conversation in order", async () => {
+    const thread = (id: string, threadId: string) => ({ ...inbound(channelId, id), externalThreadId: threadId, customerHandle: threadId });
+    const a1 = await ingestInboundMessage(thread("fair-a1", "a-1"));
+    const a2 = await ingestInboundMessage(thread("fair-a2", "a-2"));
+    const a3 = await ingestInboundMessage(thread("fair-a3", "a-3"));
+    const b1 = await ingestInboundMessage(inbound(otherChannelId, "fair-b1"));
+    const order: string[] = [];
+    for (let index = 0; index < 4; index += 1) order.push((await processInboundJob())!.jobId);
+    expect(order).toEqual([a1.jobId, b1.jobId, a2.jobId, a3.jobId]);
+    expect(await processInboundJob()).toBeNull();
+  });
+
+  it("stops an uncertain reply blocking its thread after the timeout without resending it", async () => {
+    const first = await ingestInboundMessage(inbound(channelId, "uncertain-first"));
+    await processInboundJob({ jobId: first.jobId });
+    const db = getPool();
+    await db.query("update outbound_messages set status = 'uncertain', updated_at = now() - interval '5 minutes' where client_id = $1",
+      [clientId]);
+    const second = await ingestInboundMessage(inbound(channelId, "uncertain-second"));
+    await processInboundJob({ jobId: second.jobId });
+    expect((await flushRetryableOutboundMessages()).attempted).toBe(0);
+    expect(fakes.sendChannelText).not.toHaveBeenCalled();
+    await db.query("update outbound_messages set updated_at = now() - interval '31 minutes' where client_id = $1 and status = 'uncertain'",
+      [clientId]);
+    expect(await flushRetryableOutboundMessages()).toMatchObject({ attempted: 1, sent: 1 });
+    expect(fakes.sendChannelText).toHaveBeenCalledTimes(1);
+    const rows = await db.query<{ status: string; customer: string }>(
+      "select status, metadata->>'customerMessageId' customer from outbound_messages where client_id = $1 order by created_at", [clientId]);
+    expect(rows.rows).toEqual([{ status: "uncertain", customer: first.messageId }, { status: "sent", customer: second.messageId }]);
+  });
+
+  it("backs off a Meta rate-limited send instead of retrying immediately", async () => {
+    const first = await ingestInboundMessage(inbound(channelId, "rate-limited"));
+    await processInboundJob({ jobId: first.jobId });
+    fakes.sendChannelText.mockRejectedValueOnce(new ProviderSendError("WhatsApp", 400, 4));
+    expect(await flushRetryableOutboundMessages()).toMatchObject({ attempted: 1, failed: 1 });
+    const row = await getPool().query<{ status: string; wait: number }>(
+      "select status, extract(epoch from available_at - now())::float as wait from outbound_messages where client_id = $1", [clientId]);
+    expect(row.rows[0].status).toBe("failed");
+    expect(row.rows[0].wait).toBeGreaterThan(15);
+    expect(row.rows[0].wait).toBeLessThanOrEqual(36);
+    expect((await flushRetryableOutboundMessages()).attempted).toBe(0);
+    await getPool().query("update outbound_messages set available_at = now() where client_id = $1", [clientId]);
+    expect(await flushRetryableOutboundMessages()).toMatchObject({ attempted: 1, sent: 1 });
+  });
+
+  it("does not send or retry an Instagram reply outside the 24-hour messaging window", async () => {
+    const db = getPool();
+    const instagram = randomUUID();
+    await db.query("insert into channels (id, client_id, kind, name, status, external_id) values ($1, $2, 'instagram', 'IG', 'active', 'ig-a')",
+      [instagram, clientId]);
+    const queue = async (thread: string, age: string) => {
+      const conversation = await db.query<{ id: string }>(
+        "insert into conversations (client_id, channel_id, external_thread_id) values ($1, $2, $3) returning id",
+        [clientId, instagram, thread]);
+      await db.query(`insert into messages (conversation_id, client_id, channel_id, external_message_id, sender_role, body, created_at)
+        values ($1, $2, $3, $4, 'customer', 'Hi', now() - $5::interval)`, [conversation.rows[0].id, clientId, instagram, `${thread}-m`, age]);
+      return (await db.query<{ id: string }>(`insert into outbound_messages (client_id, conversation_id, channel_id, external_thread_id, body, idempotency_key)
+        values ($1, $2, $3, $4, 'Reply', $5) returning id`, [clientId, conversation.rows[0].id, instagram, thread, `window-${thread}`])).rows[0].id;
+    };
+    const expired = await queue("expired", "25 hours");
+    const closing = await queue("closing", "23 hours 59 minutes 50 seconds");
+    fakes.sendChannelText.mockRejectedValueOnce(new ProviderSendError("Instagram", 400, 613));
+    await flushRetryableOutboundMessages();
+    expect(fakes.sendChannelText).toHaveBeenCalledTimes(1);
+    const rows = await db.query<{ id: string; status: string; last_error: string }>(
+      "select id, status, last_error from outbound_messages where id = any($1::uuid[])", [[expired, closing]]);
+    for (const row of rows.rows) {
+      expect(row.status).toBe("dead");
+      expect(row.last_error).toMatch(/Messaging window closed/);
+    }
   });
 });

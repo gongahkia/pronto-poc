@@ -4,6 +4,7 @@ import { query, transaction, type Queryable } from "@/lib/db";
 import type { NormalizedInboundMessage } from "@/lib/channels/types";
 import type { Channel, Conversation, Message } from "@/lib/types";
 import { stagingInstagramTesterAllows } from "./instagram-staging-test";
+import { OPERATIONAL_FAILURE_REASON, openOperationalHandover } from "./operational-handover";
 
 export type InboundJob = {
   id: string;
@@ -98,11 +99,17 @@ export async function ingestInboundMessages(messages: NormalizedInboundMessage[]
   return { ok: true, accepted: messages.length, duplicates, jobIds };
 }
 
+// Fair across businesses: the candidate comes from the business served least
+// recently (inbound_client_turns), then the oldest eligible job. Per-conversation
+// order is preserved: a job waits for every earlier job in its conversation to
+// finish. A dead job is finished for ordering because it has been handed to a
+// person; it no longer blocks later messages.
 export async function claimInboundJob(input: { jobId?: string; leaseSeconds?: number; clientId?: string; channelId?: string } = {}): Promise<InboundJob | null> {
   const leaseSeconds = Math.min(Math.max(input.leaseSeconds ?? 120, 10), 900);
   const result = await query<InboundJob>(
     `with candidate as (
        select j.id from inbound_jobs j
+       left join inbound_client_turns turn on turn.client_id = j.client_id
        where ($1::uuid is null or j.id = $1::uuid)
          and ($4::uuid is null or j.client_id = $4::uuid)
          and ($5::uuid is null or j.channel_id = $5::uuid)
@@ -113,14 +120,20 @@ export async function claimInboundJob(input: { jobId?: string; leaseSeconds?: nu
            select 1 from inbound_jobs earlier
            where earlier.conversation_id = j.conversation_id
              and earlier.sequence < j.sequence
-             and earlier.status not in ('completed', 'skipped')
+             and earlier.status not in ('completed', 'skipped', 'dead')
          )
-       order by j.sequence
+       order by turn.last_claimed_at asc nulls first, j.sequence
        for update of j skip locked limit 1
+     ), claimed as (
+       update inbound_jobs j set status = 'processing', attempt_count = attempt_count + 1,
+         lease_expires_at = now() + make_interval(secs => $3::int), updated_at = now()
+       from candidate where j.id = candidate.id returning j.*
+     ), served as (
+       insert into inbound_client_turns (client_id, last_claimed_at)
+       select client_id, clock_timestamp() from claimed
+       on conflict (client_id) do update set last_claimed_at = excluded.last_claimed_at
      )
-     update inbound_jobs j set status = 'processing', attempt_count = attempt_count + 1,
-       lease_expires_at = now() + make_interval(secs => $3::int), updated_at = now()
-     from candidate where j.id = candidate.id returning j.*`,
+     select * from claimed`,
     [input.jobId ?? null, MAX_ATTEMPTS, leaseSeconds, input.clientId ?? null, input.channelId ?? null],
   );
   return result.rows[0] ?? null;
@@ -138,24 +151,52 @@ export async function finishInboundJob(job: InboundJob, outcome: "completed" | "
 export async function failInboundJob(job: InboundJob, error: unknown): Promise<void> {
   const failure = processingFailure(error);
   const delaySeconds = Math.max(Math.min(300, 5 * 2 ** (job.attempt_count - 1)), failure.delaySeconds ?? 0);
-  await query(
-    `update inbound_jobs set status = case when $9 and created_at < now()-interval '15 minutes' then 'dead' else $3 end,
-       attempt_count=case when $9 then greatest(0,attempt_count-1) else attempt_count end,
-       available_at = now() + make_interval(secs => $4::int), lease_expires_at = null,
-       last_error = $5, failure_code=$7, failure_provider=$8, updated_at = now()
-     where id = $1 and client_id = $2 and status = 'processing' and attempt_count = $6`,
-    [job.id, job.client_id, !failure.retryable || (!failure.deferred && job.attempt_count >= MAX_ATTEMPTS) ? "dead" : "failed",
-      delaySeconds, error instanceof Error ? `Processing failed (${error.name}).` : "Processing failed.",
-      job.attempt_count, failure.code, failure.provider, Boolean(failure.deferred)],
-  );
+  await transaction(async (db) => {
+    const updated = await db.query<Pick<InboundJob, "client_id" | "conversation_id" | "message_id" | "status">>(
+      `update inbound_jobs set status = case when $9 and created_at < now()-interval '15 minutes' then 'dead' else $3 end,
+         attempt_count=case when $9 then greatest(0,attempt_count-1) else attempt_count end,
+         available_at = now() + make_interval(secs => $4::int), lease_expires_at = null,
+         last_error = $5, failure_code=$7, failure_provider=$8, updated_at = now()
+       where id = $1 and client_id = $2 and status = 'processing' and attempt_count = $6
+       returning client_id, conversation_id, message_id, status`,
+      [job.id, job.client_id, !failure.retryable || (!failure.deferred && job.attempt_count >= MAX_ATTEMPTS) ? "dead" : "failed",
+        delaySeconds, error instanceof Error ? `Processing failed (${error.name}).` : "Processing failed.",
+        job.attempt_count, failure.code, failure.provider, Boolean(failure.deferred)],
+    );
+    const row = updated.rows[0];
+    if (row?.status === "dead") await handOverDeadInboundJob(db, row, failure.code);
+  });
 }
 
 export async function expireExhaustedInboundLeases(): Promise<number> {
-  const result = await query(
-    `update inbound_jobs set status = 'dead', lease_expires_at = null, updated_at = now(),
-       last_error = coalesce(last_error, 'Worker lease expired after final attempt.')
-     where status = 'processing' and attempt_count >= $1 and lease_expires_at <= now()`,
-    [MAX_ATTEMPTS],
-  );
-  return result.rowCount ?? 0;
+  return transaction(async (db) => {
+    const result = await db.query<Pick<InboundJob, "client_id" | "conversation_id" | "message_id">>(
+      `update inbound_jobs set status = 'dead', lease_expires_at = null, updated_at = now(),
+         last_error = coalesce(last_error, 'Worker lease expired after final attempt.')
+       where status = 'processing' and attempt_count >= $1 and lease_expires_at <= now()
+       returning client_id, conversation_id, message_id`,
+      [MAX_ATTEMPTS],
+    );
+    for (const row of result.rows) await handOverDeadInboundJob(db, row, "lease_expired");
+    return result.rowCount ?? 0;
+  });
+}
+
+/**
+ * A dead job will not be answered automatically. Flag a person with a silent
+ * operational handover so the customer is not left waiting unseen. Later
+ * messages then follow the normal human-ownership rules (stored and skipped).
+ * Synthetic customer-simulator sessions keep their explicit retry controls and
+ * create no staff task.
+ */
+async function handOverDeadInboundJob(db: Queryable,
+  job: Pick<InboundJob, "client_id" | "conversation_id" | "message_id">, failureCode: string): Promise<void> {
+  const simulator = await db.query(
+    `select 1 from conversations c join channels ch on ch.id = c.channel_id and ch.client_id = c.client_id
+     where c.id = $1 and c.client_id = $2 and ch.kind = 'console'`,
+    [job.conversation_id, job.client_id]);
+  if (simulator.rowCount) return;
+  await openOperationalHandover(db, { clientId: job.client_id, conversationId: job.conversation_id,
+    customerMessageId: job.message_id, reasonCode: OPERATIONAL_FAILURE_REASON,
+    reasonDetail: `Pronto stopped processing this message automatically (${failureCode}). Reply from your messaging app; an operator can retry it after the cause is fixed.` });
 }

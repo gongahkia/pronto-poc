@@ -30,5 +30,7 @@ describe("operational failure classification", () => {
     expect(processingFailure(new LlmConfigurationError("groq","missing key"))).toMatchObject({code:"configuration",retryable:false});
     expect(processingFailure(new TurnBudgetExceededError("calls"))).toMatchObject({code:"turn_budget_calls",retryable:false});
     expect(processingFailure(new ProviderRequestError("groq","timeout"))).toMatchObject({code:"timeout",retryable:true});
+    const allowance=new LlmConfigurationError("groq","daily allowance");allowance.name="PilotModelAllowanceError";
+    expect(processingFailure(allowance)).toMatchObject({code:"daily_allowance",retryable:false});
   });
 });

@@ -26,6 +26,8 @@ import { withAgentTurn, assertTurnActive } from "@/lib/agent/turn-budget";
 import { instagramTestAiProfile } from "./instagram-test-ai";
 import { isDemoInstagramChannel } from "./instagram-demo";
 import { stagingInstagramTesterAllows } from "./instagram-staging-test";
+import { CONFIGURATION_CHANGED_REASON, OPERATIONAL_FAILURE_REASON } from "./operational-handover";
+import { ownerQuietResumeMinutes } from "./reply-timing";
 
 export async function processInboundJob(input: { jobId?: string; requestId?: string; clientId?: string; channelId?: string;
   reservationConnector?: ReservationConnector } = {}): Promise<
@@ -93,9 +95,11 @@ async function executeMessage(job: InboundJob, channel: Channel, message: Messag
     await queueAnswer(job, conversation, answer.rows[0]);
     return "answered";
   }
+  // Operational handovers record that automation stopped; they are not an
+  // agent decision to replay (and must never trigger a holding reply).
   const priorEscalation = await query<Escalation>(
-    "select * from escalations where client_id = $1 and message_id = $2 limit 1",
-    [job.client_id, message.id],
+    "select * from escalations where client_id = $1 and message_id = $2 and reason_code <> all($3::text[]) limit 1",
+    [job.client_id, message.id, [OPERATIONAL_FAILURE_REASON, CONFIGURATION_CHANGED_REASON]],
   );
   if (priorEscalation.rows[0]) {
     await queueHandoff(job, channel, conversation, priorEscalation.rows[0]);
@@ -103,10 +107,14 @@ async function executeMessage(job: InboundJob, channel: Channel, message: Messag
   }
 
   if(await runtimeConfig(job.client_id)){
+    // A native owner reply after this message, or within the quiet period
+    // before it, means the owner is handling the conversation.
     const old=await query(`select id from selfserve_owner_replies where client_id=$1 and channel_id=$2 and external_thread_id=$3
-      and occurred_at>=coalesce($4::timestamptz,$5::timestamptz) limit 1`,[job.client_id,channel.id,conversation.external_thread_id,message.metadata.providerOccurredAt??null,message.created_at]);
+      and occurred_at>=coalesce($4::timestamptz,$5::timestamptz)-make_interval(mins=>$6::int) limit 1`,
+      [job.client_id,channel.id,conversation.external_thread_id,message.metadata.providerOccurredAt??null,message.created_at,ownerQuietResumeMinutes()]);
     if(old.rowCount)return 'skipped';
   }
+  await releaseOwnOperationalHandover(job);
   // A later release applies to future enquiries, not a human-owned backlog.
   if (message.metadata.aiPausedAtIngestion === true) return "skipped";
   const active = await query<{ id: string }>(
@@ -167,6 +175,27 @@ async function executeMessage(job: InboundJob, channel: Channel, message: Messag
   if (!escalation.rows[0]) throw new Error("Agent escalation record is missing.");
   await queueHandoff(job, channel, conversation, escalation.rows[0]);
   return "escalated";
+}
+
+/**
+ * An operator retried a dead job after fixing its cause. Its own unclaimed
+ * operational handover is resolved so the retry can run; any other open or
+ * claimed handover keeps the conversation human-owned.
+ */
+async function releaseOwnOperationalHandover(job: InboundJob): Promise<void> {
+  // One statement: the CTE's resolved rows are excluded explicitly because the
+  // outer update still sees the pre-statement snapshot.
+  await query(
+    `with released as (
+       update escalations set status = 'resolved', resolved_at = now()
+       where client_id = $2 and message_id = $3 and conversation_id = $1 and reason_code = $4 and status = 'open'
+       returning id
+     )
+     update conversations c set status = 'active', ai_should_respond = true, owner_action_required = false
+     where c.id = $1 and c.client_id = $2 and c.status = 'escalated' and exists (select 1 from released)
+       and not exists (select 1 from escalations e where e.client_id = c.client_id and e.conversation_id = c.id
+         and e.status in ('open', 'claimed') and e.id not in (select id from released))`,
+    [job.conversation_id, job.client_id, job.message_id, OPERATIONAL_FAILURE_REASON]);
 }
 
 async function queueAnswer(job: InboundJob, conversation: Conversation, answer: Message): Promise<void> {
