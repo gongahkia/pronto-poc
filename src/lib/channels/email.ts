@@ -610,24 +610,57 @@ export async function sendEmail(input: EmailSendOptions, db: Queryable = { query
     return { messageId: outboundMessageId };
   }
 
-  const response = await boundedEmailFetch(fetchImpl, "https://api.resend.com/emails", {
+  await sendResendEmail({ apiKey: apiKey ?? "", from, to: input.to, subject, text: input.text,
+    headers: headerMap, fetchFn: fetchImpl });
+  return { messageId: outboundMessageId };
+}
+
+export type ResendSendOptions = {
+  apiKey: string;
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  headers?: Record<string, string>;
+  // Resend deduplicates repeated requests with the same key for 24 hours.
+  idempotencyKey?: string;
+  fetchFn?: typeof fetch;
+};
+
+// Shared Resend HTTP path for business email channels and platform alerts.
+// Network failures are ambiguous; non-2xx responses raise ProviderSendError.
+export async function sendResendEmail(input: ResendSendOptions): Promise<{ providerMessageId?: string }> {
+  const response = await boundedEmailFetch(input.fetchFn ?? fetch, "https://api.resend.com/emails", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${apiKey ?? ""}`,
+      Authorization: `Bearer ${input.apiKey}`,
       "Content-Type": "application/json",
+      ...(input.idempotencyKey ? { "Idempotency-Key": input.idempotencyKey } : {}),
     },
     body: JSON.stringify({
-      from,
+      from: input.from,
       to: [input.to],
-      subject,
+      subject: input.subject,
       text: input.text,
-      headers: headerMap,
+      ...(input.headers ? { headers: input.headers } : {}),
     }),
   });
   if (!response.ok) {
     throw new ProviderSendError("Resend", response.status);
   }
-  return { messageId: outboundMessageId };
+  let providerMessageId: string | undefined;
+  try {
+    // Bound the body read: the request timeout no longer applies after headers.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const body: unknown = typeof response.json === "function"
+      ? await Promise.race([response.json(), new Promise((done) => { timer = setTimeout(() => done(null), 3000); })])
+        .finally(() => clearTimeout(timer))
+      : null;
+    if (isRecord(body) && typeof body.id === "string") providerMessageId = body.id;
+  } catch {
+    // Acceptance is already confirmed by the 2xx status; the id is optional.
+  }
+  return { providerMessageId };
 }
 
 async function boundedEmailFetch(fetchFn: typeof fetch, url: string, init: RequestInit): Promise<Response> {
