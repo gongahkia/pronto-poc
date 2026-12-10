@@ -92,15 +92,20 @@ export function inboundDrainTask(limit: number,
 }
 
 /**
- * True when a customer reply could be produced or delivered right now. Debounced
- * jobs (available later) and failed outbound retries do not block owner work.
+ * True when an inbound customer job could be claimed right now. This mirrors the
+ * claim conditions, so debounced jobs and jobs stuck behind an unfinished earlier
+ * job in their conversation (for example a dead one) cannot starve owner work.
+ * Outbound replies are not checked: they are only created by inbound work, and
+ * the outbox is flushed earlier in every pass.
  */
 export async function customerWorkWaiting(): Promise<boolean> {
-  const result = await query<{ waiting: boolean }>(`select
-    exists(select 1 from inbound_jobs where attempt_count < 5 and (
-      (status in ('pending','failed') and available_at <= now())
-      or (status = 'processing' and lease_expires_at <= now())))
-    or exists(select 1 from outbound_messages where status = 'pending') as waiting`);
+  const result = await query<{ waiting: boolean }>(`select exists(
+    select 1 from inbound_jobs j where j.attempt_count < 5 and (
+      (j.status in ('pending','failed') and j.available_at <= now())
+      or (j.status = 'processing' and j.lease_expires_at <= now()))
+      and not exists (select 1 from inbound_jobs earlier where earlier.conversation_id = j.conversation_id
+        and earlier.sequence < j.sequence and earlier.status not in ('completed', 'skipped'))
+  ) as waiting`);
   return result.rows[0]?.waiting === true;
 }
 
