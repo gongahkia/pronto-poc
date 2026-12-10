@@ -148,10 +148,11 @@ export async function sendInstagramText(input: {
       if (typeof error.code === "number" && Number.isSafeInteger(error.code)) providerCode = error.code;
       if (typeof error.error_subcode === "number" && Number.isSafeInteger(error.error_subcode)) providerSubcode = error.error_subcode;
     } catch { /* diagnostics must not replace the original HTTP failure */ }
-    const ambiguous = response.status === 408 || response.status >= 500;
-    debug(ambiguous ? "instagram.acceptance_unknown" : "instagram.provider_rejected", {
-      reason: "http_error", httpStatus: response.status, providerCode, providerSubcode, providerTraceHash });
-    throw new ProviderSendError("Instagram", response.status, providerCode);
+    const rejection = new ProviderSendError("Instagram", response.status, providerCode, providerSubcode);
+    debug(rejection.ambiguous ? "instagram.acceptance_unknown" : "instagram.provider_rejected", {
+      reason: "http_error", httpStatus: response.status, providerCode, providerSubcode, providerTraceHash,
+      retryable: rejection.retryable, messagingWindowClosed: rejection.messagingWindowClosed });
+    throw rejection;
   }
   let body: { message_id?: unknown };
   try {
