@@ -2,6 +2,7 @@ import { query } from "@/lib/db";
 import { pilotMetaConfig } from "./instagram-unified";
 import { instagramPayloadMatchesChannel, normalizeInstagramPayload } from "./instagram";
 import { processInboundMessages } from "./process";
+import { inboundDebounceSeconds } from "./inbound-coalesce";
 import { instagramOwnerEchoes, recordNativeOwnerReply } from "@/lib/self-serve/owner-replies";
 import { stagingInstagramTesterAllows, verifyStagingInstagramTester } from "./instagram-staging-test";
 import type { Channel } from "@/lib/types";
@@ -31,7 +32,7 @@ export async function ingestPilotInstagramPayload(payload: Record<string, unknow
       if (!senders.has(sender)) senders.set(sender, await verifyStagingInstagramTester(channel, sender));
       if (senders.get(sender)) authorized.push(message);
     }
-    const result = await processInboundMessages(authorized);
+    const result = await processInboundMessages(authorized, { debounceSeconds: inboundDebounceSeconds() });
     accepted += result.accepted; duplicates += result.duplicates;
   }
   return { ok: true, accepted, duplicates };
