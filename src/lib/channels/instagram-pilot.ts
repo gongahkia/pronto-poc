@@ -82,7 +82,7 @@ export async function completePilotInstagram(actor: SessionUser, input: { state:
     await db.query(`update channels set external_id=$3,status='draft',name=$4,settings=$5,credentials='{}',encrypted_credentials=$6,
       credentials_encryption_nonce=$7,credentials_encryption_tag=$8,last_health_status=$9,last_health_check_at=now(),updated_at=now()
       where client_id=$1 and id=$2`, [state.clientId, state.channelId, connection.account.id, "@" + connection.account.username,
-      { privatePilot: true, authMode: "unified_login", metaAppId: config.appId, metaSystemUserId: connection.systemUserId,
+      { privatePilot: true, authMode: "unified_login", metaAppId: config.appId, metaSystemUserId: connection.systemUserId, metaUserIds: connection.metaUserIds,
         connectedUsername: connection.account.username, connectionState: subscribed ? "connected" : "subscription_check_required" },
       encrypted.encryptedCredentials, encrypted.nonce, encrypted.tag, subscribed ? "healthy" : "degraded"]);
     await db.query("delete from channel_drafts where client_id=$1 and channel_id=$2", [state.clientId, state.channelId]);
