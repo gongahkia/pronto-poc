@@ -11,6 +11,7 @@ import { pilotSettings } from "@/lib/private-pilot";
 import { hasStaffCapability } from "@/lib/staff-permissions";
 import { selfServeUIEnabled } from "@/lib/self-serve/settings";
 import { notFound } from "next/navigation";
+import { SessionControls } from "@/components/auth/session-controls";
 
 export const dynamic = "force-dynamic";
 
@@ -82,6 +83,15 @@ export default async function SettingsPage({
         <form action="/api/auth/logout" method="post">
           <button className="ss-secondary">Log out</button>
         </form>
+      </section>
+      <section className="ss-panel">
+        <h2>Sign-in & security</h2>
+        <SessionControls
+          returnTo="/client/settings"
+          passwordStatus={typeof params.password === "string" ? params.password : undefined}
+          buttonClassName="ss-secondary"
+          fieldClassName="ss-field"
+        />
       </section>
       <section className="ss-panel">
         <div className="ss-row ss-wrap">
