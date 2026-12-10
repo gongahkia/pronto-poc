@@ -13,8 +13,9 @@ is `deploy/render-pilot-free.blueprint.yaml.example`. Supply all private setting
 from `deploy/private-pilot.env.example`, with a separate verified database, the
 nonowner runtime role, TLS and approved real inference. The blueprint deliberately
 leaves credentials and approvals unset. Do not use it until spend controls and
-remaining shared quotas have been verified. Apply migrations through 068 and
-bootstrap the operator separately before starting the container.
+remaining shared quotas have been verified. Apply migrations through 068, plus
+073 for the capacity controls below, and bootstrap the operator separately
+before starting the container.
 
 The image runs `scripts/pilot-web-runtime.ts` (also available as `pnpm pilot:serve`
 inside the prepared image). In normal mode, before listening or running the worker, it validates
@@ -80,6 +81,64 @@ connection expiry, staff notifications and lease maintenance. No new anonymous
 queue-drain endpoint, dashboard polling requirement, public-demo permission
 exception or automatic uncertain-send replay is introduced. The runtime changes
 how the established worker is packaged, not its authorization or delivery rules.
+
+## Capacity controls
+
+One worker, one Groq Free account and one daily allowance per workspace serve both
+owner setup work and customer replies. Migration 073 adds these controls so owner
+work cannot starve customers:
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `PRONTO_PILOT_OWNER_WORK_SHARE` | `0.4` | Owner work (rule imports, voice previews, Insights) may use at most this fraction of the daily call and token limits. Customer replies may use the full limit, so at least 60% is always left for them. Values outside (0, 1] fall back to 0.4. |
+| `PRONTO_WORKER_OWNER_WORK_BUDGET_MS` | `20000` | Per-pass time budget for owner self-serve steps. `0` turns owner work off. |
+| `PRONTO_INBOUND_DEBOUNCE_SECONDS` | `8` | A new Instagram pilot DM waits this long before it is answered (max 60; `0` disables). |
+| `PRONTO_SENDER_TURNS_PER_HOUR` | `20` | Model turns one sender may trigger per rolling hour. |
+| `PRONTO_CONNECTION_EXPIRY_WARNING_DAYS` | `7` | Warn when the Instagram token or data access expires within this many days. |
+
+**Allowance split.** `private_pilot_usage` keeps combined `calls` and
+`reserved_tokens` and adds `owner_calls` and `owner_reserved_tokens`. Every model
+call reserves with a purpose: customer turns (including triage and handover intake
+inside a turn) are `customer_reply`; self-serve jobs, voice previews and Insights
+are `owner_work`. Unlabelled turns count as owner work. When owner work reaches
+its share, `PilotModelAllowanceError` still carries `resetAt` and the rule import
+resumes after the UTC reset; a single owner step larger than the share fails
+with `resetAt = null`. The operator console still shows the combined totals.
+
+**Worker priority.** Each pass in `scripts/worker.ts` runs in a fixed order:
+customer tasks (connection expiry, inbound replies, outbox, staff notifications),
+then periodic maintenance tasks, then owner self-serve steps. Owner steps run only
+while no customer job is ready and only until the per-pass budget is used. A step
+already in progress is not interrupted, so a long OCR step (up to about 110 seconds)
+can overrun the budget once; customers are served first on the next pass. Add new
+maintenance as one `{ name, run }` entry in the `periodicTasks` list; each task
+is isolated so one failure no longer skips the rest of the pass.
+
+**Burst control.** Every customer DM is stored. A new pilot job is held for the
+debounce. Any earlier unclaimed job from the same sender is also held, up to
+three debounce periods after it was created. When the worker runs the
+earliest job, it answers every later unclaimed plain-text message from that
+sender in one model turn (up to ten). The absorbed jobs become `skipped` with
+`skip_reason = 'coalesced'` and `coalesced_into` set to the answering job. A
+message that arrives after the turn starts gets its own turn. Unsupported
+media and messages saved while AI was paused are not absorbed. Once a sender
+has used the hourly turn cap, the next message opens a silent
+`sender_message_limit` handover without calling the model. The conversation
+then stays with the owner, as with other self-serve handovers.
+
+**Expiry warnings and disconnected channels.** Each pass records
+`settings.connectionWarning` (`kind`, `expiresAt`) on a pilot channel whose
+token or data access expires within the warning window. It writes an
+`instagram.expiry_warning` audit entry and does not change the channel
+revision. Pronto Admin lists the channel under Needs attention with its expiry
+date, and the owner workspace shows a reconnect banner. When a channel is
+expired, revoked, disconnected or disabled for reconnection, the webhook still
+stores the DM and flags the conversation for owner review. The message is
+marked `receivedWhileDisconnected` and labelled in the conversation view. No
+inbound job is created, so there is no AI reply, nothing is sent from the
+channel, and reconnecting does not replay these messages. A connected draft
+that has never started replies still drops DMs. In staging, only the pinned
+tester's DMs are stored.
 
 ## Sleep and cost behavior
 
