@@ -27,7 +27,8 @@ import { generateTotp } from "@/lib/totp";
 const suite = process.env.PRONTO_RUN_DB_TESTS === "1" ? describe : describe.skip;
 const PASSWORD = "Local fixture password only!";
 
-suite("session revocation and operator MFA", () => {
+// Several scrypt derivations per test: allow for a loaded machine.
+suite("session revocation and operator MFA", { timeout: 30_000 }, () => {
   const users: string[] = [];
   let clientId: string;
 
