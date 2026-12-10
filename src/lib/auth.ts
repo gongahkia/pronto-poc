@@ -36,13 +36,18 @@ export async function getSessionUserFromToken(cookieValue: string | undefined): 
     return null;
   }
 
-  return {
+  const sessionUser: SessionUser = {
     userId: currentUser.id,
     email: currentUser.email,
     name: currentUser.name,
     role: currentUser.role,
     clientId: currentUser.client_id,
   };
+  // Every route or page that resolves a session (getSessionUser, requireUser or
+  // a captured cookie) now runs its later queries under that user's tenant SQL
+  // gate, without each route remembering to call enterTenantContext itself.
+  enterTenantContext(sessionUser);
+  return sessionUser;
 }
 
 export async function requireUser(role?: UserRole): Promise<SessionUser> {

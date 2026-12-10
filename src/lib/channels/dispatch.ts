@@ -143,7 +143,7 @@ export async function sendChannelText(input: {
         `
           update messages
           set metadata = jsonb_set(coalesce(metadata, '{}'::jsonb), '{outgoingMessageId}', to_jsonb($4::text), true)
-          where id = (
+          where client_id = $3 and id = (
             select m.id
             from messages m
             join conversations c on c.id = m.conversation_id
