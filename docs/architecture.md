@@ -31,21 +31,52 @@ Operator/client dashboards
 Provider redelivery returns the same message and job. The worker claims with
 `FOR UPDATE SKIP LOCKED`, blocks a later job while an earlier one in the same
 conversation is unfinished, and reclaims expired leases up to five attempts.
+Claims are fair across businesses: the next job comes from the business served
+least recently (`inbound_client_turns`, migration 069), then the oldest job.
 Agent messages and escalation records are keyed to the customer message; a
 worker restart reuses the recorded outcome and outbox idempotency key.
 
-The turn shares one deadline/call/token budget across extraction, answer and handoff. Retrieval history is bounded by the current job sequence. Factual values and links must match cited evidence included in the packed prompt. Provider outages retry as processing errors and preserve AI ownership; exhausted quota/configuration and budget failures stop without creating a staff task. See [agent behavior and quality checks](poc/agent-engineering.md) for limits, recovery and the synthetic evaluation runner.
+A job that goes `dead` (five attempts, a non-retryable quota/configuration or
+turn-budget failure, a provider cooldown past 15 minutes, or an expired final
+lease) opens a silent `operational_failure` handover in the same transaction:
+the conversation becomes human-owned, staff are notified and no holding reply
+is sent. A dead job no longer blocks later jobs; those messages are stored and
+skipped under the normal human-ownership rules. An operator retry of the dead
+job resolves only that unclaimed operational handover before running.
+Customer-simulator (`console`) sessions keep their explicit retry controls and
+get no staff handover.
+
+The turn shares one deadline/call/token budget across extraction, answer and handoff. Retrieval history is bounded by the current job sequence. Factual values and links must match cited evidence included in the packed prompt. Provider outages retry as processing errors and preserve AI ownership; once a job is dead (including exhausted quota/configuration and budget failures) a silent operational handover flags staff. See [agent behavior and quality checks](poc/agent-engineering.md) for limits, recovery and the synthetic evaluation runner.
 
 The outbox is persistent but external providers cannot generally promise
-exactly-once delivery. A stale `sending` row becomes `uncertain` and requires
-manual reconciliation before retry. A successful provider response ID is
+exactly-once delivery. A stale `sending` row becomes `uncertain` and is never
+resent automatically. An operator reconciles it from the admin console
+(`resolve_uncertain`: `sent` if it arrived, `dead` if not; audited as
+`outbound.uncertain_resolved`). After `PRONTO_UNCERTAIN_BLOCK_MINUTES` (default
+30) an uncertain row stops blocking later replies in its thread but stays
+uncertain. Retryable send failures (HTTP 429 and Meta rate-limit codes 4, 17,
+32, 613, Business Use Case 80001–80014, transient 1/2, WhatsApp 130429/131056,
+even when returned as HTTP 400) wait with jittered backoff via `available_at`
+(about 30 s, 2 min, 8 min, 30 min, capped). Instagram/Messenger replies are
+marked `dead` with a clear reason when the 24-hour messaging window has closed
+or would close before the next retry. A successful provider response ID is
 stored in outbound metadata when available. WhatsApp delivery webhooks update
 that row; they are never passed to the agent.
+
+A queued AI answer generated under an older private-pilot or self-serve
+settings/rules revision is not dropped silently: the customer's inbound job is
+re-queued once for regeneration under the current revision. If that is not
+safe (already regenerated, a later turn already handled), the reply is withheld
+and a silent `configuration_changed` handover is opened instead.
 
 Human handoff sets the conversation to `escalated`. Later inbound jobs are
 stored and skipped while human-owned. AI outbound sends recheck ownership while
 holding a conversation row lock. Resolution closes the conversation; an
-authorized `release` action restores AI ownership for future messages.
+authorized `release` action restores AI ownership for future messages. In
+self-serve mode any verified native owner reply (Instagram echo or WhatsApp
+coexistence echo) pauses AI for that conversation, including AI-owned ones;
+AI answers again only for customer messages arriving after the owner has been
+quiet for `PRONTO_OWNER_QUIET_RESUME_MINUTES` (default 30).
 
 Tranche A retains these workers and adds a five-stage, separately persisted
 onboarding workflow, independent business approval capabilities, revision-bound
