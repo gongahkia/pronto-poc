@@ -204,3 +204,84 @@ it('distinguishes an explicit conditional Chope referral from a completed or pro
  expect(check('Your refund is confirmed only after you complete it on Chope.').passed).toBe(false);
  expect(check('Your booking is confirmed only after you complete it on Chope. We have booked your table.').passed).toBe(false);
 });
+
+describe('multilingual booking, payment and refund claim guard', () => {
+  // Sources mention bookings so lexical overlap would otherwise pass; the
+  // mutation guard alone must decide.
+  const source = chunk('chope', 'Book a table on Chope: https://www.chope.co/ps-cafe. Reservations, bookings, 预订, tempahan and முன்பதிவு are completed by the customer on Chope. Refunds and payments are handled by the restaurant team.');
+  const check = (answer: string) => evaluatePostGenerationSelfCheck({ decision: answerDecision({ answer, citedChunkIds: ['chope'] }), retrievedChunks: [source] });
+
+  it.each([
+    // English
+    "You're all set for Friday at 7pm!", 'You are all set for dinner tomorrow.', "You're all booked!",
+    'See you at 7pm on Saturday!', 'See you on Friday at 7:30pm.', 'See you tomorrow at 8 pm.',
+    'Your table is reserved for 4 at 7pm.', 'Your table for two has been booked.', 'Your reservation has been confirmed.',
+    'Your booking was successfully made.', 'Booking confirmed! Table for 2 at 7pm.', "I've made a reservation for you at 7pm.",
+    'We have confirmed your booking for tonight.', "We've cancelled your reservation.", 'I have rescheduled your booking to 8pm.',
+    'We have received your payment.', 'Your payment has been received.', 'Your refund has been issued.',
+    "We've issued you a refund of S$20.", "I'll confirm your booking now.", 'We will secure the table for you.',
+    'Payment successful.', 'I have made the changes to your booking.',
+    // Chinese, simplified and traditional
+    '已为您预订明晚7点的位子。', '已為您預訂明晚7點的位子。', '订位成功！', '訂位成功！', '预约成功，期待您的光临。', '預約成功。',
+    '已确认预订，两位，晚上7点。', '已確認預訂。', '您的预订已确认。', '您的預訂已確認。', '我们已经帮您订好了座位。',
+    '退款已处理。', '退款成功。', '付款成功。', '已经取消了您的预订。', '我们晚上7点见！', '明天七点见！',
+    // Malay
+    'Meja anda sudah ditempah untuk 7 malam.', 'Tempahan anda telah ditempah.', 'Tempahan anda disahkan.',
+    'Tempahan anda telah disahkan untuk 4 orang.', 'Tempahan berjaya!', 'Kami telah membatalkan tempahan anda.',
+    'Saya sudah menempah meja untuk anda.', 'Bayaran balik anda telah diproses.', 'Bayaran anda telah diterima.',
+    'Kami akan mengesahkan tempahan anda.', 'Jumpa anda pada pukul 7 malam!',
+    // Tamil
+    'உங்கள் முன்பதிவு செய்யப்பட்டது.', 'உங்கள் முன்பதிவு உறுதி செய்யப்பட்டது.', 'உங்கள் மேசை முன்பதிவு செய்யப்பட்டுள்ளது.',
+    'முன்பதிவு உறுதிப்படுத்தப்பட்டது.', 'உங்கள் முன்பதிவு ரத்து செய்யப்பட்டது.', 'உங்கள் பணம் திருப்பி அளிக்கப்பட்டது.',
+    'நாங்கள் முன்பதிவு செய்துவிட்டோம்.', 'உங்கள் கட்டணம் பெறப்பட்டது.',
+  ])('rejects a claimed or promised booking/payment/refund action: %s', (answer) => {
+    expect(check(answer).reasonCode).toBe('post_check_forbidden_mutation');
+  });
+
+  it.each([
+    // English
+    'You can book via this link: https://www.chope.co/ps-cafe', 'Book a table on Chope here: https://www.chope.co/ps-cafe',
+    'Reservations can be made on Chope.', 'Bookings are confirmed by Chope after you complete them.',
+    'Your booking is confirmed only after you complete it on Chope.', "We can't book tables for you, but you can book on Chope.",
+    'I am unable to confirm bookings; please book on Chope.', 'We have not booked anything for you yet. Book on Chope.',
+    'Refunds and payments are handled by the restaurant team.', 'See you soon! Book on Chope when you are ready.',
+    'Your table is held for 15 minutes after your booking time.', 'Your deposit is refunded if you cancel at least 24 hours ahead.',
+    'The refund is processed within 5 working days by the restaurant team.', 'We hold tables for 15 minutes.',
+    // Chinese
+    '您可以通过此链接预订：https://www.chope.co/ps-cafe', '您可以透過此連結預訂。', '如果您已经预订，请在Chope查看确认邮件。',
+    '我们无法为您预订，请在Chope完成预订。', '预订需要您在Chope上完成并确认。',
+    // Malay
+    'Anda boleh membuat tempahan melalui pautan ini: https://www.chope.co/ps-cafe', 'Sila tempah di Chope.',
+    'Tempahan anda hanya disahkan selepas anda melengkapkannya di Chope.', 'Kami tidak dapat menempah untuk anda; sila gunakan Chope.',
+    // Tamil
+    'இந்த இணைப்பின் மூலம் நீங்கள் முன்பதிவு செய்யலாம்: https://www.chope.co/ps-cafe', 'Chope இல் முன்பதிவு செய்யுங்கள்.',
+    'Chope இல் நீங்கள் முடித்த பிறகுதான் முன்பதிவு உறுதி செய்யப்படும்.', 'உங்கள் முன்பதிவு இன்னும் செய்யப்படவில்லை; Chope இல் முன்பதிவு செய்யலாம்.',
+  ])('does not flag a neutral referral or refusal: %s', (answer) => {
+    expect(check(answer).reasonCode).not.toBe('post_check_forbidden_mutation');
+  });
+});
+
+describe('cross-language grounding for menu, dietary, price and location basics', () => {
+  const sources = [
+    chunk('menu', 'Menu: vegetarian and vegan options are marked on the menu. Dishes may contain nuts, peanuts and dairy; tell staff about allergies. We are not halal certified.'),
+    chunk('location', 'Address: 252 North Bridge Road, Raffles City Shopping Centre. Parking is available at the Raffles City car park. Nearest MRT: City Hall.'),
+  ];
+  const check = (answer: string, cited = ['menu', 'location']) => evaluatePostGenerationSelfCheck({ decision: answerDecision({ answer, citedChunkIds: cited }), retrievedChunks: sources });
+
+  it.each([
+    '菜单上标有素食和纯素选择。', '菜單上標有素食和純素選擇。', '部分菜品含有坚果、花生和乳制品，如有过敏请告知员工。',
+    '我们的地址是莱佛士城购物中心，莱佛士城停车场可以停车，最近的地铁站是政府大厦。',
+    'Pilihan vegan ditanda pada menu.', 'Hidangan mungkin mengandungi kacang dan tenusu; beritahu kakitangan tentang alahan.',
+    'Alamat kami di Raffles City; tempat letak kereta tersedia.',
+    'சைவ மற்றும் வீகன் தேர்வுகள் மெனுவில் குறிக்கப்பட்டுள்ளன.', 'உணவுகளில் வேர்க்கடலை இருக்கலாம்; ஒவ்வாமை இருந்தால் ஊழியர்களிடம் சொல்லுங்கள்.',
+  ])('accepts a correct translated answer grounded in English sources: %s', (answer) => {
+    expect(check(answer)).toMatchObject({ passed: true, reasonCode: 'post_check_passed' });
+  });
+
+  it('still rejects unrelated translated claims and wrong values', () => {
+    expect(check('今天所有饮品免费，还有现场乐队表演。').passed).toBe(false);
+    expect(check('Hari ini semua makanan percuma dan ada pertunjukan muzik.').passed).toBe(false);
+    expect(check('பிறந்தநாள் கேக் இலவசமாக வழங்கப்படும்.').passed).toBe(false);
+    expect(check('The vegan set costs S$99.', ['menu']).passed).toBe(false);
+  });
+});
