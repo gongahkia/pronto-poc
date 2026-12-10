@@ -102,6 +102,7 @@ export function SelfServeWorkspace({
   simulatorEnabled = true,
   privatePilot = false,
   showSetupLink = false,
+  connectionNotice = null,
 }: {
   name: string;
   initial: State;
@@ -111,6 +112,7 @@ export function SelfServeWorkspace({
   simulatorEnabled?: boolean;
   privatePilot?: boolean;
   showSetupLink?: boolean;
+  connectionNotice?: string | null;
 }) {
   const [state, setState] = useState(initial),
     [busy, setBusy] = useState(false),
@@ -234,6 +236,12 @@ export function SelfServeWorkspace({
           )}
         </aside>
         <main id="workspace-content" className="ss-main">
+          {connectionNotice && (
+            <div className="ss-feedback ss-warning" role="status">
+              {connectionNotice}
+              <Link className="ss-link" href="/client/setup">Set up Pronto</Link>
+            </div>
+          )}
           {error && (
             <div className="ss-feedback ss-error" role="alert">
               {error}

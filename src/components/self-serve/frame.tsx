@@ -1,4 +1,5 @@
 import { pilotSettings } from "@/lib/private-pilot";
+import { pilotConnectionNotice } from "@/lib/channels/instagram-pilot";
 import { customerSimulatorEnabled } from "@/lib/customer-simulator-policy";
 import { DemoQueuePump } from "@/components/demo-queue-pump";
 import { demoBusinessScope } from "@/lib/demo-business";
@@ -60,6 +61,7 @@ export async function SelfServeFrame({
         simulatorEnabled={customerSimulatorEnabled()}
         privatePilot={Boolean(pilot)}
         showSetupLink={showSetupLink}
+        connectionNotice={pilot ? await pilotConnectionNotice(user.clientId) : null}
         initial={
           canManageKnowledge
             ? JSON.parse(JSON.stringify(await snapshot(user.clientId)))

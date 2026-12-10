@@ -398,8 +398,10 @@ export async function consoleConnections(actor: SessionUser) {
       last_health_status: string | null;
       last_health_check_at: Date | null;
       connection_state: string | null;
+      connection_warning_expires_at: string | null;
     }>(
-      `select ch.id,ch.client_id,c.name client_name,ch.name,ch.status,ch.last_health_status,ch.last_health_check_at,ch.settings->>'connectionState' connection_state
+      `select ch.id,ch.client_id,c.name client_name,ch.name,ch.status,ch.last_health_status,ch.last_health_check_at,ch.settings->>'connectionState' connection_state,
+      case when ch.status<>'disabled' then ch.settings->'connectionWarning'->>'expiresAt' end connection_warning_expires_at
     from channels ch join clients c on c.id=ch.client_id where ch.kind='instagram' order by ch.last_health_check_at desc nulls last,ch.id limit 100`,
     )
   ).rows;
