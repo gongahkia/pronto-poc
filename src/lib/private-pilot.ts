@@ -10,11 +10,28 @@ import { requireStaffCapability } from "@/lib/staff-permissions";
 export type PilotSettings = { client_id: string; paused: boolean; version: string;
   response_provider: "groq"; response_model: string; daily_call_limit: number; daily_token_limit: string };
 
+/** Who a model call serves. Owner work may only use a share of the daily allowance. */
+export type PilotModelPurpose = "customer_reply" | "owner_work";
+
 export class PilotModelAllowanceError extends LlmConfigurationError {
-  constructor(public readonly resetAt: Date | null) {
+  constructor(public readonly resetAt: Date | null, public readonly purpose: PilotModelPurpose = "customer_reply") {
     super("groq", resetAt ? "The workspace daily model allowance has been reached." : "The request exceeds the workspace daily model allowance.");
     this.name = "PilotModelAllowanceError";
   }
+}
+
+/** Fraction of the daily call/token limits that owner work may use (default 0.4). */
+export function pilotOwnerWorkShare(): number {
+  const value = Number(process.env.PRONTO_PILOT_OWNER_WORK_SHARE);
+  return Number.isFinite(value) && value > 0 && value <= 1 ? value : 0.4;
+}
+
+/** Daily limits for one purpose. Customer replies may use the full allowance. */
+export function pilotAllowanceLimits(settings: Pick<PilotSettings, "daily_call_limit" | "daily_token_limit">,
+  purpose: PilotModelPurpose, share = pilotOwnerWorkShare()) {
+  const calls = Number(settings.daily_call_limit), tokens = Number(settings.daily_token_limit);
+  if (purpose === "customer_reply") return { calls, tokens };
+  return { calls: Math.max(1, Math.floor(calls * share)), tokens: Math.max(1, Math.floor(tokens * share)) };
 }
 export async function pilotSettings(clientId: string, db: Queryable = { query }, lock = false): Promise<PilotSettings | null> {
   if (!privatePilotEnabled()) return null;
@@ -47,23 +64,31 @@ export async function pilotExecutionProfile(clientId: string): Promise<AiExecuti
   return { mode: "real", provider: settings.response_provider, model: settings.response_model,
     embeddingProvider: "none", embeddingModel: "none", retrievalMode: "local_text", privatePilotClientId: clientId, pilotVersion: settings.version };
 }
-export async function reservePilotModelCall(clientId: string, tokens: number): Promise<void> {
+export async function reservePilotModelCall(clientId: string, tokens: number, purpose: PilotModelPurpose): Promise<void> {
   if (!privatePilotEnabled()) return;
   await transaction(async db => {
     const settings = await pilotSettings(clientId, db, true); if (!settings) return;
     const reserved = Math.max(1, Math.ceil(tokens));
     if (!Number.isSafeInteger(reserved)) throw new LlmConfigurationError("groq", "Invalid pilot token reservation.");
-    if (reserved > Number(settings.daily_token_limit)) throw new PilotModelAllowanceError(null);
+    const owner = pilotAllowanceLimits(settings, "owner_work");
+    if (reserved > Number(settings.daily_token_limit) || (purpose === "owner_work" && reserved > owner.tokens))
+      throw new PilotModelAllowanceError(null, purpose);
     const day = "(now() at time zone 'UTC')::date";
     await db.query(`insert into private_pilot_usage(client_id,day) values($1,${day}) on conflict do nothing`, [clientId]);
-    const updated = await db.query(`update private_pilot_usage set calls=calls+1,reserved_tokens=reserved_tokens+$2
-      where client_id=$1 and day=${day} and calls<$3 and reserved_tokens+$2<=$4 returning calls`,
-      [clientId, reserved, settings.daily_call_limit, settings.daily_token_limit]);
+    // Totals include both purposes. Owner work is additionally bounded by its
+    // own share so customer replies always keep the remainder of the day.
+    const ownerWork = purpose === "owner_work";
+    const updated = await db.query(`update private_pilot_usage set calls=calls+1,reserved_tokens=reserved_tokens+$2,
+        owner_calls=owner_calls+case when $5 then 1 else 0 end,
+        owner_reserved_tokens=owner_reserved_tokens+case when $5 then $2 else 0 end
+      where client_id=$1 and day=${day} and calls<$3 and reserved_tokens+$2<=$4
+        and (not $5 or (owner_calls<$6 and owner_reserved_tokens+$2<=$7)) returning calls`,
+      [clientId, reserved, settings.daily_call_limit, settings.daily_token_limit, ownerWork, owner.calls, owner.tokens]);
     if (!updated.rowCount) {
       const { rows: [{ reset_at }] } = await db.query<{ reset_at: Date }>(
         `select ((${day} + 1)::timestamp at time zone 'UTC') as reset_at`,
       );
-      throw new PilotModelAllowanceError(reset_at);
+      throw new PilotModelAllowanceError(reset_at, purpose);
     }
   });
 }

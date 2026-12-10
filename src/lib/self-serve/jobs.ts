@@ -156,8 +156,8 @@ async function processOne(clientId: string) {
     const message =
       error instanceof PilotModelAllowanceError
         ? resetAt
-          ? "The workspace has reached its daily AI allowance. Processing will resume after it resets."
-          : "This processing step exceeds the workspace's daily AI allowance. Ask your Pronto operator to review the limit."
+          ? "The workspace has used today's share of its daily AI allowance for setup work; the rest is kept for customer replies. Processing will resume after it resets."
+          : "This processing step exceeds the workspace's daily AI allowance for setup work. Ask your Pronto operator to review the limit."
         : error instanceof ProviderRequestError
         ? `AI processing is temporarily unavailable (${error.code}). ${retry ? "We will retry." : "Retry after checking the model configuration."}`
         : error instanceof SelfServeError || error instanceof DocumentError

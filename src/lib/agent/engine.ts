@@ -76,7 +76,7 @@ export type AgentRunInput = {
   reservationConnector?: ReservationConnector;
 };
 export async function runAgentForMessage(input: AgentRunInput): Promise<AgentRunResult> {
-  return withSelfServeConfig(input.clientId,()=>withAgentTurn(() => runAgentTurn(input), { clientId: input.clientId }));
+  return withSelfServeConfig(input.clientId,()=>withAgentTurn(() => runAgentTurn(input), { clientId: input.clientId, purpose: "customer_reply" }));
 }
 async function runAgentTurn(input: AgentRunInput): Promise<AgentRunResult> {
   logInfo("agent.run_started", {

@@ -103,7 +103,7 @@ export async function selfServeModel<T>(
             model: result.actualModel,
           };
         },
-        { clientId, timeoutMs: 60000, maxCalls: 1, maxTokens: 24000 },
+        { clientId, timeoutMs: 60000, maxCalls: 1, maxTokens: 24000, purpose: "owner_work" },
       ),
   );
 }

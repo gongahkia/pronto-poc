@@ -34,7 +34,7 @@ export async function processInboundJob(input: { jobId?: string; requestId?: str
   const job = await claimInboundJob({ jobId: input.jobId, clientId: input.clientId, channelId: input.channelId });
   if (!job) return null;
   try {
-    const outcome = await withAgentTurn(() => execute(job, input.requestId, input.reservationConnector), { clientId: job.client_id });
+    const outcome = await withAgentTurn(() => execute(job, input.requestId, input.reservationConnector), { clientId: job.client_id, purpose: "customer_reply" });
     await recordConversationOutcome(job.client_id, job.conversation_id, outcome);
     await finishInboundJob(job, outcome === "skipped" ? "skipped" : "completed");
     return { jobId: job.id, outcome };
