@@ -114,6 +114,7 @@ export async function consoleServiceLog(actor: SessionUser) {
     "instagram.subscription_check_required",
     "channel.activated_by_operator",
     "outbound.retry_requested",
+    "outbound.uncertain_resolved",
   ];
   // select operational codes and references without loading raw bodies or metadata
   return (await query<ServiceLogEntry>(
@@ -337,9 +338,10 @@ export async function consoleAction(actor: SessionUser, input: unknown) {
   assertConsoleOperator(actor);
   const data = z
     .object({
-      action: z.enum(["pause", "retry_source", "retry_outbound"]),
+      action: z.enum(["pause", "retry_source", "retry_outbound", "resolve_uncertain"]),
       clientId: z.uuid(),
       id: z.uuid().optional(),
+      resolution: z.enum(["sent", "dead"]).optional(),
     })
     .parse(input);
   if (data.action === "pause") {
@@ -350,6 +352,10 @@ export async function consoleAction(actor: SessionUser, input: unknown) {
   if (data.action === "retry_source") {
     await retrySource(data.clientId, actor.userId, data.id);
     return;
+  }
+  if (data.action === "resolve_uncertain") {
+    if (!data.resolution) throw new Error("A resolution is required.");
+    return resolveUncertainOutbound(actor, data.clientId, data.id, data.resolution);
   }
   const row = await query(
     "select id from outbound_messages where client_id=$1 and id=$2 and status='failed'",
@@ -367,6 +373,48 @@ export async function consoleAction(actor: SessionUser, input: unknown) {
     clientId: data.clientId,
   });
   return { status: result.status };
+}
+
+/**
+ * Operator reconciliation of a reply whose provider acceptance is unknown.
+ * `sent`: the operator confirmed it arrived in the native app. `dead`: it did
+ * not arrive. Neither resends; a lost reply needs a fresh human reply.
+ */
+export async function resolveUncertainOutbound(
+  actor: SessionUser,
+  clientId: string,
+  outboundMessageId: string,
+  resolution: "sent" | "dead",
+) {
+  assertConsoleOperator(actor);
+  return transaction(async (db) => {
+    const row = await db.query<{ id: string; conversation_id: string | null }>(
+      "select id,conversation_id from outbound_messages where client_id=$1 and id=$2 and status='uncertain' for update",
+      [clientId, outboundMessageId],
+    );
+    if (!row.rowCount) throw new Error("Delivery is no longer awaiting reconciliation.");
+    await db.query(
+      `update outbound_messages set status=$3,
+         sent_at=case when $3='sent' then coalesce(sent_at,now()) else sent_at end,
+         last_error=case when $3='sent' then null else 'Operator confirmed the reply did not arrive.' end,
+         metadata=metadata||jsonb_build_object('operatorReconciliation',jsonb_build_object('resolution',$3::text,'actorUserId',$4::text,'at',now())),
+         updated_at=now()
+       where client_id=$1 and id=$2`,
+      [clientId, outboundMessageId, resolution, actor.userId],
+    );
+    await recordAuditLog(
+      {
+        clientId,
+        actorUserId: actor.userId,
+        action: "outbound.uncertain_resolved",
+        targetType: "outbound_message",
+        targetId: outboundMessageId,
+        metadata: { resolution, conversationId: row.rows[0].conversation_id },
+      },
+      db,
+    );
+    return { status: resolution };
+  });
 }
 
 export type ConsoleWork = ConsoleAttention & { conversation_id: string | null };
