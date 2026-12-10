@@ -135,6 +135,9 @@ export type Alerts = {
   whatsapp_number: string;
   email_enabled: boolean;
   email_address: string;
+  // Platform email to verified owners on handover. Unset means the default:
+  // on for private-pilot workspaces, off otherwise.
+  owner_email_enabled?: boolean;
 };
 export const scenarios = {
   restaurant: {

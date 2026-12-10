@@ -47,6 +47,12 @@ export type RuleView = {
 export type State = {
   settings: Settings | null;
   instagram?: { id: string; name: string; status: string }[];
+  // Present only for private-pilot workspaces.
+  ownerAlerts?: {
+    email_enabled: boolean;
+    recipients: string[];
+    delivery_configured: boolean;
+  } | null;
   sources: SourceView[];
   rules: RuleView[];
   conflicts: {

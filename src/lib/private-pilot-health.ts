@@ -54,13 +54,36 @@ async function assertPrivatePilotIsolation() {
   if (!row?.matches || row.privileged) throw new PrivatePilotStartupError("Database identity or least-privilege runtime role check failed.");
 }
 
+// Shared predicates for the admin status counts and operator alert emails.
+const deadInbound = "from inbound_jobs j join private_pilot_settings p on p.client_id=j.client_id where j.status='dead'";
+const stoppedOutbound = "from outbound_messages o join private_pilot_settings p on p.client_id=o.client_id where o.status in ('dead','uncertain')";
+const connectionIssues = `from channels c join private_pilot_settings p on p.client_id=c.client_id
+      where c.settings->>'privatePilot'='true' and c.settings->>'connectionState' in ('expired','revoked','subscription_check_required')`;
+const allowancesReached = `from private_pilot_usage u join private_pilot_settings p on p.client_id=u.client_id
+      where u.day=(now() at time zone 'UTC')::date and (u.calls>=p.daily_call_limit or u.reserved_tokens>=p.daily_token_limit)`;
+
 export async function privatePilotOperationalStatus() {
   const counts = (await query<{ stopped: number; connection_issues: number; allowances_reached: number }>(`select
-    ((select count(*) from inbound_jobs j join private_pilot_settings p on p.client_id=j.client_id where j.status='dead')+
-     (select count(*) from outbound_messages o join private_pilot_settings p on p.client_id=o.client_id where o.status in ('dead','uncertain')))::int stopped,
-    (select count(*) from channels c join private_pilot_settings p on p.client_id=c.client_id
-      where c.settings->>'privatePilot'='true' and c.settings->>'connectionState' in ('expired','revoked','subscription_check_required'))::int connection_issues,
-    (select count(*) from private_pilot_usage u join private_pilot_settings p on p.client_id=u.client_id
-      where u.day=(now() at time zone 'UTC')::date and (u.calls>=p.daily_call_limit or u.reserved_tokens>=p.daily_token_limit))::int allowances_reached`)).rows[0];
+    ((select count(*) ${deadInbound})+
+     (select count(*) ${stoppedOutbound}))::int stopped,
+    (select count(*) ${connectionIssues})::int connection_issues,
+    (select count(*) ${allowancesReached})::int allowances_reached`)).rows[0];
   return counts;
+}
+
+export type PrivatePilotAlertCondition =
+  | "inbound_dead" | "outbound_stopped" | "inbound_queue_age" | "connection_issue" | "allowance_reached";
+
+// Per-workspace counts for operator alert emails. Returns business names and
+// counts only: never message bodies or customer identifiers.
+export async function privatePilotAlertBreakdown(queueAgeMinutes: number) {
+  return (await query<{ condition: PrivatePilotAlertCondition; client_id: string; client_name: string; count: number }>(
+    `select a.condition,a.client_id,cl.name client_name,a.count::int count from (
+       select 'inbound_dead' condition,j.client_id,count(*) count ${deadInbound} group by j.client_id
+       union all select 'outbound_stopped',o.client_id,count(*) ${stoppedOutbound} group by o.client_id
+       union all select 'inbound_queue_age',j.client_id,count(*) from inbound_jobs j join private_pilot_settings p on p.client_id=j.client_id
+         where j.status='pending' and j.created_at<now()-make_interval(mins=>$1) group by j.client_id
+       union all select 'connection_issue',c.client_id,count(*) ${connectionIssues} group by c.client_id
+       union all select 'allowance_reached',u.client_id,count(*) ${allowancesReached} group by u.client_id
+     ) a join clients cl on cl.id=a.client_id order by a.condition,cl.name,a.client_id`, [queueAgeMinutes])).rows;
 }

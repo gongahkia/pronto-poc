@@ -92,7 +92,7 @@ credentials as the web app. The runtime includes the established document/OCR
 tools. Database-backed inbound/outbound and self-serve jobs progress without an
 open browser. The separate 15-second heartbeat continues during model work.
 
-Apply migrations through **068**, using the migration/owner connection before
+Apply migrations through **070**, using the migration/owner connection before
 starting the new app. Do not use the `migration` Docker target: it is tied to
 the protected demo. Run `pnpm migrate` explicitly against the verified private
 database through its migration connection. Never seed a hosted database.
@@ -266,10 +266,46 @@ the integration in Meta. Signed deauthorisation, reported token expiry and outbo
 authentication failures disable the connection and require reconnection.
 
 Monitor `/api/readiness`, worker heartbeat, queue age/dead/uncertain rows, failed
-self-serve sources, provider errors and expired/revoked subscriptions. Configure
-the hosting/monitoring service to alert the named operator; no external alert
-destination is invented by this change. Existing operator inspection reports are
-available through the CLI. Public probes do not expose merchant transcripts.
+self-serve sources, provider errors and expired/revoked subscriptions. The worker
+emails the alerts below; uptime of the worker itself still needs an external
+monitor, because a stopped worker cannot send email. Existing operator inspection
+reports are available through the CLI. Public probes do not expose merchant transcripts.
+
+### Alerting
+
+**Before any alert is delivered, a founder must create a Resend account (free
+tier) and verify a sending domain in Resend.** Then set `PRONTO_ALERT_RESEND_API_KEY`,
+`PRONTO_ALERT_FROM_ADDRESS` (an address on the verified domain) and
+`PRONTO_OPERATOR_ALERT_EMAILS` in the web and worker environments; see
+`deploy/private-pilot.env.example`. Until then every alert is recorded as
+`skipped` with the reason, and nothing is sent. Pronto sends from its own Resend
+account; business channels are not used, so Instagram-only workspaces are covered.
+Apply migration **070** and grant the runtime role access to
+`platform_alert_deliveries` and `platform_alert_throttles`.
+
+- **Owner handover email.** Handovers stay silent to the customer. When one is
+  created, each owner with reply permission whose account email was confirmed by
+  accepting the workspace invitation gets an email: customer handle, channel, the
+  native Instagram inbox link and the Pronto conversation link, never the message
+  text. On by default for private-pilot workspaces; owners can turn it off under
+  Handovers. WhatsApp/email channel alert setup remains hidden.
+- **Stuck handover.** If a handover is still open with no owner reply after
+  `PRONTO_HANDOVER_OWNER_REMINDER_MINUTES` (60), owners get one reminder (if
+  their email is on). After `PRONTO_HANDOVER_OPERATOR_ALERT_MINUTES` (180) the
+  operator addresses get one alert naming the business and linking `/admin`. The AI
+  stays paused throughout; only a verified owner reply resumes it. Handovers
+  older than seven days are not alerted retroactively.
+- **Operator health.** For private-pilot workspaces, at most one email per
+  condition per `PRONTO_OPERATOR_ALERT_THROTTLE_MINUTES` (60): dead inbound jobs,
+  dead/uncertain outbound messages, a pending inbound job older than
+  `PRONTO_QUEUE_AGE_ALERT_MINUTES` (15), expired/revoked/subscription-check
+  connections, and reached daily allowances. Emails list counts and business
+  names with a link to `/admin`, never message bodies or customer identifiers.
+
+Each alert step is recorded once in `platform_alert_deliveries` (`sending`,
+`sent`, `failed`, `uncertain` or `skipped`). Rejected sends retry with backoff up
+to five times; `uncertain` rows (network error, provider 5xx or an expired send
+lease) are not retried automatically. Check Resend's log before acting on them.
 
 Keep the 24-hour customer-initiated send restriction currently implemented. Do
 not expand it to special ad windows without separate behaviour/policy acceptance.

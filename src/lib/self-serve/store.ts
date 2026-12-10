@@ -3,6 +3,7 @@ import { z } from "zod";
 import { query, transaction, type Queryable } from "@/lib/db";
 import { recordAuditLog } from "@/lib/audit";
 import { sourceProgress } from "./progress";
+import { ownerAlertView } from "./alerts";
 import {
   voicePresets,
   defaultHandovers,
@@ -256,6 +257,7 @@ export async function snapshot(clientId: string) {
     conflicts: conflicts.rows,
     jobs: jobs.rows,
     instagram: instagram.rows,
+    ownerAlerts: await ownerAlertView(clientId, settings),
   };
 }
 const notes = z.array(z.string().trim().min(1).max(1600)).min(1).max(20);

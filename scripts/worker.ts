@@ -54,6 +54,7 @@ async function main() {
         console.log(JSON.stringify({ event: "worker.outbox_flushed", ...result }));
       }
       await flushStaffNotifications(batchLimit);
+      { const { runAlertChecks } = await import("../src/lib/alert-checks"); await runAlertChecks(); }
       await refreshDueChopeAvailability();
       await getPool().query(
         `insert into worker_heartbeats (name, updated_at) values ('inbound-outbound', now())
