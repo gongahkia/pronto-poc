@@ -6,13 +6,43 @@ import { getPool } from "../src/lib/db";
 import { redactErrorMessage } from "../src/lib/logger";
 import { flushStaffNotifications, markExpiredStaffNotificationsUncertain } from "../src/lib/staff-notifications";
 import { refreshDueChopeAvailability } from "../src/lib/reservations/availability-cache";
+import { customerWorkWaiting, inboundDrainTask, ownerWorkBudgetMs, runWorkerPass, type OwnerWork, type WorkerTask } from "../src/lib/worker/pass";
 
 const intervalMs = positiveNumber("PRONTO_WORKER_OUTBOX_INTERVAL_MS", 15_000);
 const batchLimit = positiveNumber("PRONTO_WORKER_OUTBOX_LIMIT", 25);
 const inboundLimit = positiveNumber("PRONTO_WORKER_INBOUND_LIMIT", 25);
+const ownerBudgetMs = ownerWorkBudgetMs();
 let shuttingDown = false;
 let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
 const heartbeat = () => getPool().query("insert into worker_heartbeats(name,updated_at) values('inbound-outbound',now()) on conflict(name) do update set updated_at=now()");
+
+// Customer work always runs first. Add maintenance as a `periodic` entry; keep
+// slow owner work in `owner` so it never delays customer replies.
+const customerTasks: WorkerTask[] = [
+  // Expire connections before replying so nothing is queued for a dead channel.
+  { name: "pilot_connections", run: () => expirePilotConnections() },
+  { name: "inbound_leases", run: () => expireExhaustedInboundLeases() },
+  inboundDrainTask(inboundLimit, (requestId) => processInboundJob({ requestId })),
+  { name: "outbox_stale", run: () => markStaleOutboundUncertain() },
+  { name: "staff_notifications_stale", run: () => markExpiredStaffNotificationsUncertain() },
+  { name: "outbox", run: async (pass) => {
+    const result = await flushRetryableOutboundMessages({ requestId: pass.requestId, limit: batchLimit });
+    if (result.attempted > 0) console.log(JSON.stringify({ event: "worker.outbox_flushed", ...result }));
+  } },
+  { name: "staff_notifications", run: () => flushStaffNotifications(batchLimit) },
+];
+const periodicTasks: WorkerTask[] = [
+  { name: "chope_availability", run: () => refreshDueChopeAvailability() },
+];
+const ownerWork: OwnerWork | undefined = process.env.PRONTO_SELF_SERVE_ENABLED === "1" ? {
+  budgetMs: ownerBudgetMs,
+  customerWaiting: customerWorkWaiting,
+  step: async () => {
+    const { processNextSelfServeWorkspace } = await import("../src/lib/self-serve/jobs");
+    const result = await processNextSelfServeWorkspace();
+    return Boolean(result && "processed" in result && result.processed);
+  },
+} : undefined;
 
 async function main() {
   console.log(
@@ -21,6 +51,7 @@ async function main() {
       outboxIntervalMs: intervalMs,
       outboxLimit: batchLimit,
       inboundLimit,
+      ownerWorkBudgetMs: ownerWork ? ownerBudgetMs : null,
     }),
   );
 
@@ -32,37 +63,16 @@ async function main() {
   while (!shuttingDown) {
     const startedAt = Date.now();
     try {
-      if(process.env.PRONTO_SELF_SERVE_ENABLED==='1'){const {processNextSelfServeWorkspace}=await import('../src/lib/self-serve/jobs');await processNextSelfServeWorkspace();}
-      await expirePilotConnections();
-      await expireExhaustedInboundLeases();
-      for (let index = 0; index < inboundLimit && !shuttingDown; index += 1) {
-        try {
-          const job = await processInboundJob({ requestId: `worker-${startedAt}` });
-          if (!job) break;
-        } catch (error) {
-          console.error(JSON.stringify({ event: "worker.inbound_failed",
-            error: redactErrorMessage(error) }));
-        }
+      const report = await runWorkerPass({ customer: customerTasks, periodic: periodicTasks, owner: ownerWork,
+        stopping: () => shuttingDown });
+      if (report.ownerSteps > 0 || report.ownerStop === "budget") {
+        console.log(JSON.stringify({ event: "worker.owner_work", steps: report.ownerSteps, stop: report.ownerStop, elapsedMs: report.ownerMs }));
       }
-      await markStaleOutboundUncertain();
-      await markExpiredStaffNotificationsUncertain();
-      const result = await flushRetryableOutboundMessages({
-        requestId: `worker-${startedAt}`,
-        limit: batchLimit,
-      });
-      if (result.attempted > 0) {
-        console.log(JSON.stringify({ event: "worker.outbox_flushed", ...result }));
-      }
-      await flushStaffNotifications(batchLimit);
-      await refreshDueChopeAvailability();
-      await getPool().query(
-        `insert into worker_heartbeats (name, updated_at) values ('inbound-outbound', now())
-         on conflict (name) do update set updated_at = now()`,
-      );
+      await heartbeat();
     } catch (error) {
       console.error(
         JSON.stringify({
-          event: "worker.outbox_failed",
+          event: "worker.pass_failed",
           error: redactErrorMessage(error),
         }),
       );
