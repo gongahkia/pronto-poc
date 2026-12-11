@@ -33,6 +33,8 @@ const customerTasks: WorkerTask[] = [
 ];
 const periodicTasks: WorkerTask[] = [
   { name: "chope_availability", run: () => refreshDueChopeAvailability() },
+  // PRONTO_RETENTION_DAYS; runs at most hourly; never throws.
+  { name: "retention_sweep", run: async () => { await (await import("../src/lib/privacy-erase")).runRetentionSweep(); } },
   { name: "alert_checks", run: async () => { const { runAlertChecks } = await import("../src/lib/alert-checks"); await runAlertChecks(); } },
 ];
 const ownerWork: OwnerWork | undefined = process.env.PRONTO_SELF_SERVE_ENABLED === "1" ? {

@@ -324,7 +324,8 @@ The existing operator offboarding export includes private-pilot configuration,
 self-serve source references/extracted text, rules, conflicts and active voice/
 handover settings. It excludes invitation/OAuth secrets and temporary style-upload
 samples; it is not a full physical database backup or a promise to erase backups. No automatic retention deadline
-is invented here, and the public demo's history/feedback must remain untouched.
+is invented here: `PRONTO_RETENTION_DAYS` is unset by default (see below), and the public demo's history/feedback
+must remain untouched.
 
 ### Privacy and deletion requests
 
@@ -346,9 +347,101 @@ privacy contact's business contact details publicly available.
    any copies held by providers or in backups. Apply the agreed procedure and
    retention exceptions. The instructions page handles intake by email.
    Disconnect and offboarding export alone do not erase conversation data.
-4. Record the outcome privately and confirm it to the requester, including
+4. Erase the customer with the operator action below: dry run first, then the
+   confirmed erase. Record the returned `identifierHash` and counts in the
+   private request log; do not copy handles or message text into it.
+5. Record the outcome privately and confirm it to the requester, including
    outstanding limits or retained records. Before serving real customers,
    rehearse this workflow on synthetic records in the staging database.
+
+#### Erase one customer
+
+`erase_customer` on `/api/operator/console` (private pilot only, operator
+session, refused on the protected public demo) deletes one customer's data in
+one business in a single transaction. Identify the business by `clientId`, the
+channel by `channelId` **or** `channelKind` (`instagram`, `whatsapp`,
+`messenger`, `telegram`, `email`, `console`; a kind covers every channel of that
+kind in the business), and the customer by exactly one of:
+
+- `externalThreadId` – the provider thread/sender ID stored on the conversation
+  (Instagram-scoped user ID for Instagram; the conversation view shows it), or
+- `customerHandle` – the stored handle or cached Instagram username,
+  case-insensitive, with or without `@` (what the requester usually provides).
+
+```sh
+umask 077; mkdir -p /tmp/my-pronto-admin
+# preview.json: {"action":"erase_customer","clientId":"BUSINESS_UUID",
+#   "channelKind":"instagram","customerHandle":"@their.handle","dryRun":true}
+pnpm admin request /api/operator/console --json-file /tmp/my-pronto-admin/preview.json
+# erase.json: same fields without dryRun, plus "confirm":"ERASE @their.handle"
+#   and "mfaCode":"123456" (a fresh code from your authenticator app)
+pnpm admin request /api/operator/console --json-file /tmp/my-pronto-admin/erase.json \
+  --output-file /tmp/my-pronto-admin/erase-result.json
+```
+
+`confirm` must be exactly `ERASE ` followed by the identifier as submitted. A dry
+run returns the exact counts from a rolled-back transaction and records only
+`customer.erase_previewed`. Delete the JSON files afterwards. Validation errors
+return HTTP 422 with a safe message; repeating an erase is harmless (zero counts).
+
+What is removed for the matched conversations (all of them, including
+soft-deleted ones): `conversations` (with the cached `instagram_profile`, name
+and handle), `messages`, `inbound_jobs`, `outbound_messages` (including
+conversation-less rows on the same thread), `escalations`,
+`staff_notification_jobs`, `selfserve_alert_deliveries`, `agent_traces`,
+`csat_responses`, `knowledge_review_items`, `business_support_notes`,
+`customer_demo_sessions`, `selfserve_owner_replies` for the thread,
+`metric_events` and `error_events` that reference the conversation, its
+messages, escalations, jobs or deliveries, `client_insight_snapshots` whose
+payload cites the conversation (regenerated on next Insights visit) and, for
+email, matching `email_suppressions`. `agent_usage_events` survive for usage and
+billing but are detached (conversation/message IDs cleared; `customerMessageId`,
+`providerResponseId` and `requestId` removed from metadata). Existing
+`audit_logs` about the erased records keep action, actor and time; their
+metadata (for example support reasons) is replaced with
+`{"redacted":"customer_erased"}`.
+
+The only new record is an audit entry `customer.erased` (target type
+`customer_erasure`): operator, time, business, channel IDs/kind, identifier kind,
+row counts and `identifierHash`, an HMAC-SHA256 of the business, identifier kind
+and normalised identifier keyed with `AUTH_SECRET`. It lets you show later that a
+given identifier was erased without storing it; rotating `AUTH_SECRET` breaks
+that comparison. Not covered: provider copies (Meta, model providers), the
+business's own exports, application/hosting logs and database backups. Backups
+expire on their own schedule; after any restore, repeat outstanding erasures. A
+late provider redelivery of an erased message can create a new conversation.
+
+#### Retention
+
+`PRONTO_RETENTION_DAYS` (whole days; unset, empty or `0` disables) enables an
+automatic sweep in the worker. Founders choose the period and must reflect it
+in the privacy policy and merchant terms before enabling it; the
+`/data-deletion` page states it automatically when set. Optional
+`PRONTO_PRIVACY_DELETION_TIMEFRAME` (free text such as `30 days`) is shown on
+that page as the committed request timeframe; leave it unset until agreed.
+
+When enabled, `runRetentionSweep` runs at most once per hour across all worker
+processes (claimed through the `privacy-retention-sweep` row in
+`worker_heartbeats`). It erases conversations whose `last_message_at` and
+`created_at` are older than the period using the same erase logic, in batches of
+50 (up to 20 batches per run, each its own transaction), skipping conversations
+with pending/processing inbound jobs or pending/sending deliveries until a later
+run. Each batch writes one `customer.retention_erased` audit entry per business
+with the period, cutoff and counts (no identifiers). Owner-reply markers and
+conversation-less deliveries are only removed when older than the cutoff. It is
+disabled on the protected public demo profile. The sweep logs
+`privacy.retention_swept` / `privacy.retention_failed` and never stops the
+worker loop. Test a new period on a staging copy first: erased data cannot be
+recovered except from backups.
+
+#### Operator reads
+
+Operator transcript and knowledge reads require a stated reason: console support
+reads (`support.transcript_viewed`) and the CLI/API inspect views
+`conversations`, `conversation`, `knowledge` and `source`
+(`operator.inspect_read`, with `--reason`). The audit entry stores the view,
+reason and target only. Keep personal data out of reasons; they are redacted if
+the customer is later erased.
 
 ## Remaining external acceptance
 

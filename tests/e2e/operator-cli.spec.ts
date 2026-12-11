@@ -57,17 +57,17 @@ test("authenticated CLI replaces onboarding, knowledge publication and local cha
     }
     expect((await mutate("/api/operator/onboarding", { clientId, stage: "profile", action: "save", revision: "1" }, false)).error).toContain("changed");
     await mutate("/api/operator/knowledge", { clientId, title: "Synthetic opening hours", content: "The synthetic CLI restaurant closes at 10:00pm." });
-    const knowledge = await cli(["inspect", "knowledge", "--client-id", clientId]);
+    const knowledge = await cli(["inspect", "knowledge", "--client-id", clientId, "--reason", "Synthetic CLI knowledge review"]);
     const submission = knowledge.submissions[0];
     expect((await mutate("/api/operator/knowledge-submissions", { clientId, submissionId: submission.id, revision: "1" }, false)).error).toContain("business approval");
     const sourceApproval = await owner.post("/api/client/knowledge-submissions", { form: { submissionId: submission.id, revision: "1", action: "approve", note: "Synthetic business source review" }, maxRedirects: 0 });
     expect(sourceApproval.status()).toBe(303);
     await mutate("/api/operator/knowledge-submissions", { clientId, submissionId: submission.id, revision: "1" });
-    const draft = (await cli(["inspect", "knowledge", "--client-id", clientId])).draft;
+    const draft = (await cli(["inspect", "knowledge", "--client-id", clientId, "--reason", "Synthetic CLI knowledge review"])).draft;
     const assistantApproval = await owner.post("/api/client/approvals", { form: { kind: "assistant", revision: String(draft.edit_version), evidence: "Reviewed synthetic assistant" }, maxRedirects: 0 });
     expect(assistantApproval.status()).toBe(303);
     await mutate("/api/operator/assistant/publish", { clientId });
-    expect((await cli(["inspect", "knowledge", "--client-id", clientId])).sources).toHaveLength(1);
+    expect((await cli(["inspect", "knowledge", "--client-id", clientId, "--reason", "Synthetic CLI knowledge review"])).sources).toHaveLength(1);
     const channelId = randomUUID();
     await getPool().query(`insert into channels(id,client_id,kind,name,status,credentials,last_health_status,last_health_check_at)
       values($1,$2,'email','Synthetic local SMTP','draft','{"provider":"local_smtp"}','healthy',now())`, [channelId, clientId]);

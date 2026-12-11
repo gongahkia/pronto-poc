@@ -13,6 +13,7 @@ import { listOnboardingStages } from "@/lib/onboarding";
 import { getChannelActivationSummary } from "@/lib/managed-approvals";
 import { retrySource } from "@/lib/self-serve/settings";
 import { flushOutboundMessage } from "@/lib/channels/outbox";
+import { eraseCustomer } from "@/lib/privacy-erase";
 
 export function assertConsoleOperator(actor: SessionUser) {
   requirePrivatePilot();
@@ -418,6 +419,17 @@ export async function resolveUncertainOutbound(
     );
     return { status: resolution };
   });
+}
+
+// Privacy erasure of one customer's data. Requires typed confirmation; see
+// docs/ops/private-instagram-pilot.md for the request procedure.
+export async function consoleEraseCustomer(actor: SessionUser, input: unknown) {
+  assertConsoleOperator(actor);
+  // Irreversible: a real erase needs a fresh authenticator code, like create_operator.
+  // A dry-run preview only returns counts, so it does not.
+  const request = (input ?? {}) as { dryRun?: unknown; mfaCode?: unknown };
+  if (request.dryRun !== true) await requireRecentOperatorMfa(actor, request.mfaCode);
+  return eraseCustomer({ userId: actor.userId }, input);
 }
 
 export type ConsoleWork = ConsoleAttention & { conversation_id: string | null };

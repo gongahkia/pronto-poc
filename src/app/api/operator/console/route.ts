@@ -5,8 +5,10 @@ import { enterTenantContext } from "@/lib/tenant-context";
 import { assertSameOrigin } from "@/lib/http/csrf";
 import { privatePilotEnabled } from "@/lib/pilot-policy";
 import { getEnvironmentStatus } from "@/lib/operator-environments";
+import { CustomerEraseError } from "@/lib/privacy-erase";
 import {
   consoleAction,
+  consoleEraseCustomer,
   consoleServiceLog,
   createConsoleOperator,
   readSupportTranscript,
@@ -41,10 +43,14 @@ export async function POST(request: Request) {
       return response(await createConsoleOperator(actor, input));
     if (input.action === "revoke_sessions")
       return response(await revokeSessionsAsOperator(actor, input));
+    if (input.action === "erase_customer")
+      return response({ ok: true, ...(await consoleEraseCustomer(actor, input)) });
     return response({ ok: true, ...(await consoleAction(actor, input)) });
   } catch (error) {
     if (error instanceof MfaError)
       return response({ error: error.message, mfa: error.code }, 403);
+    if (error instanceof CustomerEraseError)
+      return response({ error: error.message }, 422);
     return response(
       {
         error:
