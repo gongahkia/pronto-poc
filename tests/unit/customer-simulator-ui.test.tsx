@@ -2,7 +2,7 @@ import {businessPresentation,LEGACY_DEMO_SCOPE} from "@/lib/demo-business";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, cleanup, within,act,fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-const business=businessPresentation({name:"PS.Cafe Raffles City",business_profile:{demoSeed:LEGACY_DEMO_SCOPE.seed}});
+const business=businessPresentation({name:"Sample Bistro",business_profile:{demoSeed:LEGACY_DEMO_SCOPE.seed}});
 import { CustomerSimulator } from "@/components/customer-simulator";
 
 const id="00000000-0000-4000-8000-000000000001";
@@ -14,14 +14,14 @@ const response = (value: unknown, status=200) => Promise.resolve(new Response(JS
 beforeEach(() => { cleanup(); HTMLElement.prototype.scrollIntoView=vi.fn(); });
 
 describe("customer simulator states", () => {
-  it('renders a different business without PS.Cafe labels or logo',async()=>{
+  it('renders a different business without Sample Bistro labels or logo',async()=>{
     vi.stubGlobal('fetch',vi.fn(()=>response(state)));
     const alternate=businessPresentation({name:'Orchard Studio'});
     const {container}=render(<CustomerSimulator business={alternate}/>);
     await screen.findByRole('button',{name:'Conversation 1'});
     expect(container.textContent).toContain('Orchard Studio');
-    expect(container.textContent).not.toContain('PS.Cafe');
-    expect(container.querySelector('img[src*="ps-cafe"]')).toBeNull();
+    expect(container.textContent).not.toContain('Sample Bistro');
+    expect(container.querySelector('img[src*="sample-bistro"]')).toBeNull();
   });
 
   it('automatically replaces the typing indicator with the delivered reply and Singapore timestamps',async()=>{
@@ -31,7 +31,7 @@ describe("customer simulator states", () => {
     try{
       render(<CustomerSimulator business={business}/>);await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
       fireEvent.click(screen.getByRole('button',{name:'Conversation 1'}));await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
-      expect(screen.getByRole('status',{name:'PS.Cafe Raffles City is replying…'})).toBeTruthy();
+      expect(screen.getByRole('status',{name:'Sample Bistro is replying…'})).toBeTruthy();
       expect(screen.queryByRole('button',{name:'Refresh status'})).toBeNull();
       snapshot={...snapshot,job:{status:'completed',created_at:state.now},messages:[
         {id:'customer',sender:'customer',body:'When do you open?',created_at:state.now},
@@ -39,7 +39,7 @@ describe("customer simulator states", () => {
         {id:'staff',sender:'human',body:'Our team can help too.',created_at:state.now}]};
       await act(async()=>{await vi.advanceTimersByTimeAsync(2500);});
       expect(screen.getByText('We open at 10:00am daily.')).toBeTruthy();
-      expect(screen.queryByRole('status',{name:'PS.Cafe Raffles City is replying…'})).toBeNull();
+      expect(screen.queryByRole('status',{name:'Sample Bistro is replying…'})).toBeNull();
       const times=document.querySelectorAll('time');expect(times).toHaveLength(3);
       for(const time of times){expect(time.dateTime).toBe(state.now.replace('Z','.000Z'));expect(time.textContent).toMatch(/1:00\s?pm SGT/);}
       snapshot={...snapshot,messages:[...snapshot.messages,{id:'focus',sender:'human',body:'A new reply while away.',created_at:state.now}]};
@@ -77,7 +77,7 @@ describe("customer simulator states", () => {
     vi.stubGlobal('fetch',vi.fn((url:string)=>response(url.includes('sessionId')?snapshot:state)));
     render(<CustomerSimulator business={business}/>);await userEvent.click(await screen.findByRole('button',{name:'Conversation 1'}));
     if(status==='closed')await screen.findByText('Conversation closed');
-    else await waitFor(()=>expect((screen.getByLabelText('Message PS.Cafe Raffles City') as HTMLTextAreaElement).disabled).toBe(false));
+    else await waitFor(()=>expect((screen.getByLabelText('Message Sample Bistro') as HTMLTextAreaElement).disabled).toBe(false));
     expect(screen.queryByText(/assistant is paused/)).toBeNull();
     expect(screen.queryByRole('status',{name:/replying|Preparing a reply/})).toBeNull();
     if(status==='closed')expect(screen.getByRole('button',{name:'Start a new conversation'})).toBeTruthy();
@@ -88,7 +88,7 @@ describe("customer simulator states", () => {
     vi.stubGlobal('fetch',vi.fn((url:string)=>response(url.includes('sessionId')?snapshot:state)));
     render(<CustomerSimulator business={business}/>);
     await userEvent.click(await screen.findByRole('button',{name:/Conversation 1/}));
-    const input=await screen.findByLabelText('Message PS.Cafe Raffles City') as HTMLTextAreaElement;
+    const input=await screen.findByLabelText('Message Sample Bistro') as HTMLTextAreaElement;
     await waitFor(()=>expect(input.disabled).toBe(false));
     await userEvent.type(input,'And when do you close?');
     expect((screen.getByRole('button',{name:'Send message'}) as HTMLButtonElement).disabled).toBe(false);
@@ -150,7 +150,7 @@ describe("customer simulator states", () => {
       return response(url.includes("sessionId") ? {...state,session:{id,conversation_id:id,ai_mode:"mock",status:"active"}} : state);
     }));
     render(<CustomerSimulator business={business}/>); await userEvent.click(await screen.findByRole("button",{name:/Conversation 1/}));
-    const input=await screen.findByLabelText("Message PS.Cafe Raffles City");
+    const input=await screen.findByLabelText("Message Sample Bistro");
     await waitFor(()=>expect((input as HTMLTextAreaElement).disabled).toBe(false));
     await userEvent.type(input,"What time do you close?"); await userEvent.click(screen.getByRole("button",{name:"Send message"}));
     await screen.findByText("Network interrupted"); await userEvent.click(screen.getByRole("button",{name:/^Retry$/}));
@@ -160,7 +160,7 @@ describe("customer simulator states", () => {
     const snapshot={...state,session:{id,conversation_id:id,ai_mode:"mock",status:"escalated"},
       job:{status:"processing",created_at:"2026-10-25T04:00:00Z"},messages:[
         {id:"customer",body:"Can I book?",sender:"customer",created_at:state.now,generation_mode:null},
-        {id:"business",body:"Please check https://www.chope.co/singapore-restaurants/restaurant/ps-cafe-raffles-city",sender:"business",created_at:state.now,generation_mode:"mock"}]};
+        {id:"business",body:"Please check https://www.chope.co/singapore-restaurants/restaurant/sample-bistro",sender:"business",created_at:state.now,generation_mode:"mock"}]};
     vi.stubGlobal("fetch",vi.fn((url:string)=>response(url.includes("sessionId")?snapshot:state)));
     render(<CustomerSimulator business={business}/>); await userEvent.click(await screen.findByRole("button",{name:/Conversation 1/}));
     await screen.findByRole('link',{name:/https:\/\/www.chope.co/});
@@ -184,7 +184,7 @@ describe("customer simulator states", () => {
       return response(url.includes("sessionId")?{...configured,session:{id:selected,conversation_id:selected,ai_mode:"real",status:"active"}}:configured);
     }));
     render(<CustomerSimulator business={business}/>); await userEvent.click(await screen.findByRole("button",{name:/Conversation 1/}));
-    const input=screen.getByLabelText("Message PS.Cafe Raffles City") as HTMLTextAreaElement;
+    const input=screen.getByLabelText("Message Sample Bistro") as HTMLTextAreaElement;
     await waitFor(()=>expect(input.disabled).toBe(false));
     await userEvent.click(screen.getByRole("button",{name:"New conversation"}));
     expect(input.disabled).toBe(true);
@@ -199,7 +199,7 @@ describe("customer simulator states", () => {
     vi.stubGlobal("fetch",vi.fn((url:string)=>response(url.includes("sessionId")?snapshot:state)));
     render(<CustomerSimulator business={business}/>); await userEvent.click(await screen.findByRole("button",{name:/Conversation 1/}));
     await screen.findByText(/reply has not been delivered/);
-    expect(screen.queryByText(/PS.Cafe assistant/)).toBeNull();
+    expect(screen.queryByText(/Sample Bistro assistant/)).toBeNull();
   });
   it("keeps provider diagnostics out of the customer chat",async()=>{
     const snapshot={...state,session:{id,conversation_id:id,ai_mode:"real",status:"active",ai_selection:"groq-oss",

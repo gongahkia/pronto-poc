@@ -19,7 +19,7 @@ acceptance.
 ## B. Implementation summary
 
 The new `/demo/customer` page provides an Instagram-inspired DM layout for the
-unofficial PS.Cafe Raffles City demo, saved histories, input, message bubbles,
+unofficial Sample Bistro demo, saved histories, input, message bubbles,
 processing/delivery indicators, timeout/error/retry states, clickable existing
 booking links and explicit human-handoff messaging. It is an authenticated,
 development-only interface, not a public inbound webhook.
@@ -128,8 +128,8 @@ Significant entry points: `src/lib/customer-demo-boundary.ts:12`,
 | PostgreSQL | Loopback 55433, explicitly identified and marked `pronto_test` |
 | Persistent services | tmux `pronto-local`, windows `postgres`, `mailpit`, `web`, `worker` |
 
-Use the PS.Cafe responder account documented in
-[the existing fixture guide](../demos/ps-cafe-raffles-city.md). It has conversation
+Use the Sample Bistro responder account documented in
+[the existing fixture guide](../demos/sample-bistro.md). It has conversation
 response and release capabilities. An operator login is not interchangeable with
 the business-owner role. Credential values are not reproduced here. Open customer
 and business pages in separate tabs. Select Mock explicitly until genuine AI is
@@ -232,7 +232,7 @@ Do not use a greeting, booking invitation or holding acknowledgement as proof.
 - Queued AI answers remain ownership-gated at delivery, and human-owned backlog
   is skipped after release. Synthetic delivery calls no Meta adapter. A negative
   test proves even an active fixture Meta channel cannot send under the sandbox
-  delivery flag. Real PS.Cafe Meta channels remain draft.
+  delivery flag. Real Sample Bistro Meta channels remain draft.
 - Approval/publication, onboarding, permissions, staff notifications and operator
   administrative services remain. No credentials, unrestricted prompts, real
   customer messages or production resources were used.
@@ -360,7 +360,7 @@ that architecture rather than adding a second backend or realtime service.
 PRON-86 now has a functional local Instagram-inspired customer page at
 `http://localhost:3000/demo/customer` and the connected business inbox at
 `http://localhost:3000/client/inbox`. Both use persisted tenant conversations and
-existing authentication. The unofficial PS.Cafe Raffles City demo uses a strictly
+existing authentication. The unofficial Sample Bistro demo uses a strictly
 synthetic console transport, never its real Instagram account. Customer messages
 enter the real durable queue; customer replies appear only after durable outbound
 delivery. Business staff can review independent AI/owner labels, urgency, take

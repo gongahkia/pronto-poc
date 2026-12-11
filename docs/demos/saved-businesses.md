@@ -3,7 +3,7 @@
 Each demo business has its own client, console channel, published knowledge,
 voice, visitors, conversations and analytics. Selecting a business changes which
 workspace new demo visitors use; it never renames an old conversation or copies
-external credentials. PS.Cafe remains the default when all four identity settings
+external credentials. Sample Bistro remains the default when all four identity settings
 are omitted.
 
 This is a configuration switch followed by a process restart. There is no public
@@ -52,8 +52,8 @@ of adopting another tenant. Repeating the same prepared profile preserves existi
 settings, conversations and subsequently reviewed edits. An edited profile cannot
 overwrite an already prepared workspace; use Business Knowledge and its existing
 approval/publication flow for subsequent source or voice changes. The original
-PS.Cafe profile is also available at `config/demo-businesses/ps-cafe.json`;
-preparing an existing PS.Cafe workspace preserves its deployed voice and facts.
+Sample Bistro profile is also available at `config/demo-businesses/sample-bistro.json`;
+preparing an existing Sample Bistro workspace preserves its deployed voice and facts.
 
 ## Activate, or switch back
 

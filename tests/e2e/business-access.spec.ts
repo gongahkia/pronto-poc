@@ -3,9 +3,9 @@ import { createHmac, randomUUID } from "node:crypto";
 import { getPool } from "../../src/lib/db";
 import { hashPassword } from "../../src/lib/password";
 import { verifyTestDatabase } from "../../scripts/test-db-safety";
-import { setupPsCafeDemo } from "../../scripts/demo/ps-cafe-raffles-city";
+import { setupSampleBistroDemo } from "../../scripts/demo/sample-bistro";
 
-test.beforeAll(async () => { await verifyTestDatabase(); await setupPsCafeDemo(); });
+test.beforeAll(async () => { await verifyTestDatabase(); await setupSampleBistroDemo(); });
 test.beforeEach(async ({ page }) => {
   const origin = new URL(process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000").origin;
   await page.context().route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -30,7 +30,7 @@ test("operator sees account switching, cannot mutate business state, and can exp
   expect(denied.status()).toBe(403);
   await page.getByRole("button", { name: "Sign out and switch account" }).click();
   await expect(page).toHaveURL(/\/login\?next=/);
-  await page.getByLabel("Email", { exact: true }).fill("responder@ps-cafe-demo.test");
+  await page.getByLabel("Email", { exact: true }).fill("responder@sample-bistro-demo.test");
   await page.getByLabel("Password", { exact: true }).fill("pronto-ps-demo");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/client\/inbox$/);
@@ -38,7 +38,7 @@ test("operator sees account switching, cannot mutate business state, and can exp
 });
 
 test("staff without conversation permission sees an explanation", async ({ page }) => {
-  await login(page, "staff@ps-cafe-demo.test", "pronto-ps-demo"); await page.goto("/client/inbox");
+  await login(page, "staff@sample-bistro-demo.test", "pronto-ps-demo"); await page.goto("/client/inbox");
   await expect(page.getByText(/does not have permission to review/)).toBeVisible();
   await expect(page.getByTestId("workspace-loading")).toHaveCount(0);
 });
@@ -49,7 +49,7 @@ test("an authorized responder cannot read or take over another business conversa
   try {
     await getPool().query("insert into channels(id,client_id,kind,name,status) values($1,$2,'console','Foreign synthetic channel','active')", [channelId, clientId]);
     await getPool().query("insert into conversations(id,client_id,channel_id,external_thread_id) values($1,$2,$3,$4)", [conversationId, clientId, channelId, conversationId]);
-    await login(page, "responder@ps-cafe-demo.test", "pronto-ps-demo");
+    await login(page, "responder@sample-bistro-demo.test", "pronto-ps-demo");
     await page.goto(`/client/conversations/${conversationId}`);
     await expect(page.getByRole("heading", { name: "This Pronto view is unavailable." })).toBeVisible();
     expect((await page.request.post(`/api/client/conversations/${conversationId}`, {
@@ -71,7 +71,7 @@ test("missing business membership has a clear access state", async ({ page }) =>
 });
 
 test("expired sessions and shared-tab sign-out reach sign-in", async ({ page }) => {
-  await login(page, "responder@ps-cafe-demo.test", "pronto-ps-demo");
+  await login(page, "responder@sample-bistro-demo.test", "pronto-ps-demo");
   const second = await page.context().newPage(); await second.goto("/client/inbox");
   const cookie = (await page.context().cookies()).find(cookie => cookie.name === "pronto_session")!;
   const payload = JSON.parse(Buffer.from(cookie.value.split(".")[0], "base64url").toString());
@@ -86,7 +86,7 @@ test("expired sessions and shared-tab sign-out reach sign-in", async ({ page }) 
 });
 
 test("slow database reads expose recovery guidance and then render real inbox content", async ({ page }) => {
-  test.setTimeout(45_000); await login(page, "responder@ps-cafe-demo.test", "pronto-ps-demo");
+  test.setTimeout(45_000); await login(page, "responder@sample-bistro-demo.test", "pronto-ps-demo");
   await page.goto("/client/inbox"); await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
   const lock = await getPool().connect();
   try {
@@ -105,7 +105,7 @@ test("slow database reads expose recovery guidance and then render real inbox co
 });
 
 test("a database statement timeout reaches a visible error and read-only retry recovers", async ({ page }) => {
-  test.setTimeout(65_000); await login(page, "responder@ps-cafe-demo.test", "pronto-ps-demo");
+  test.setTimeout(65_000); await login(page, "responder@sample-bistro-demo.test", "pronto-ps-demo");
   await page.goto("/client/inbox"); await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
   const lock = await getPool().connect();
   try {
@@ -120,7 +120,7 @@ test("a database statement timeout reaches a visible error and read-only retry r
 
 test("failed client navigation recovers through a full page request", async ({ page }) => {
   test.skip(process.env.PRONTO_CUSTOMER_DEMO_ENABLED !== "1", "Requires local simulator.");
-  await login(page, "responder@ps-cafe-demo.test", "pronto-ps-demo"); await page.goto("/demo/customer");
+  await login(page, "responder@sample-bistro-demo.test", "pronto-ps-demo"); await page.goto("/demo/customer");
   await page.route("**/client/inbox?*", route => route.abort("failed"));
   await page.getByRole("link", { name: "Open business inbox", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible({ timeout: 15_000 });

@@ -1,6 +1,6 @@
 # Source review, unanswered questions and timed escalation (Tranche C)
 
-This is the local managed workflow. The PS.Cafe Raffles City data and staff identities are synthetic demo fixtures. Real restaurant approval and real provider delivery have not been established by these tests.
+This is the local managed workflow. The Sample Bistro data and staff identities are synthetic demo fixtures. Real restaurant approval and real provider delivery have not been established by these tests.
 
 ## Business sources
 
@@ -12,7 +12,7 @@ Submission never updates active `knowledge_sources` or `knowledge_chunks`. A bus
 
 ## Unanswered question review
 
-The existing inbound worker creates one `knowledge_review_items` row for an escalation caused by low retrieval confidence, missing/invalid citations, weak grounding, a model handoff, or an explicitly flagged source conflict. The row links the tenant conversation and message. A flagged conflict includes source links and conflicting claims from reviewed source metadata. The PS.Cafe reservation-cutoff example has a declared 5:30pm versus 6:00pm conflict; reservation-timing questions escalate rather than quote either value. Other booking availability requests continue through the existing read-only connector.
+The existing inbound worker creates one `knowledge_review_items` row for an escalation caused by low retrieval confidence, missing/invalid citations, weak grounding, a model handoff, or an explicitly flagged source conflict. The row links the tenant conversation and message. A flagged conflict includes source links and conflicting claims from reviewed source metadata. The Sample Bistro reservation-cutoff example has a declared 5:30pm versus 6:00pm conflict; reservation-timing questions escalate rather than quote either value. Other booking availability requests continue through the existing read-only connector.
 
 Business staff can open the secure conversation and submit a correction from the review item. That creates a normal pending `knowledge_suggestion`, which follows the Tranche B exact-revision approval and operator publication gate. Only publication marks the review item resolved. It does not send a reply, change the escalation status, or release AI ownership. A responder must still handle the original customer conversation.
 

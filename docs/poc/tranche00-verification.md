@@ -78,7 +78,7 @@ The new handoff remains open at <http://localhost:3000/operator/clients/00000000
 | Required “tomorrow around 7pm” input | Implemented and runtime verified | Parser unit tests, DB worker fixture and persistent local worker |
 | 24-hour times, party sizes and calendar rollover | Implemented and code/test verified | `chope.ts:52`; explicit times, today/tomorrow/ISO dates; Singapore midnight, New Year and leap-day tests |
 | General natural-language booking dialogue | Partial | Single-message English patterns; missing data escalates rather than conducting a clarification dialogue; bare availability wording can still reach RAG |
-| PS.Cafe Raffles City resolution | Implemented and runtime verified | Existing demo tenant maps to `pscaferafflescity1808psc`; no arbitrary restaurant discovery or Raffles Place substitution |
+| Sample Bistro resolution | Implemented and runtime verified | Existing demo tenant maps to `samplebistro0815sb`; no arbitrary restaurant discovery or Example Plaza substitution |
 | Default Chope API adapter | Not implemented as a live API connector | `chope.ts:9`; availability and reservation operations unsupported; no supplied API contract |
 | Browser availability through an agent job | Implemented and runtime verified | One controlled real read through `processInboundJob`, using a tenant-scoped injected connector |
 | Automatic normal-worker Chope activation | Implemented and code/test verified | `chope-browser.ts:31`; both environment opt-ins plus matching enabled tenant profile; left disabled in the normal demo |
@@ -100,10 +100,10 @@ The real provider result reached the existing agent branch, which queued its exi
 
 **DECISION GATE TRIGGERED: stable external exact-link support remains unverified. No exact-link builder, unsupported workaround or new general-link fallback was implemented. The old outlet-link code is preserved.**
 
-The official PS.Cafe Raffles City page publishes:
+The official Sample Bistro page publishes:
 
 ```text
-https://book.chope.co/booking?rid=pscaferafflescity1808psc&source=rest_pscafe
+https://book.chope.co/booking?rid=samplebistro0815sb&source=rest_samplebistro
 ```
 
 The research web tool observed a redirect to `booking.chope.co/booking_index` with `rid`, `source`, `adults=2`, language and country parameters, but could not render the destination. This alone proves neither exact-time support nor provider stability.
@@ -113,7 +113,7 @@ The authorized listing inspection then found Chope's own `formatDateQuery`, `for
 A research candidate derived from those native setters was:
 
 ```text
-https://www.chope.co/singapore-restaurants/restaurant/ps-cafe-raffles-city?children=0&adults=2&date=2026-10-26&time=10%3A15+am
+https://www.chope.co/singapore-restaurants/restaurant/sample-bistro?children=0&adults=2&date=2026-10-26&time=10%3A15+am
 ```
 
 Fresh browser contexts with no initial cookies retained the date, non-default 10:15am selection and party sizes two and four. Two additional default-time trials also retained their selections. All these probes blocked further availability POSTs and booking submissions. The party-of-four probe tested preselection only; no party-of-four availability claim is supported.
@@ -141,7 +141,7 @@ Research scripts and sanitized result metadata are under `/tmp/pronto-tranche00/
 | `tests/unit/chope-connector.test.ts` | Parsing, timezone boundaries, missing fields, result provenance/freshness, malformed results and preserved URL behavior |
 | `tests/unit/chope-browser.test.ts` | Contradictory/disabled options and all unsupported reservation operations |
 | `tests/unit/chope-browser-read.test.ts` — new | Simulated Chromium orchestration, real reader rate/deadline logic, errors, cross-tenant denial and intercepted request boundary |
-| `tests/integration/ps-cafe-demo.test.ts` | Required “tomorrow around 7pm” enquiry traverses durable worker with an injected deterministic availability reader |
+| `tests/integration/sample-bistro-demo.test.ts` | Required “tomorrow around 7pm” enquiry traverses durable worker with an injected deterministic availability reader |
 | `docs/integrations/chope-live-read.md` | Dated real-read/preselection evidence, limitations and decision gate |
 | `docs/poc/tranche00-verification.md` — new | This report and future implementation boundaries |
 
@@ -190,7 +190,7 @@ No new P0 data-integrity defect was established in the bounded checks. This is n
 
 ## 9. Suggested next Codex tranche
 
-The smallest next engineering step is **PRON-86 with real AI credentials**, while resolving the Chope decision separately: add the labeled unofficial customer simulator to the existing ingestion/worker/database flow and connect it to the existing business conversation/handoff views. Preserve the existing tenant and capability checks. Do not make the simulator impersonate PS.Cafe's Instagram account.
+The smallest next engineering step is **PRON-86 with real AI credentials**, while resolving the Chope decision separately: add the labeled unofficial customer simulator to the existing ingestion/worker/database flow and connect it to the existing business conversation/handoff views. Preserve the existing tenant and capability checks. Do not make the simulator impersonate Sample Bistro's Instagram account.
 
 | Later work | Reuse / dependency boundary |
 |---|---|
@@ -215,7 +215,7 @@ No real AI provider key is configured. The current demo worker forces mock AI, e
 
 Chope is not an authorized API integration in this repository. A separate scoped browser reader exists, with dual environment opt-ins, tenant activation settings, a one-minute per-process limit, provisional timestamped observations and no reservation operations. Its parser now handles the supplied “reserve a table for two tomorrow around 7pm” example, explicit 24-hour times and additional party sizes. New checks reject malformed/stale/mismatched/contradictory observations and strengthen the browser's read-only boundary. Missing parameters still escalate; arbitrary natural-language follow-up or venue discovery is not implemented.
 
-After Gabriel reaffirmed prior demo authorization, one controlled synthetic durable job called the real Chope reader via the existing worker function and a scoped injected connector. At 12:02:48 SGT it observed eight times for PS.Cafe Raffles City on 26 October, party of two: 10:00, 10:15, 10:30, 10:45, 11:00, 11:15, 11:30 and 12:30. 19:00 was absent. These observations are expired. The existing generic outlet-link reply was queued; this was neither model inference nor a confirmed reservation, and automatic normal-worker Chope activation remains disabled.
+After Gabriel reaffirmed prior demo authorization, one controlled synthetic durable job called the real Chope reader via the existing worker function and a scoped injected connector. At 12:02:48 SGT it observed eight times for Sample Bistro on 26 October, party of two: 10:00, 10:15, 10:30, 10:45, 11:00, 11:15, 11:30 and 12:30. 19:00 was absent. These observations are expired. The existing generic outlet-link reply was queued; this was neither model inference nor a confirmed reservation, and automatic normal-worker Chope activation remains disabled.
 
 New provider evidence shows native listing query preselection: date, time, adults and children are written by Chope's own JavaScript. Four fresh-cookie-free browser trials retained tested date/time/party selections, including non-default 10:15am and party size four. No additional availability POSTs or booking submissions were allowed in those trials. Party-of-four availability was not checked. This is current listing behavior, not proof of stable third-party URL support, URL expiry semantics, inventory holds or downstream booking-form propagation. Exact-link product implementation remains paused for Gabriel's decision; no builder, unsupported workaround or revised general-link fallback was added. The pre-existing fallback remains in code.
 

@@ -1,7 +1,7 @@
 import {afterAll,beforeAll,beforeEach,describe,expect,it,vi} from 'vitest';
 import {getPool} from '@/lib/db';
 import {DEMO_CLIENT_ID,DemoError} from '@/lib/customer-demo-boundary';
-import {removePsCafeDemo,setupPsCafeDemo} from '../../scripts/demo/ps-cafe-raffles-city';
+import {removeSampleBistroDemo,setupSampleBistroDemo} from '../../scripts/demo/sample-bistro';
 import {verifyPassword} from '@/lib/password';
 import {hasStaffCapability} from '@/lib/staff-permissions';
 // The docker-forwarded test DB fails the loopback-address check; the demo-tenant identity query still runs for real.
@@ -11,9 +11,9 @@ import type {SessionUser} from '@/lib/auth';
 const dbDescribe=process.env.PRONTO_RUN_DB_TESTS==='1'?describe:describe.skip;
 const asSession=(u:{id:string;email:string;name:string;role:'client'|'operator';client_id:string|null}):SessionUser=>({userId:u.id,email:u.email,name:u.name,role:u.role,clientId:u.client_id});
 dbDescribe('guest reviewers against an isolated database',()=>{
- beforeAll(async()=>{vi.stubEnv('PRONTO_CUSTOMER_DEMO_ENABLED','1');await removePsCafeDemo();await setupPsCafeDemo();});
+ beforeAll(async()=>{vi.stubEnv('PRONTO_CUSTOMER_DEMO_ENABLED','1');await removeSampleBistroDemo();await setupSampleBistroDemo();});
  beforeEach(async()=>{await getPool().query(`delete from users where email like '%@guest.invalid'`);await getPool().query('delete from auth_login_attempts');});
- afterAll(async()=>{await getPool().query(`delete from users where email like '%@guest.invalid'`);await removePsCafeDemo();vi.unstubAllEnvs();await getPool().end();});
+ afterAll(async()=>{await getPool().query(`delete from users where email like '%@guest.invalid'`);await removeSampleBistroDemo();vi.unstubAllEnvs();await getPool().end();});
  it('creates a passwordless demo-tenant user holding every staff capability',async()=>{
   const guest=await createGuestReviewer('  Keith  ','203.0.113.5');
   expect(guest).toMatchObject({name:'Keith',role:'client',client_id:DEMO_CLIENT_ID});expect(guest.email).toMatch(/^guest-[0-9a-f-]+@guest\.invalid$/);

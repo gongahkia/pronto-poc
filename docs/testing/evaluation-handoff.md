@@ -8,7 +8,7 @@ and the [campaign guide](200-scenario-hardening.md).
 
 Pronto is a restaurant customer-support inbox: approved knowledge retrieval,
 bounded AI replies, durable jobs/outbox delivery and real staff ownership. The
-demo restaurant is **PS.Cafe Raffles City**, not Raffles Place. Chope integration
+demo restaurant is **Sample Bistro**, not Example Plaza. Chope integration
 reads availability and supplies scoped booking links; it cannot create, change,
 cancel or confirm a reservation, charge a payment or issue a refund.
 
@@ -33,7 +33,7 @@ pnpm local:worker:bounded
 ```
 
 Sign in at `http://localhost:3000` using the synthetic local responder
-`responder@ps-cafe-demo.test` / `pronto-ps-demo`. Open `/demo/customer`, select
+`responder@sample-bistro-demo.test` / `pronto-ps-demo`. Open `/demo/customer`, select
 **OpenAI Luna (local evaluation)**, then inspect the same conversation in
 `/client/inbox`. These credentials are local demo fixtures. Stop the worker
 before any fixture evaluation batch. Do not rerun fixture setup on the
@@ -107,7 +107,7 @@ pnpm eval:languages --reports output/live-eval/2026-11-09T16-57-46-077Z-final-20
 ```
 
 Run `pnpm eval` against a **separate marked regression database**: it recreates
-the PS.Cafe fixture and removes its conversations. This campaign used port
+the Sample Bistro fixture and removes its conversations. This campaign used port
 55434 for regressions and port 55433 for saved live conversations.
 
 Before deployment, validate the current final prompt with genuine **Groq**

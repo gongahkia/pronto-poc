@@ -8,19 +8,19 @@ import {setupCustomerSimulator} from '@/lib/customer-demo-setup';
 import {DEMO_CLIENT_ID} from '@/lib/customer-demo-boundary';
 import {processInboundJob} from '@/lib/channels/inbox-worker';
 import {updateConversationAction} from '@/lib/conversation-actions';
-import {removePsCafeDemo,setupPsCafeDemo,PS_CAFE_DEMO_RESPONDER_ID} from '../../scripts/demo/ps-cafe-raffles-city';
+import {removeSampleBistroDemo,setupSampleBistroDemo,SAMPLE_BISTRO_DEMO_RESPONDER_ID} from '../../scripts/demo/sample-bistro';
 import type {SessionUser} from '@/lib/auth';
 const dbDescribe=process.env.PRONTO_RUN_DB_TESTS==='1'?describe:describe.skip;
-const actor:SessionUser={userId:PS_CAFE_DEMO_RESPONDER_ID,role:'client',clientId:DEMO_CLIENT_ID,name:'QA',email:'qa@demo.test'};
+const actor:SessionUser={userId:SAMPLE_BISTRO_DEMO_RESPONDER_ID,role:'client',clientId:DEMO_CLIENT_ID,name:'QA',email:'qa@demo.test'};
 dbDescribe('durable request processing against an isolated database',()=>{
  beforeEach(async()=>{
-  vi.stubEnv('PRONTO_CUSTOMER_DEMO_ENABLED','1');await removePsCafeDemo();await setupPsCafeDemo();await setupCustomerSimulator();
+  vi.stubEnv('PRONTO_CUSTOMER_DEMO_ENABLED','1');await removeSampleBistroDemo();await setupSampleBistroDemo();await setupCustomerSimulator();
   // Exercise the processor in the marked isolated test DB. This bypass does
   // not run in app code; the hosted production profile is accepted separately.
   vi.spyOn(deployment,'requestDrivenDemoProcessing').mockReturnValue(true);
   vi.spyOn(deployment,'protectedDemoConfiguration').mockReturnValue({databaseId:randomUUID(),marker:'test-only',allowedUserIds:[actor.userId],database:new URL(process.env.DATABASE_URL!),origin:new URL('https://demo.invalid')});
  });
- afterEach(async()=>{vi.restoreAllMocks();vi.unstubAllEnvs();await removePsCafeDemo();});
+ afterEach(async()=>{vi.restoreAllMocks();vi.unstubAllEnvs();await removeSampleBistroDemo();});
  afterAll(async()=>{await getPool().end();});
  async function enqueue(){const session=await createDemoSession(actor,'mock');const requestId=randomUUID();const job=await sendDemoMessage(actor,{sessionId:session.id,requestId,text:'What time do you close today?'});return {session,job,requestId};}
  it('handles duplicate enqueue and overlapping browser requests with one visible reply',async()=>{

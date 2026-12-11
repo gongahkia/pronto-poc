@@ -70,7 +70,7 @@ ID to match this channel. Follow the [isolated Meta verification guide](../chann
 for account prerequisites, guarded Graph reads and the controlled send test.
 
 Messenger Page binding, fail-closed signatures, bearer-token sends and
-provider IDs have local fixture tests. The PS.Cafe Messenger channel remains
+provider IDs have local fixture tests. The Sample Bistro Messenger channel remains
 draft; no Page was created. Customer-support email has a local Mailpit
 transport and guarded RFC822 inbound injector, distinct from a future real
 mailbox. See [the local MVP runbook](../demos/local-mvp.md).

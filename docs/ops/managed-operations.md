@@ -2,7 +2,7 @@
 
 > Historical Tranche A operator UI description. That frontend was subsequently removed; use the [authenticated operator CLI](operator-cli.md). Current business navigation and controls are documented in [Business experience](business-experience.md).
 
-Pronto's primary web workspace is the internal operator console. It uses the existing Next.js application and PostgreSQL workers. Customer messages still follow the same authenticated webhook → durable inbox → worker → tenant RAG/agent → durable outbox path. The PS.Cafe tenant remains an internal demo; it is not an approved restaurant messaging account.
+Pronto's primary web workspace is the internal operator console. It uses the existing Next.js application and PostgreSQL workers. Customer messages still follow the same authenticated webhook → durable inbox → worker → tenant RAG/agent → durable outbox path. The Sample Bistro tenant remains an internal demo; it is not an approved restaurant messaging account.
 
 ## Operator navigation
 

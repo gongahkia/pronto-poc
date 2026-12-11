@@ -67,7 +67,7 @@ Use a separate, identified local TLS database, never relabel `pronto_test`.
 Follow the protected identity/migration/bootstrap procedure in the
 [existing deployment runbook](../setup/vercel-demo.md), adapted to local PostgreSQL.
 Tests/reset/seed must never target this database. The preflight checks its exact
-marker, sole synthetic PS.Cafe tenant, synthetic users/conversations/knowledge,
+marker, sole synthetic Sample Bistro tenant, synthetic users/conversations/knowledge,
 invited IDs, sole active console channel, absent integration credentials and
 approved Groq text retrieval. Create fresh random account passwords; fixture
 passwords are unsuitable for remote use.
@@ -172,7 +172,7 @@ acceptance; never overwrite the running DB. This is not offsite disaster recover
 5. Open business inbox, open the persisted conversation, take over, send a manual
    synthetic reply, return to the simulator and see it, then release explicitly.
 6. Use only public restaurant information and synthetic content. This unofficial
-   persona does not represent PS.Cafe or send actual Instagram DMs/book tables.
+   persona does not represent Sample Bistro or send actual Instagram DMs/book tables.
 
 The mail connector withholds authentication codes, so a human may need to finish
 the PIN privately. Do not bypass this restriction or share browser/CLI session

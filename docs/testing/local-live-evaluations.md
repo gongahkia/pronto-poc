@@ -40,7 +40,7 @@ docker compose -f deploy/local-eval.compose.yml up -d --build --wait
 PRONTO_ALLOW_TEST_DB_MARK=1 node --env-file=.env.local --import tsx scripts/mark-test-db.ts
 node --env-file=.env.local --import tsx scripts/verify-test-db.ts
 node --env-file=.env.local --import tsx scripts/migrate.ts
-node --env-file=.env.local --import tsx scripts/ps-cafe-demo.ts setup
+node --env-file=.env.local --import tsx scripts/sample-bistro-demo.ts setup
 node --env-file=.env.local --import tsx scripts/demo/customer-simulator.ts setup
 ```
 
@@ -49,7 +49,7 @@ port to a loopback-only PostgreSQL listener inside Docker; it does not relax the
 application's database identity or tenant checks.
 
 Run `pnpm dev` and, in a second terminal, `pnpm local:worker:bounded`. Sign in using the
-local PS.Cafe responder fixture, open `/demo/customer`, select **OpenAI Luna
+local Sample Bistro responder fixture, open `/demo/customer`, select **OpenAI Luna
 (local evaluation)** under Model settings and start a new conversation. The
 same persisted conversation appears in `/client/inbox`. The live evaluator
 processes its own jobs, so stop the worker while evaluating to avoid competing
@@ -90,7 +90,7 @@ The additional review set was kept separate during initial tuning. Once its
 outputs have been inspected or fixes made against it, it is a regression set,
 not an unseen statistical holdout.
 
-The configured demo is **PS.Cafe Raffles City**, not Raffles Place. The Chope
+The configured demo is **Sample Bistro**, not Example Plaza. The Chope
 edge cases explicitly test that confusion, along with requested/nearby/no
 slots, day-wide searches, provider errors, stale or mismatched evidence,
 weekday and relative dates, missing party size, AM/PM clarification and its

@@ -127,7 +127,7 @@ One bounded substantive production-mode enquiry was generated externally:
 Conversation `1e09e7cc-a3ab-41a6-be39-eef2c3f2ed66`, actual
 `groq / openai/gpt-oss-20b`, response
 `chatcmpl-c7acfbd1-6a3c-4c02-b445-e96df6f9ec5f`, **776 input / 162 output tokens**.
-The model identified the public Raffles City address and 10am–10pm standard hours,
+The model identified the public Sample Mall address and 10am–10pm standard hours,
 with last food orders at 9pm. Exactly one recorded generation and **zero embedding
 events**. Retrieval was tenant-scoped approved `local_text`, source
 `00000000-0000-4000-8000-00000000a201`, hash

@@ -1,7 +1,7 @@
 # Pronto AI
 
 A restaurant customer-support demo with AI chat, a shared business inbox and
-approved business knowledge. The sample outlet is **PS.Cafe Raffles City**.
+approved business knowledge. The sample outlet is **Sample Bistro**.
 
 ## Try the hosted demo
 
@@ -44,12 +44,12 @@ Do not rerun fixture setup on a database whose conversations you want to keep.
 
 | Account | Email | Password |
 | --- | --- | --- |
-| PS.Cafe responder | `responder@ps-cafe-demo.test` | `pronto-ps-demo` |
+| Sample Bistro responder | `responder@sample-bistro-demo.test` | `pronto-ps-demo` |
 | Generic seeded operator | `operator@pronto.sg` | `pronto-operator` |
 | Generic seeded business owner | `owner@sample-kopitiam.test` | `pronto-client` |
 
 These are **local fixture accounts**, available after the corresponding setup
-or seed. Use the PS.Cafe responder for `/demo/customer` and `/client/inbox`.
+or seed. Use the Sample Bistro responder for `/demo/customer` and `/client/inbox`.
 These are for local account-based testing; ordinary non-demo deployments retain
 `/login`. Hosted reviewers choose a demo view directly and need no credentials.
 

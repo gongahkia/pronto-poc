@@ -1,13 +1,13 @@
 # Connected customer simulator
 
 This is an authenticated simulated Instagram DM for the
-**unofficial PS.Cafe Raffles City demo**. It uses the existing PostgreSQL inbox,
-worker, agent/RAG and outbox. It never uses PS.Cafe's Instagram account.
+**unofficial Sample Bistro demo**. It uses the existing PostgreSQL inbox,
+worker, agent/RAG and outbox. It never uses Sample Bistro's Instagram account.
 
 ## Local setup
 
 Follow [the database identity safeguards](../testing/safe-regression-baseline.md)
-and [the PS.Cafe fixture guide](ps-cafe-raffles-city.md) first. The simulator
+and [the Sample Bistro fixture guide](sample-bistro.md) first. The simulator
 requires the explicitly marked loopback `pronto_test` database, matching
 `DATABASE_URL` and `PRONTO_TEST_DATABASE_URL`, and the existing demo tenant.
 Neither a familiar port nor a database name alone establishes disposal safety.
@@ -30,7 +30,7 @@ Meta channels or replace the demo tenant. The dedicated worker also sets
 transport and existing local SMTP. Keep that flag on the web process too because
 existing authorized human-reply routes can dispatch immediately.
 
-Sign in as the PS.Cafe demo responder from the fixture guide. Open
+Sign in as the Sample Bistro demo responder from the fixture guide. Open
 `http://localhost:3000/demo/customer` and `http://localhost:3000/client/inbox`
 in separate tabs. Use the same authenticated responder for this local walkthrough.
 Each simulator history belongs to its initiating user; authorized business staff
@@ -38,7 +38,7 @@ see tenant conversations through the existing business inbox.
 
 **Open business inbox** targets `/client/inbox`. An operator account receives
 account-switching instructions rather than a business role or a redirect to the
-retired HQ dashboard. Use **Sign out and switch account**, then the PS.Cafe
+retired HQ dashboard. Use **Sign out and switch account**, then the Sample Bistro
 responder documented in the fixture guide. Sign-in returns to the inbox. Tabs in
 one browser profile share cookies; use a separate profile/private window to keep
 an operator session independent. Administration now uses the
@@ -67,7 +67,7 @@ The default **Groq GPT-OSS 20B** selection is disabled if its key, free-tier
 attestation, explicit testing approval or approved published knowledge are absent.
 It needs no embedding service or embedding preparation. It does not substitute mock generation. With real inference enabled, greetings, booking answers and handoff acknowledgements also require a real model call. Failed generation hands the conversation to staff without saving a canned customer reply.
 
-The legacy seeded/mock history was archived and removed from the local PS.Cafe tenant. Genuine model conversations remain available in both views. A further predeployment history reset must remain scoped to this simulator's conversations and their dependent messages/jobs; retain the tenant, accounts, approved knowledge and provider configuration.
+The legacy seeded/mock history was archived and removed from the local Sample Bistro tenant. Genuine model conversations remain available in both views. A further predeployment history reset must remain scoped to this simulator's conversations and their dependent messages/jobs; retain the tenant, accounts, approved knowledge and provider configuration.
 
 For routine complaints and transactional enquiries, the real model can write a
 source-grounded handoff acknowledgement with a relevant follow-up question. It
@@ -77,8 +77,7 @@ not selected from a fixed order script. Staff retain ownership after handoff and
 subsequent customer details stay in the same thread. Missing knowledge, a model
 failure or a failed grounding check leaves the reply to staff without storing a canned acknowledgement.
 
-The workspace and customer chat use the logo from [PS.Cafe's official website](https://www.pscafe.com/),
-stored locally at `public/brands/ps-cafe-logo.webp`.
+The fictional fixture has no logo, so the workspace and customer chat show its initials.
 
 The conversation's **Decision flow** tab shows the recorded path for each customer message. Routine business triage reaches the real model using approved knowledge and the business handoff configuration. Security, private-record access and critical-issue checks remain in place. Model explanations are recorded from the provider's structured decision; older traces without an explanation are marked accordingly. Follow-ups received during staff ownership show the paused path rather than an invented model decision.
 
@@ -135,7 +134,7 @@ optional Gemini index are preserved and unused by this path.
 
 Sources must have retained business-review evidence from the existing approval/
 publication workflow, or be this exact synthetic tenant's curated public-fact
-fixtures. The latter are Pronto-reviewed demonstration information, **not PS.Cafe
+fixtures. The latter are Pronto-reviewed demonstration information, **not Sample Bistro
 business approval**. Pending proposals/drafts, unreviewed legacy sources without
 review evidence, archived sources and conflict-marked sources are excluded. No
 new permission, publication or approval shortcut is introduced.

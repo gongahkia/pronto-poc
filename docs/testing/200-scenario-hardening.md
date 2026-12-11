@@ -6,7 +6,7 @@ reasoning, the actual durable inbox, approved PostgreSQL retrieval, agent checks
 handoff ownership and console outbox. The original **US$5 cumulative limit**
 still applies to every batch, repair and model critique.
 
-The configured outlet is **PS.Cafe Raffles City**, not Raffles Place. Three
+The configured outlet is **Sample Bistro**, not Example Plaza. Three
 scenarios use its genuine scoped Chope website reader. The other 197 scenarios
 use controlled availability observations; genuine model inference does not
 make a controlled inventory observation a real website result.
@@ -282,7 +282,7 @@ three calls. They exercise the real engine/SDK/outbox
 path with stubbed HTTP responses, so they run without paid inference. They do
 not count as genuine Groq model acceptance.
 
-Run `pnpm eval` against a separate marked regression database: its PS.Cafe setup
+Run `pnpm eval` against a separate marked regression database: its Sample Bistro setup
 recreates that fixture and removes its conversations. In this campaign,
 regression used port 55434 and saved live conversations used port 55433.
 

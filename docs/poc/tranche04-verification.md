@@ -180,8 +180,8 @@ Local access remains:
 
 - Customer: <http://localhost:3000/demo/customer>.
 - Business: <http://localhost:3000/client/inbox>.
-- Sign-in: `/login`, responder `responder@ps-cafe-demo.test`; use the existing
-  private/local [fixture guide](../demos/ps-cafe-raffles-city.md) for setup.
+- Sign-in: `/login`, responder `responder@sample-bistro-demo.test`; use the existing
+  private/local [fixture guide](../demos/sample-bistro.md) for setup.
 - Mailpit: <http://localhost:8025>; health `/api/health`, readiness `/api/readiness`.
 - `tmux attach -t pronto-local`; windows `postgres`, `mailpit`, `web`, `worker`.
 - Logs: `/tmp/pronto-tranche01/logs/web.log`, `worker.log`; verification artifacts
@@ -356,7 +356,7 @@ Tranche 04 adds server-allowlisted Gemini 3.8 Flash (default), Groq GPT-OSS 20B 
 Gemini 3.5 Flash-Lite, retaining configured OpenAI/Azure/Anthropic and explicit
 Mock. New sessions snapshot generation and embedding configuration; worker scope
 prevents global overrides changing a chosen provider. The new free adapters are
-restricted to the synthetic PS.Cafe tenant and require keys, explicit approval
+restricted to the synthetic Sample Bistro tenant and require keys, explicit approval
 and account free-tier attestations. They do not silently upgrade, retry through
 another provider or substitute Mock.
 

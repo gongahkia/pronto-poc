@@ -6,8 +6,8 @@
 
 Prepared 25–26 October 2026. **No deployment, paid plan or cloud resource has been
 created.** Obtain Gabriel's hosting, network-policy and budget approval before
-executing the cloud steps below. This is an unofficial, synthetic PS.Cafe Raffles
-City demonstration, not a customer deployment.
+executing the cloud steps below. This is an unofficial, synthetic Sample Bistro
+demonstration, not a customer deployment.
 
 ## Architecture and monthly planning budget
 
@@ -113,7 +113,7 @@ Sources checked 25–26 October 2026: [Vercel pricing](https://vercel.com/pricin
    Keith's tenant responder. Deliver credentials through an approved private
    channel; there is no public registration/reset flow in this tranche.
 6. Run `pnpm demo:protected bootstrap /private/path/accounts.json`. It refuses an
-   existing populated database. It creates only the unofficial PS.Cafe tenant,
+   existing populated database. It creates only the unofficial Sample Bistro tenant,
    reviewed public demo fixtures, Mock embeddings, console channel, limited
    responder grants and audit event. It creates no provider credentials.
 7. Start **one** persistent `worker-demo` process with automatic restart and

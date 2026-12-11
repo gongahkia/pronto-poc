@@ -32,7 +32,7 @@ describe("bounded live evaluation", () => {
   });
   it("checks booking URL parameters rather than merely looking for a Chope hostname", () => {
     const expected = { outcome: "answered" as const, bookingLink: true, reservation: { partySize: 4, time: "20:00" } };
-    const actual = { outcome: "answered", answer: "https://www.chope.co/singapore-restaurants/restaurant/ps-cafe-raffles-city?adults=2&children=0&time=7%3A00+pm",
+    const actual = { outcome: "answered", answer: "https://www.chope.co/singapore-restaurants/restaurant/sample-bistro?adults=2&children=0&time=7%3A00+pm",
       ownership: "active", delivered: true, citations: ["tool"], modelCalls: 1, reservationRequest: { partySize: 4, time: "20:00" } };
     expect(gradeLiveTurn(expected, actual)).toContain("The booking link does not preserve the requested outlet/date/time/party.");
     expect(gradeLiveTurn(expected, { ...actual, answer: actual.answer.replace("adults=2", "adults=4").replace("7%3A00", "8%3A00") })).toEqual([]);

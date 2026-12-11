@@ -62,7 +62,7 @@ dbDescribe("Tranche C source review, knowledge feedback and timed escalation", (
   it("keeps text pending, requires exact approval and publication, then archives active retrieval", async () => {
     const submitted = await submitKnowledgeSource({ actor: staff, clientId: first, sourceType: "text",
       title: "Weekend menu", content: "Vegetarian pasta is listed on the weekend menu.",
-      description: "Owner-provided menu", outletName: "Raffles City" });
+      description: "Owner-provided menu", outletName: "Sample Mall" });
     expect((await listSourceSubmissions(first))[0]).toMatchObject({ id: submitted.id, status: "pending", current_revision: 1 });
     expect(await retrieveKnowledge(first, deterministicEmbedding("vegetarian pasta"), 5, { queryText: "vegetarian pasta" })).toEqual([]);
     await expect(reviewSourceSubmission({ actor: staff, clientId: first, submissionId: submitted.id,

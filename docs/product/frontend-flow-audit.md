@@ -1,6 +1,6 @@
 # Frontend and product-flow audit
 
-Reviewed 12 October 2026. Scope: the existing Next.js pages, shared navigation, forms, and local browser smoke tests. This is an audit of the product interface; it does not establish that any external messaging account is live. The PS.Cafe Raffles City tenant remains an internal demonstration, and its unapproved voice and unresolved reservation cutoff must not be presented as official restaurant policy.
+Reviewed 12 October 2026. Scope: the existing Next.js pages, shared navigation, forms, and local browser smoke tests. This is an audit of the product interface; it does not establish that any external messaging account is live. The Sample Bistro tenant remains an internal demonstration, and its unapproved voice and unresolved reservation cutoff must not be presented as official restaurant policy.
 
 ## The job the interface should help people do
 
@@ -63,7 +63,7 @@ The current interface supports all three paths. The strongest flow is the busine
 
 - Do not put implementation terms such as MVP, fixture, mock, seed credentials, environment variable names or revision numbers in ordinary business or customer flows. The response-mode banner now explains simulated answers in plain language.
 - Keep operational uncertainty visible. A configured channel, an AI preview, a local email capture and a provider-accepted send are different states.
-- Keep PS.Cafe demo provenance and the 5:30 pm versus 6:00 pm reservation cutoff conflict in the knowledge workflow. Do not smooth over the conflict in UI copy.
+- Keep Sample Bistro demo provenance and the 5:30 pm versus 6:00 pm reservation cutoff conflict in the knowledge workflow. Do not smooth over the conflict in UI copy.
 - Do not imply that an availability result is a confirmed reservation, or that a booking link completes a booking.
 
 ## Follow-up product decisions

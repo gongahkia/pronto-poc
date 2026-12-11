@@ -115,7 +115,7 @@ filesystem editing access.
 
 | Scenario | Current evidence |
 |---|---|
-| PS.Cafe responder | Real inbox content and the persisted customer conversation render; no unresolved skeleton accepted as success |
+| Sample Bistro responder | Real inbox content and the persisted customer conversation render; no unresolved skeleton accepted as success |
 | Customer → business → customer | Ordinary enquiry enters durable processing, mock RAG answer appears, inbox lists the same conversation, authorized takeover pauses AI, human reply reaches customer, explicit release restores AI ownership |
 | Operator | Clear business-access explanation; explicit account switch; business mutation rejected with HTTP 403 |
 | Missing response capability | Specific access explanation; no conversation disclosure |
@@ -141,7 +141,7 @@ are distinguishable from the deliberately injected network failure.
 - Health/readiness: `/api/health`, `/api/readiness`.
 - Mailpit: <http://localhost:8025> (loopback SMTP 1025).
 
-Use the responder in [the existing fixture guide](../demos/ps-cafe-raffles-city.md),
+Use the responder in [the existing fixture guide](../demos/sample-bistro.md),
 not the operator account, for the connected business demo. Passwords are not
 reproduced here. If currently signed in as operator, open the inbox, select
 **Sign out and switch account**, and sign in as the responder. Tabs in one
@@ -297,7 +297,7 @@ not create/stage that commit. Current source matches the tested copy; only the
 completed verification report remains modified.
 
 The simulated customer UI is `/demo/customer`, and the business inbox is
-`/client/inbox`. They share actual persisted conversations. A PS.Cafe demo
+`/client/inbox`. They share actual persisted conversations. A Sample Bistro demo
 responder can send a synthetic customer enquiry, see a deterministic mock answer
 through the real worker/RAG/outbox path, review the same conversation as staff,
 take over, send a human reply visible to the customer, and explicitly release AI.

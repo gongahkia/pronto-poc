@@ -413,8 +413,8 @@ account-specific version check.
 
 ## Isolated read-only checks
 
-Prepare the marked test database and PS.Cafe fixture as documented in the
-[demo guide](../demos/ps-cafe-raffles-city.md). Add only test-account credentials
+Prepare the marked test database and Sample Bistro fixture as documented in the
+[demo guide](../demos/sample-bistro.md). Add only test-account credentials
 through the operator channel form. Save the Page ID as `pageId`, IG account ID
 as `igUserId`, Page token as `pageAccessToken`, app secret as `appSecret`, and
 verify token in settings. The channel form encrypts these values. Activate
