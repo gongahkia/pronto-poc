@@ -10,7 +10,7 @@ describe("agent config helpers", () => {
     expect(preview).toContain("Retrieval threshold: 0.6300");
     expect(preview).toContain('"sentimentTriggers"');
     expect(preview).toContain("Product contract:");
-    expect(preview).toContain("North Bridge Nasi");
+    expect(preview).toContain("Sample Kopitiam");
   });
 
   it("reports live provider readiness from runtime mode and credentials", () => {
@@ -34,8 +34,8 @@ describe("agent config helpers", () => {
 function client(): Client {
   return {
     id: "client-1",
-    name: "North Bridge Nasi",
-    slug: "north-bridge-nasi",
+    name: "Sample Kopitiam",
+    slug: "sample-kopitiam",
     vertical: "fnb",
     plan_tier: "pilot",
     status: "pilot",

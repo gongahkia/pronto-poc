@@ -71,7 +71,7 @@ describe("Azure OpenAI provider", () => {
 
     const provider = new AzureOpenAiProvider();
     const decision = await provider.generateGroundedAnswer({
-      clientName: "North Bridge Nasi",
+      clientName: "Sample Kopitiam",
       brandVoice: "Concise",
       promptPreamble: "Answer from sources.",
       customerMessage: "Are you open?",

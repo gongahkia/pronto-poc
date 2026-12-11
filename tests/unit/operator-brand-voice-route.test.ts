@@ -22,19 +22,19 @@ describe("operator brand voice proposal route", () => {
     mocks.requireUser.mockResolvedValue({ userId: "operator-1", clientId: null, role: "operator" });
     mocks.getAssistantDraft.mockResolvedValue(null);
     mocks.getBrandVoiceProfile.mockResolvedValue({ document: null, examples: [] });
-    mocks.getClient.mockResolvedValue({ id: "client-1", name: "North Bridge Nasi" });
+    mocks.getClient.mockResolvedValue({ id: "client-1", name: "Sample Kopitiam" });
   });
 
   it("stages the voice guide instead of changing live voice", async () => {
     const form = baseForm("update_document");
-    form.set("title", "North Bridge voice guide");
+    form.set("title", "Sample Kopitiam voice guide");
     form.set("content", "Warm and concise.");
     form.set("attributes", JSON.stringify({ formality: "casual" }));
     form.set("sourceNotes", "Founder samples");
     const response = await POST(formRequest(form));
     expect(response.status).toBe(200);
     expect(mocks.stageVoice).toHaveBeenCalledWith({ clientId: "client-1", actorUserId: "operator-1",
-      voice: { title: "North Bridge voice guide", content: "Warm and concise.",
+      voice: { title: "Sample Kopitiam voice guide", content: "Warm and concise.",
         attributes: { formality: "casual" }, sourceNotes: "Founder samples", examples: [] } });
   });
 

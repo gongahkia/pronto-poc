@@ -298,7 +298,7 @@ docker build --target worker -t pronto-worker:local .
 Seeded local logins:
 
 - Operator: `operator@pronto.sg` / `pronto-operator`
-- Client: `owner@northbridgenasi.sg` / `pronto-client`
+- Client: `owner@sample-kopitiam.test` / `pronto-client`
 
 ## Worker
 

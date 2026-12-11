@@ -23,7 +23,7 @@ describe("mock provider", () => {
 
   it("answers only when a source is available", () => {
     const decision = mockGroundedAnswer({
-      clientName: "North Bridge Nasi",
+      clientName: "Sample Kopitiam",
       brandVoice: "Warm and concise",
       promptPreamble: "Answer from sources.",
       customerMessage: "Are you open?",

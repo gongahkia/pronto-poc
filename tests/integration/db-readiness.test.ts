@@ -40,7 +40,7 @@ dbDescribe("DB-backed release readiness", () => {
       `
         select email, role, client_id
         from users
-        where email in ('operator@pronto.sg', 'owner@northbridgenasi.sg')
+        where email in ('operator@pronto.sg', 'owner@sample-kopitiam.test')
         order by email
       `,
     );
@@ -52,7 +52,7 @@ dbDescribe("DB-backed release readiness", () => {
         client_id: null,
       },
       {
-        email: "owner@northbridgenasi.sg",
+        email: "owner@sample-kopitiam.test",
         role: "client",
         client_id: seedClientId,
       },
