@@ -3,7 +3,7 @@ vi.mock("@/lib/db",()=>({query:vi.fn()}));
 import { query } from "@/lib/db";
 import { protectedDemoConfiguration } from "@/lib/deployment-profile";
 import { assertCustomerDemoEnabled, usesDemoTextKnowledge, DEMO_CLIENT_ID } from "@/lib/customer-demo-boundary";
-import { allowLoginAttempt } from "@/lib/login-throttle";
+import { checkLoginAttempt } from "@/lib/login-throttle";
 
 const id="00000000-0000-4000-8000-00000000d001";
 function configure(){
@@ -42,11 +42,12 @@ describe("protected hosted demo identity",()=>{
     vi.stubEnv("PRONTO_DEPLOYMENT_PROFILE","");vi.stubEnv("PRONTO_CUSTOMER_DEMO_ENABLED","0");
     expect(await usesDemoTextKnowledge(DEMO_CLIENT_ID)).toBe(false);
   });
-  it("stores hashed login keys and enforces persistent limits",async()=>{
+  it("stores hashed login keys and enforces persistent limits in production",async()=>{
     vi.mocked(query).mockResolvedValue({rows:[{attempts:1}]} as never);
-    expect(await allowLoginAttempt("Person@Example.test",new Date("2026-10-25T12:01:00Z"))).toBe(true);
-    const calls=vi.mocked(query).mock.calls;expect(JSON.stringify(calls)).not.toContain("Person@Example.test");
-    expect(calls[2][1]?.[0]).toMatch(/^[0-9a-f]{64}$/);
-    vi.mocked(query).mockResolvedValue({rows:[{attempts:121}]} as never);expect(await allowLoginAttempt("person@example.test")).toBe(false);
+    expect(await checkLoginAttempt({email:"Person@Example.test",ip:"198.51.100.4",now:new Date("2026-10-25T12:01:00Z")})).toEqual({allowed:true,delayMs:0});
+    const calls=vi.mocked(query).mock.calls;expect(JSON.stringify(calls)).not.toContain("Person@Example.test");expect(JSON.stringify(calls)).not.toContain("198.51.100.4");
+    expect(calls.some(c=>/^login-account:[0-9a-f]{64}$/.test(String(c[1]?.[0])))).toBe(true);
+    vi.mocked(query).mockImplementation((async(sql:string)=>({rows:sql.includes("auth_login_delays as d")?[]:sql.includes("next_allowed_at")?[{next_allowed_at:new Date(Date.now()+60_000)}]:[{attempts:1}]})) as never);
+    expect(await checkLoginAttempt({email:"person@example.test",ip:null})).toMatchObject({allowed:false,bucket:"account"});
   });
 });

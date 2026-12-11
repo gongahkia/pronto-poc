@@ -1,4 +1,4 @@
-import { LogOut } from "lucide-react";
+import { LogOut, ShieldCheck } from "lucide-react";
 import { AdminTools } from "@/components/admin/admin-tools";
 import Link from "next/link";
 import { requireConsoleOperator } from "@/lib/operator-console-auth";
@@ -22,6 +22,14 @@ export default async function AdminLayout({
           </Link>
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <AdminTools />
+            <Link
+              href="/admin/security"
+              aria-label="Security"
+              title="Security"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground"
+            >
+              <ShieldCheck size={20} aria-hidden="true" />
+            </Link>
             <span className="text-muted">{actor.name}</span>
             <form action="/api/auth/logout" method="post">
               <input type="hidden" name="next" value="/admin" />

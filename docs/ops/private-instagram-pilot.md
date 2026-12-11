@@ -92,7 +92,7 @@ credentials as the web app. The runtime includes the established document/OCR
 tools. Database-backed inbound/outbound and self-serve jobs progress without an
 open browser. The separate 15-second heartbeat continues during model work.
 
-Apply migrations through **068**, using the migration/owner connection before
+Apply migrations through **070**, using the migration/owner connection before
 starting the new app. Do not use the `migration` Docker target: it is tied to
 the protected demo. Run `pnpm migrate` explicitly against the verified private
 database through its migration connection. Never seed a hosted database.
@@ -180,15 +180,35 @@ Configure these exact public HTTPS destinations:
 - OAuth redirect: `/api/client/instagram-unified/callback`
 - App-level Instagram webhook: `/api/webhooks/instagram`
 - Deauthorisation callback: `/api/webhooks/meta/deauthorize`
+- Data deletion request callback: `/api/webhooks/meta/data-deletion` (migration **074**)
 
 Set the app's Privacy Policy URL to `/privacy`. Under User Data Deletion,
-select **Data Deletion Instructions URL** and use `/data-deletion`. Use the
-full public HTTPS URLs and confirm they load in a signed-out session. These
-pages require a private pilot deployment and two configured values:
-`PRONTO_PRIVACY_OPERATOR_NAME` (the approved operating identity) and
-`PRONTO_PRIVACY_CONTACT_EMAIL` (a monitored, public privacy contact).
-Confirm the copy and process below before setting these values. Meta's
-signed deauthorisation callback remains a separate integration.
+select **Data Deletion Request URL** and use `/api/webhooks/meta/data-deletion`.
+If you cannot use the callback, select **Data Deletion Instructions URL** and use
+`/data-deletion`. Use the full public HTTPS URLs and confirm they load in a
+signed-out session. These pages require a private pilot deployment and two
+configured values: `PRONTO_PRIVACY_OPERATOR_NAME` (the approved operating
+identity) and `PRONTO_PRIVACY_CONTACT_EMAIL` (a monitored, public privacy
+contact). Confirm the copy and process below before setting these values.
+
+Both callbacks verify Meta's `signed_request` (HMAC-SHA256 with
+`META_APP_SECRET`). Matching private-pilot Instagram connections are revoked and
+their stored tokens erased. The deletion callback also records a
+`meta_data_deletion_requests` row: a hashed Meta user id and the matched
+businesses and channels. It returns Meta's documented JSON,
+`{"url":"<APP_BASE_URL>/data-deletion?code=<code>","confirmation_code":"<code>"}`.
+The page shows that request's status. Operators complete any remaining deletion
+and set `status` to `completed`.
+
+Meta sends the app-scoped id of the person who removed the app or asked for
+deletion. The connect flow stores the ids it can observe for the token,
+`settings.metaUserIds` (debug_token `user_id` and `/me` `id`), alongside the older
+`settings.metaSystemUserId`. Matching accepts any of these or the connected
+Instagram account id. For business-integration system-user tokens, these may be
+the system user rather than the person, so a **live staging test is still
+required**. Remove the app from a tester's Business Integrations settings and
+request deletion. Confirm that each callback revoked the staging channel. If it
+did not, record the `user_id` Meta sent.
 [Meta data deletion settings](https://developers.facebook.com/documentation/development/create-an-app/app-dashboard/data-deletion-callback)
 
 The authorised owner prepares the self-serve workspace and opens Set up Pronto.
@@ -266,10 +286,46 @@ the integration in Meta. Signed deauthorisation, reported token expiry and outbo
 authentication failures disable the connection and require reconnection.
 
 Monitor `/api/readiness`, worker heartbeat, queue age/dead/uncertain rows, failed
-self-serve sources, provider errors and expired/revoked subscriptions. Configure
-the hosting/monitoring service to alert the named operator; no external alert
-destination is invented by this change. Existing operator inspection reports are
-available through the CLI. Public probes do not expose merchant transcripts.
+self-serve sources, provider errors and expired/revoked subscriptions. The worker
+emails the alerts below; uptime of the worker itself still needs an external
+monitor, because a stopped worker cannot send email. Existing operator inspection
+reports are available through the CLI. Public probes do not expose merchant transcripts.
+
+### Alerting
+
+**Before any alert is delivered, a founder must create a Resend account (free
+tier) and verify a sending domain in Resend.** Then set `PRONTO_ALERT_RESEND_API_KEY`,
+`PRONTO_ALERT_FROM_ADDRESS` (an address on the verified domain) and
+`PRONTO_OPERATOR_ALERT_EMAILS` in the web and worker environments; see
+`deploy/private-pilot.env.example`. Until then every alert is recorded as
+`skipped` with the reason, and nothing is sent. Pronto sends from its own Resend
+account; business channels are not used, so Instagram-only workspaces are covered.
+Apply migration **070** and grant the runtime role access to
+`platform_alert_deliveries` and `platform_alert_throttles`.
+
+- **Owner handover email.** Handovers stay silent to the customer. When one is
+  created, each owner with reply permission whose account email was confirmed by
+  accepting the workspace invitation gets an email: customer handle, channel, the
+  native Instagram inbox link and the Pronto conversation link, never the message
+  text. On by default for private-pilot workspaces; owners can turn it off under
+  Handovers. WhatsApp/email channel alert setup remains hidden.
+- **Stuck handover.** If a handover is still open with no owner reply after
+  `PRONTO_HANDOVER_OWNER_REMINDER_MINUTES` (60), owners get one reminder (if
+  their email is on). After `PRONTO_HANDOVER_OPERATOR_ALERT_MINUTES` (180) the
+  operator addresses get one alert naming the business and linking `/admin`. The AI
+  stays paused throughout; only a verified owner reply resumes it. Handovers
+  older than seven days are not alerted retroactively.
+- **Operator health.** For private-pilot workspaces, at most one email per
+  condition per `PRONTO_OPERATOR_ALERT_THROTTLE_MINUTES` (60): dead inbound jobs,
+  dead/uncertain outbound messages, a pending inbound job older than
+  `PRONTO_QUEUE_AGE_ALERT_MINUTES` (15), expired/revoked/subscription-check
+  connections, and reached daily allowances. Emails list counts and business
+  names with a link to `/admin`, never message bodies or customer identifiers.
+
+Each alert step is recorded once in `platform_alert_deliveries` (`sending`,
+`sent`, `failed`, `uncertain` or `skipped`). Rejected sends retry with backoff up
+to five times; `uncertain` rows (network error, provider 5xx or an expired send
+lease) are not retried automatically. Check Resend's log before acting on them.
 
 Keep the 24-hour customer-initiated send restriction currently implemented. Do
 not expand it to special ad windows without separate behaviour/policy acceptance.
@@ -288,7 +344,8 @@ The existing operator offboarding export includes private-pilot configuration,
 self-serve source references/extracted text, rules, conflicts and active voice/
 handover settings. It excludes invitation/OAuth secrets and temporary style-upload
 samples; it is not a full physical database backup or a promise to erase backups. No automatic retention deadline
-is invented here, and the public demo's history/feedback must remain untouched.
+is invented here: `PRONTO_RETENTION_DAYS` is unset by default (see below), and the public demo's history/feedback
+must remain untouched.
 
 ### Privacy and deletion requests
 
@@ -310,9 +367,101 @@ privacy contact's business contact details publicly available.
    any copies held by providers or in backups. Apply the agreed procedure and
    retention exceptions. The instructions page handles intake by email.
    Disconnect and offboarding export alone do not erase conversation data.
-4. Record the outcome privately and confirm it to the requester, including
+4. Erase the customer with the operator action below: dry run first, then the
+   confirmed erase. Record the returned `identifierHash` and counts in the
+   private request log; do not copy handles or message text into it.
+5. Record the outcome privately and confirm it to the requester, including
    outstanding limits or retained records. Before serving real customers,
    rehearse this workflow on synthetic records in the staging database.
+
+#### Erase one customer
+
+`erase_customer` on `/api/operator/console` (private pilot only, operator
+session, refused on the protected public demo) deletes one customer's data in
+one business in a single transaction. Identify the business by `clientId`, the
+channel by `channelId` **or** `channelKind` (`instagram`, `whatsapp`,
+`messenger`, `telegram`, `email`, `console`; a kind covers every channel of that
+kind in the business), and the customer by exactly one of:
+
+- `externalThreadId` – the provider thread/sender ID stored on the conversation
+  (Instagram-scoped user ID for Instagram; the conversation view shows it), or
+- `customerHandle` – the stored handle or cached Instagram username,
+  case-insensitive, with or without `@` (what the requester usually provides).
+
+```sh
+umask 077; mkdir -p /tmp/my-pronto-admin
+# preview.json: {"action":"erase_customer","clientId":"BUSINESS_UUID",
+#   "channelKind":"instagram","customerHandle":"@their.handle","dryRun":true}
+pnpm admin request /api/operator/console --json-file /tmp/my-pronto-admin/preview.json
+# erase.json: same fields without dryRun, plus "confirm":"ERASE @their.handle"
+#   and "mfaCode":"123456" (a fresh code from your authenticator app)
+pnpm admin request /api/operator/console --json-file /tmp/my-pronto-admin/erase.json \
+  --output-file /tmp/my-pronto-admin/erase-result.json
+```
+
+`confirm` must be exactly `ERASE ` followed by the identifier as submitted. A dry
+run returns the exact counts from a rolled-back transaction and records only
+`customer.erase_previewed`. Delete the JSON files afterwards. Validation errors
+return HTTP 422 with a safe message; repeating an erase is harmless (zero counts).
+
+What is removed for the matched conversations (all of them, including
+soft-deleted ones): `conversations` (with the cached `instagram_profile`, name
+and handle), `messages`, `inbound_jobs`, `outbound_messages` (including
+conversation-less rows on the same thread), `escalations`,
+`staff_notification_jobs`, `selfserve_alert_deliveries`, `agent_traces`,
+`csat_responses`, `knowledge_review_items`, `business_support_notes`,
+`customer_demo_sessions`, `selfserve_owner_replies` for the thread,
+`metric_events` and `error_events` that reference the conversation, its
+messages, escalations, jobs or deliveries, `client_insight_snapshots` whose
+payload cites the conversation (regenerated on next Insights visit) and, for
+email, matching `email_suppressions`. `agent_usage_events` survive for usage and
+billing but are detached (conversation/message IDs cleared; `customerMessageId`,
+`providerResponseId` and `requestId` removed from metadata). Existing
+`audit_logs` about the erased records keep action, actor and time; their
+metadata (for example support reasons) is replaced with
+`{"redacted":"customer_erased"}`.
+
+The only new record is an audit entry `customer.erased` (target type
+`customer_erasure`): operator, time, business, channel IDs/kind, identifier kind,
+row counts and `identifierHash`, an HMAC-SHA256 of the business, identifier kind
+and normalised identifier keyed with `AUTH_SECRET`. It lets you show later that a
+given identifier was erased without storing it; rotating `AUTH_SECRET` breaks
+that comparison. Not covered: provider copies (Meta, model providers), the
+business's own exports, application/hosting logs and database backups. Backups
+expire on their own schedule; after any restore, repeat outstanding erasures. A
+late provider redelivery of an erased message can create a new conversation.
+
+#### Retention
+
+`PRONTO_RETENTION_DAYS` (whole days; unset, empty or `0` disables) enables an
+automatic sweep in the worker. Founders choose the period and must reflect it
+in the privacy policy and merchant terms before enabling it; the
+`/data-deletion` page states it automatically when set. Optional
+`PRONTO_PRIVACY_DELETION_TIMEFRAME` (free text such as `30 days`) is shown on
+that page as the committed request timeframe; leave it unset until agreed.
+
+When enabled, `runRetentionSweep` runs at most once per hour across all worker
+processes (claimed through the `privacy-retention-sweep` row in
+`worker_heartbeats`). It erases conversations whose `last_message_at` and
+`created_at` are older than the period using the same erase logic, in batches of
+50 (up to 20 batches per run, each its own transaction), skipping conversations
+with pending/processing inbound jobs or pending/sending deliveries until a later
+run. Each batch writes one `customer.retention_erased` audit entry per business
+with the period, cutoff and counts (no identifiers). Owner-reply markers and
+conversation-less deliveries are only removed when older than the cutoff. It is
+disabled on the protected public demo profile. The sweep logs
+`privacy.retention_swept` / `privacy.retention_failed` and never stops the
+worker loop. Test a new period on a staging copy first: erased data cannot be
+recovered except from backups.
+
+#### Operator reads
+
+Operator transcript and knowledge reads require a stated reason: console support
+reads (`support.transcript_viewed`) and the CLI/API inspect views
+`conversations`, `conversation`, `knowledge` and `source`
+(`operator.inspect_read`, with `--reason`). The audit entry stores the view,
+reason and target only. Keep personal data out of reasons; they are redacted if
+the customer is later erased.
 
 ## Remaining external acceptance
 

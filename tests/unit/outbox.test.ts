@@ -34,6 +34,7 @@ import {
   flushRetryableOutboundMessages,
   listRetryableOutboundMessages,
   markStaleOutboundUncertain,
+  outboundRetryDelaySeconds,
 } from "@/lib/channels/outbox";
 import type { OutboundMessage } from "@/lib/channels/outbox";
 import { ProviderSendError } from "@/lib/channels/provider-error";
@@ -130,13 +131,17 @@ describe("outbound message outbox", () => {
 
     const result = await flushOutboundMessage("outbound-1");
 
-    expect(mocks.query.mock.calls[1][0]).toContain("status = $4");
-    expect(mocks.query.mock.calls[1][1]).toEqual([
+    expect(mocks.query.mock.calls[1][0]).toContain("then 'dead' else $4 end");
+    expect(mocks.query.mock.calls[1][0]).toContain("available_at = case when $4 = 'failed'");
+    expect(mocks.query.mock.calls[1][1].slice(0, 4)).toEqual([
       "outbound-1",
       "WhatsApp send failed",
       "client-1",
       "failed",
     ]);
+    // First retry waits about 30 seconds (±20% jitter).
+    expect(mocks.query.mock.calls[1][1][4]).toBeGreaterThanOrEqual(24);
+    expect(mocks.query.mock.calls[1][1][4]).toBeLessThanOrEqual(36);
     expect(result).toEqual({
       status: "failed",
       outboundMessageId: "outbound-1",
@@ -156,7 +161,7 @@ describe("outbound message outbox", () => {
     mocks.query.mockResolvedValueOnce({ rows: [outboundMessage()] }).mockResolvedValueOnce({ rows: [] });
     mocks.sendChannelText.mockRejectedValueOnce(new ProviderSendError("WhatsApp", 500));
     await flushOutboundMessage("outbound-1");
-    expect(mocks.query.mock.calls[1][1]).toEqual([
+    expect(mocks.query.mock.calls[1][1].slice(0, 4)).toEqual([
       "outbound-1", "WhatsApp send returned HTTP 500.", "client-1", "uncertain",
     ]);
   });
@@ -169,7 +174,7 @@ describe("outbound message outbox", () => {
       .mockResolvedValueOnce({ rows: [] });
 
     await flushOutboundMessage("outbound-1");
-    expect(mocks.query.mock.calls[2][1]).toEqual([
+    expect(mocks.query.mock.calls[2][1].slice(0, 4)).toEqual([
       "outbound-1", "injected sent status write failure", "client-1", "uncertain",
     ]);
     await flushOutboundMessage("outbound-1");
@@ -216,6 +221,57 @@ describe("outbound message outbox", () => {
     expect(mocks.query.mock.calls[0][0]).toContain("status in ('pending', 'failed')");
     expect(mocks.query.mock.calls[0][0]).not.toContain("status = 'sending'");
     expect(mocks.query.mock.calls[0][1]).toEqual([4, 10, null]);
+  });
+
+  it("backs off retries exponentially with bounded jitter and a 30 minute cap", () => {
+    expect([1, 2, 3, 4, 5, 9].map(attempt => outboundRetryDelaySeconds(attempt, () => 0.5)))
+      .toEqual([30, 120, 480, 1800, 1800, 1800]);
+    expect(outboundRetryDelaySeconds(1, () => 0)).toBe(24);
+    expect(outboundRetryDelaySeconds(1, () => 0.999)).toBe(36);
+    expect(outboundRetryDelaySeconds(4, () => 0.999)).toBe(1800);
+  });
+
+  it("classifies a Meta HTTP 400 rate limit as a retryable failure with backoff", async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [outboundMessage({ attempt_count: 2 })] })
+      .mockResolvedValueOnce({ rows: [{ status: "failed" }], rowCount: 1 });
+    mocks.sendChannelText.mockRejectedValueOnce(new ProviderSendError("Instagram", 400, 613));
+    const result = await flushOutboundMessage("outbound-1");
+    expect(result.status).toBe("failed");
+    expect(mocks.query.mock.calls[1][1][3]).toBe("failed");
+    expect(mocks.query.mock.calls[1][1][4]).toBeGreaterThanOrEqual(96);
+    expect(mocks.query.mock.calls[1][1][4]).toBeLessThanOrEqual(144);
+    // A retry that would land after the Instagram 24-hour window closes stops now.
+    expect(mocks.query.mock.calls[1][0]).toContain("interval '24 hours'");
+    expect(mocks.query.mock.calls[1][1][5]).toMatch(/Messaging window closed/);
+  });
+
+  it("stops a reply whose messaging window has closed instead of sending it", async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [outboundMessage({ status: "dead" })] });
+    const result = await flushOutboundMessage("outbound-1");
+    expect(result).toMatchObject({ status: "failed", error: expect.stringMatching(/Messaging window closed/) });
+    expect(mocks.sendChannelText).not.toHaveBeenCalled();
+    expect(mocks.query.mock.calls[0][0]).toContain("ch.kind in ('instagram', 'messenger')");
+  });
+
+  it("lets an uncertain row block its thread only until the configured timeout", async () => {
+    mocks.query.mockResolvedValue({ rows: [] });
+    await listRetryableOutboundMessages();
+    expect(mocks.query.mock.calls[0][0]).toContain("earlier.status = 'uncertain'");
+    expect(mocks.query.mock.calls[0][0]).toContain("make_interval(mins => 30)");
+    expect(mocks.query.mock.calls[0][0]).toContain("outbound.available_at <= now()");
+    vi.stubEnv("PRONTO_UNCERTAIN_BLOCK_MINUTES", "5");
+    await flushOutboundMessage("outbound-1");
+    expect(mocks.query.mock.calls[1][0]).toContain("make_interval(mins => 5)");
+    mocks.query.mockReset();
+  });
+
+  it("honours backoff for scheduled retries but not for an explicit flush", async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [] });
+    await flushOutboundMessage("outbound-1");
+    expect(mocks.query.mock.calls[0][1][3]).toBe(false);
+    mocks.query.mockResolvedValueOnce({ rows: [outboundMessage()] }).mockResolvedValueOnce({ rows: [] });
+    await flushRetryableOutboundMessages();
+    expect(mocks.query.mock.calls[2][1][3]).toBe(true);
   });
 
   it("moves expired in-flight sends to manual reconciliation", async () => {

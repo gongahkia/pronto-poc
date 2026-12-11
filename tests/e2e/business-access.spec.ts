@@ -78,10 +78,10 @@ test("expired sessions and shared-tab sign-out reach sign-in", async ({ page }) 
   payload.exp = 1; const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const signature = createHmac("sha256", process.env.AUTH_SECRET!).update(body).digest("base64url");
   await page.context().addCookies([{ ...cookie, value: `${body}.${signature}` }]);
-  await second.reload(); await expect(second.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  await second.reload(); await expect(second.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   expect((await page.request.get("/api/demo/customer")).status()).toBe(401);
   await page.context().clearCookies(); await page.goto("/client/inbox");
-  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   await second.close();
 });
 

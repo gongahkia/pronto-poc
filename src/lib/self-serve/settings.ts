@@ -18,6 +18,7 @@ const alertSchema = z
     email_enabled: z.boolean(),
     whatsapp_number: z.string().max(30),
     email_address: z.string().max(254),
+    owner_email_enabled: z.boolean().optional(),
   })
   .strict();
 export async function updateSettings(
@@ -77,8 +78,17 @@ export async function updateSettings(
         "update selfserve_settings set handovers=$2 where client_id=$1",
         [clientId, handovers],
       );
+    } else if (input.owner_email_alerts !== undefined) {
+      const enabled = z.boolean().parse(input.owner_email_alerts);
+      await db.query(
+        "update selfserve_settings set alerts=alerts||jsonb_build_object('owner_email_enabled',$2::boolean) where client_id=$1",
+        [clientId, enabled],
+      );
     } else if (input.alerts) {
       const alerts = alertSchema.parse(input.alerts);
+      // Saving channel alerts keeps the separate owner email choice.
+      if (alerts.owner_email_enabled === undefined && current.alerts.owner_email_enabled !== undefined)
+        alerts.owner_email_enabled = current.alerts.owner_email_enabled;
       alerts.whatsapp_number = alerts.whatsapp_number.trim();
       alerts.email_address = alerts.email_address.trim();
       if (
@@ -124,7 +134,11 @@ export async function updateSettings(
         action: "selfserve.settings_saved",
         targetType: "client",
         targetId: clientId,
-        metadata: { section: input.handovers ? "handovers" : "alerts" },
+        metadata: input.handovers
+          ? { section: "handovers" }
+          : input.owner_email_alerts !== undefined
+            ? { section: "owner_email_alerts", enabled: input.owner_email_alerts }
+            : { section: "alerts" },
       },
       db,
     );

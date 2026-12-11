@@ -3,6 +3,10 @@ import { recordAuditLog } from "@/lib/audit";
 import { selfServeUIEnabled } from "./settings";
 import { getSettings } from "./store";
 import type { Channel } from "@/lib/types";
+import {
+  ownerQuietResumeMinutes,
+  uncertainBlockMinutes,
+} from "@/lib/channels/reply-timing";
 const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 export type OwnerEcho = {
@@ -111,6 +115,10 @@ export function whatsAppOwnerEchoes(
   return echoes;
 }
 // Only called after the existing channel HMAC, account and tester checks.
+// Any verified native owner reply makes the conversation silently human-owned:
+// queued AI work for earlier turns is skipped, and the inbox worker skips new
+// customer messages until the owner has been quiet for
+// ownerQuietResumeMinutes(). Resumption covers future customer turns only.
 export async function recordNativeOwnerReply(
   channel: Pick<Channel, "id" | "client_id">,
   echo: OwnerEcho,
@@ -124,18 +132,25 @@ export async function recordNativeOwnerReply(
         [channel.client_id, channel.id, echo.threadId],
       )
     ).rows[0];
-    if (!conversation || conversation.status !== "escalated") return false;
+    if (!conversation || !["active", "escalated"].includes(conversation.status))
+      return false;
+    // An in-flight or recently uncertain API send may be our own echo racing
+    // its receipt. Older uncertain rows no longer mask genuine owner replies.
     const apiEcho = await db.query(
-      `select id from outbound_messages where client_id=$1 and channel_id=$2 and (metadata->>'providerMessageId'=$3 or (external_thread_id=$4 and status in ('sending','uncertain'))) limit 1`,
-      [channel.client_id, channel.id, echo.messageId, echo.threadId],
+      `select id from outbound_messages where client_id=$1 and channel_id=$2 and (metadata->>'providerMessageId'=$3
+        or (external_thread_id=$4 and (status='sending' or (status='uncertain' and updated_at>now()-make_interval(mins=>$5::int))))) limit 1`,
+      [channel.client_id, channel.id, echo.messageId, echo.threadId, uncertainBlockMinutes()],
     );
     if (apiEcho.rowCount) return false;
-    const holds = await db.query<{ id: string }>(
-      `select e.id from escalations e join messages m on m.id=e.message_id and m.client_id=e.client_id where e.client_id=$1 and e.conversation_id=$2 and e.status in ('open','claimed')
-   and (e.created_at>$3 or coalesce((m.metadata->>'providerOccurredAt')::timestamptz,m.created_at)>=$3)`,
-      [channel.client_id, conversation.id, echo.occurredAt],
-    );
-    if (holds.rowCount) return false;
+    if (conversation.status === "escalated") {
+      // An older echo must not release a handover raised after it.
+      const holds = await db.query<{ id: string }>(
+        `select e.id from escalations e join messages m on m.id=e.message_id and m.client_id=e.client_id where e.client_id=$1 and e.conversation_id=$2 and e.status in ('open','claimed')
+     and (e.created_at>$3 or coalesce((m.metadata->>'providerOccurredAt')::timestamptz,m.created_at)>=$3)`,
+        [channel.client_id, conversation.id, echo.occurredAt],
+      );
+      if (holds.rowCount) return false;
+    }
     const seen = await db.query(
       `insert into selfserve_owner_replies(client_id,channel_id,external_message_id,external_thread_id,occurred_at) values($1,$2,$3,$4,$5) on conflict(channel_id,external_message_id) do nothing returning id`,
       [
@@ -165,25 +180,32 @@ export async function recordNativeOwnerReply(
       "update escalations set status='resolved',resolved_at=now(),allow_ai_followups=false where client_id=$1 and conversation_id=$2 and status in ('open','claimed')",
       [channel.client_id, conversation.id],
     );
-    // Old work stays skipped. Resuming is permission for a new customer turn.
+    // Old work stays skipped; the owner is talking to this customer now.
     await db.query(
       "update inbound_jobs set status='skipped',updated_at=now(),last_error='Native owner replied; old backlog was not replayed.' where client_id=$1 and conversation_id=$2 and status in ('pending','failed','processing')",
       [channel.client_id, conversation.id],
     );
+    // Status stays active so a customer message after the quiet period reaches
+    // the AI; the worker enforces the quiet period from selfserve_owner_replies.
     await db.query(
-      "update conversations set status='active',ai_should_respond=true,owner_action_required=false,last_message_at=now() where client_id=$1 and id=$2",
+      "update conversations set status='active',ai_should_respond=false,owner_action_required=false,last_message_at=now() where client_id=$1 and id=$2",
       [channel.client_id, conversation.id],
     );
     await recordAuditLog(
       {
         clientId: channel.client_id,
         actorUserId: null,
-        action: "selfserve.native_owner_resumed",
+        action:
+          conversation.status === "escalated"
+            ? "selfserve.native_owner_resumed"
+            : "selfserve.native_owner_paused_ai",
         targetType: "conversation",
         targetId: conversation.id,
         metadata: {
           channelId: channel.id,
           providerMessageId: echo.messageId,
+          previousStatus: conversation.status,
+          aiResumesAfterQuietMinutes: ownerQuietResumeMinutes(),
           onlyFutureCustomerTurns: true,
         },
       },

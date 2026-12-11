@@ -119,7 +119,7 @@ export async function saveChannelDraft(input: {
       .filter((field) => field.scope === "settings" && field.secret)
       .map((field) => field.name),
   );
-  const encrypted = encryptedChannelCredentialValues(protectedValues.credentials);
+  const encrypted = encryptedChannelCredentialValues(protectedValues.credentials, { channelId: input.channelId });
   await query(
     `insert into channel_drafts
      (channel_id, client_id, base_updated_at, status, external_id, settings,

@@ -12,6 +12,10 @@ vi.mock("@/lib/operator-console", () => ({
   consoleInference: async () => [],
 }));
 vi.mock("@/components/auto-refresh", () => ({ AutoRefresh: () => null }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
 vi.mock("@/components/admin/admin-tools", () => ({
   AdminTools: () => null,
   OnboardBusinessButton: () => <button>Onboard business</button>,
@@ -201,5 +205,8 @@ describe("lean admin dashboard", () => {
     ).toBe("/admin/businesses/business-1#work-job-1");
     expect(screen.queryByRole("button", { name: "Retry delivery" })).toBeNull();
     expect(screen.getByText(/May already be delivered/)).toBeTruthy();
+    // Reconciliation records what the operator saw; neither control resends.
+    expect(screen.getByRole("button", { name: "Mark arrived" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mark not delivered" })).toBeTruthy();
   });
 });

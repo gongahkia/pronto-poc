@@ -13,7 +13,9 @@ export default async function AccountPage() {
       <p className="text-sm">Signed in as {user.email} ({user.role}).</p>
       {customerSimulatorEnabled() && process.env.PRONTO_CUSTOMER_DEMO_ENABLED === "1" && process.env.NODE_ENV !== "production"
         ? <Link href="/demo/customer" className="block text-sm text-accent">Open customer simulator</Link> : null}
+      {user.role === "operator" ? <Link href="/account/mfa" className="block text-sm text-accent">Authenticator sign-in</Link> : null}
       <form action="/api/auth/logout" method="post"><button className="ui-button px-4 py-2">Log out</button></form>
+      <form action="/api/auth/sessions" method="post"><button className="text-sm text-muted underline">Sign out of all devices</button></form>
     </section>
   </main>;
 }

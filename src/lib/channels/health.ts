@@ -140,8 +140,13 @@ export function validateChannelHealthConfig(channel: Channel): string | null {
     const unified = channel.settings.authMode === "unified_login";
     if (direct && process.env.PRONTO_INSTAGRAM_LOGIN_ENABLED !== "1") return "Instagram Login is disabled pending test-account authorization.";
     const token = channel.credentials[unified ? "accessToken" : direct ? "instagramAccessToken" : "pageAccessToken"] as string | undefined;
-    const appSecret = channel.credentials.appSecret as string | undefined;
-    const verifyToken = channel.settings.verifyToken as string | undefined;
+    // Private-pilot Unified Login channels use the app-wide Meta secret and verify
+    // token from the environment; they are no longer stored per channel.
+    const pilot = unified && channel.settings.privatePilot === true;
+    const appSecret = (channel.credentials.appSecret as string | undefined) ??
+      (pilot ? process.env.META_APP_SECRET : undefined);
+    const verifyToken = (channel.settings.verifyToken as string | undefined) ??
+      (pilot ? process.env.META_WEBHOOK_VERIFY_TOKEN : undefined);
     const igUserId =
       (channel.credentials.igUserId as string | undefined) ?? channel.external_id;
     const pageId = channel.credentials.pageId as string | undefined;

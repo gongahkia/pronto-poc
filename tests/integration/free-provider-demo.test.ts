@@ -11,7 +11,7 @@ import { processInboundJob } from "@/lib/channels/inbox-worker";
 import { flushRetryableOutboundMessages } from "@/lib/channels/outbox";
 import { retrieveKnowledge, retrieveKnowledgeText } from "@/lib/knowledge/retrieve";
 import { getFilteredConversations } from "@/lib/reporting";
-import { allowLoginAttempt } from "@/lib/login-throttle";
+import { checkLoginAttempt, recordLoginFailure } from "@/lib/login-throttle";
 import { removePsCafeDemo, setupPsCafeDemo, PS_CAFE_DEMO_RESPONDER_ID } from "../../scripts/demo/ps-cafe-raffles-city";
 import type { SessionUser } from "@/lib/auth";
 
@@ -198,14 +198,18 @@ dbDescribe("free-provider demo profiles with explicit fake inference and real is
     await getPool().query("delete from knowledge_chunks where client_id=$1",[DEMO_CLIENT_ID]);
     await expect(createDemoSession(actor,"real")).rejects.toThrow(/approved published/);
   });
-  it("enforces account login limits atomically across concurrent requests without storing addresses",async()=>{
+  it("delays account login attempts atomically across concurrent requests without storing addresses",async()=>{
     vi.stubEnv("PRONTO_LOGIN_THROTTLE","1");const email=`${randomUUID()}@example.test`;
     const now=new Date("2026-01-01T00:00:00Z");
     try {
-      const results=await Promise.all(Array.from({length:12},()=>allowLoginAttempt(email,now)));
-      expect(results.filter(Boolean)).toHaveLength(8);
-      const stored=await getPool().query("select key from auth_login_attempts where window_start=$1",[now]);
-      expect(stored.rows).toHaveLength(2);expect(JSON.stringify(stored.rows)).not.toContain(email);
-    } finally {await getPool().query("delete from auth_login_attempts where window_start=$1",[now]);}
+      const results=await Promise.all(Array.from({length:12},()=>checkLoginAttempt({email,ip:"198.51.100.23",now})));
+      // Five free attempts, then the sixth sets a 2-second delay that the remaining parallel attempts must wait out.
+      expect(results.filter(r=>r.allowed)).toHaveLength(6);
+      expect(results.filter(r=>!r.allowed).every(r=>!r.allowed && r.bucket==="account" && r.retryAfterSeconds===2)).toBe(true);
+      expect((await checkLoginAttempt({email,ip:null,now:new Date(now.getTime()+2000)})).allowed).toBe(true);
+      await recordLoginFailure({ip:"198.51.100.23",now});
+      const stored=await getPool().query("select key from auth_login_delays union all select key from auth_login_attempts where window_start>=$1",[now]);
+      expect(JSON.stringify(stored.rows)).not.toContain(email);expect(JSON.stringify(stored.rows)).not.toContain("198.51.100.23");
+    } finally {await getPool().query("delete from auth_login_attempts where window_start>=$1",[now]);await getPool().query("delete from auth_login_delays");}
   });
 });

@@ -835,6 +835,75 @@ dbDescribe("self-serve configuration on owned PostgreSQL", () => {
       ).rows[0].status,
     ).toBe("suppressed");
   });
+  const customerTurn = async (id: string, thread: string) => {
+    const { ingestInboundMessage } = await import("@/lib/channels/inbox");
+    return ingestInboundMessage({ channelId: channel, channelKind: "instagram", externalMessageId: id,
+      externalThreadId: thread, customerHandle: thread, text: "What time do you open?", raw: {},
+      occurredAt: new Date().toISOString() });
+  };
+  const fixtureAnswers = async () => {
+    const engine = await import("@/lib/agent/engine");
+    return vi.spyOn(engine, "runAgentForMessage").mockImplementation(async (input) => {
+      const version = (await current()).settings!.version;
+      await query(`insert into messages(client_id,channel_id,conversation_id,external_message_id,sender_role,body,metadata)
+        values($1,$2,$3,$4,'agent',$5,$6) on conflict(channel_id,external_message_id) do update set external_message_id=excluded.external_message_id`,
+        [input.clientId, input.channelId, input.conversationId, "agent-" + input.customerMessageId, "Answer for revision " + version,
+          { customerMessageId: input.customerMessageId, generationMode: "real", responseProvider: "fixture", selfServeVersion: version }]);
+      return { action: "answered", responseText: "fixture", reasonCode: "fixture", reasonDetail: "Offline fixture",
+        confidence: 1, citedChunks: [] };
+    });
+  };
+  it("pauses AI after a native owner reply in an AI-owned chat and resumes only after the quiet period", async () => {
+    const { processInboundJob } = await import("@/lib/channels/inbox-worker");
+    const generation = await fixtureAnswers();
+    const first = await customerTurn("quiet-1", "quiet-customer");
+    expect(await processInboundJob({ jobId: first.jobId })).toMatchObject({ outcome: "answered" });
+    expect(await recordNativeOwnerReply({ id: channel, client_id: client },
+      { messageId: "quiet-owner", threadId: "quiet-customer", body: "Owner here", occurredAt: new Date() })).toBe(true);
+    expect((await getPool().query("select status,ai_should_respond from conversations where id=$1",
+      [first.conversationId])).rows[0]).toEqual({ status: "active", ai_should_respond: false });
+    // The queued AI answer for the earlier turn is not sent over the owner.
+    const queued = (await getPool().query<{ id: string }>("select id from outbound_messages where client_id=$1", [client])).rows[0];
+    expect(await flushOutboundMessage(queued.id, { clientId: client })).toMatchObject({ status: "skipped" });
+    const during = await customerTurn("quiet-2", "quiet-customer");
+    expect(await processInboundJob({ jobId: during.jobId })).toMatchObject({ outcome: "skipped" });
+    // After the owner has been quiet for the configured period, a new turn reaches the AI.
+    await getPool().query("update selfserve_owner_replies set occurred_at=now()-interval '31 minutes' where client_id=$1", [client]);
+    const after = await customerTurn("quiet-3", "quiet-customer");
+    expect(await processInboundJob({ jobId: after.jobId })).toMatchObject({ outcome: "answered" });
+    expect(generation).toHaveBeenCalledTimes(2);
+    expect((await getPool().query("select status from inbound_jobs where id=$1", [during.jobId])).rows[0].status).toBe("skipped");
+  });
+  it("regenerates a reply once after a configuration change, then hands over instead of dropping it", async () => {
+    const { processInboundJob } = await import("@/lib/channels/inbox-worker");
+    const generation = await fixtureAnswers();
+    const turn = await customerTurn("config-1", "config-customer");
+    expect(await processInboundJob({ jobId: turn.jobId })).toMatchObject({ outcome: "answered" });
+    const outbox = () => getPool().query<{ id: string; status: string; body: string; idempotency_key: string }>(
+      "select id,status,body,idempotency_key from outbound_messages where client_id=$1 order by created_at,id", [client]);
+    const bump = () => getPool().query("update selfserve_settings set version=version+1 where client_id=$1", [client]);
+    await bump();
+    const stale = (await outbox()).rows[0];
+    expect(await flushOutboundMessage(stale.id, { clientId: client })).toMatchObject({ status: "skipped" });
+    expect((await getPool().query("select status from inbound_jobs where id=$1", [turn.jobId])).rows[0].status).toBe("pending");
+    expect((await getPool().query("select metadata->>'answerRegenerations' n from messages where id=$1", [turn.messageId])).rows[0].n).toBe("1");
+    expect(await processInboundJob({ jobId: turn.jobId })).toMatchObject({ outcome: "answered" });
+    expect(generation).toHaveBeenCalledTimes(2);
+    const regenerated = (await outbox()).rows;
+    expect(regenerated).toEqual([
+      expect.objectContaining({ id: stale.id, status: "suppressed" }),
+      expect.objectContaining({ status: "pending", idempotency_key: "agent-answer:" + turn.messageId,
+        body: "Answer for revision " + (await current()).settings!.version }),
+    ]);
+    // A second change does not loop: the reply is withheld and a person is flagged silently.
+    await bump();
+    expect(await flushOutboundMessage(regenerated[1].id, { clientId: client })).toMatchObject({ status: "skipped" });
+    expect((await getPool().query("select reason_code,status,allow_ai_followups from escalations where conversation_id=$1",
+      [turn.conversationId])).rows).toEqual([{ reason_code: "configuration_changed", status: "open", allow_ai_followups: false }]);
+    expect((await getPool().query("select status from conversations where id=$1", [turn.conversationId])).rows[0].status).toBe("escalated");
+    expect((await getPool().query("select status from inbound_jobs where id=$1", [turn.jobId])).rows[0].status).toBe("completed");
+    expect((await outbox()).rows.map(row => row.status)).toEqual(["suppressed", "suppressed"]);
+  });
 });
 describe("self-serve extraction and echo boundaries", () => {
   it("rejects invented numeric facts despite a valid evidence quote", () => {

@@ -45,7 +45,7 @@ suite("private tenant inference and reply controls", () => {
     await expect(pilotExecutionProfile(client)).rejects.toThrow("Approve");
   });
   it("reserves daily allowances atomically across concurrent calls and internal turns", async () => {
-    const results = await Promise.allSettled(Array.from({ length: 8 }, () => reservePilotModelCall(client, 1000)));
+    const results = await Promise.allSettled(Array.from({ length: 8 }, () => reservePilotModelCall(client, 1000, "customer_reply")));
     expect(results.filter(r => r.status === "fulfilled")).toHaveLength(3);
     expect((await query("select calls,reserved_tokens from private_pilot_usage where client_id=$1", [client])).rows[0]).toMatchObject({ calls: 3, reserved_tokens: "3000" });
     const perform = vi.fn(async () => ({}));
@@ -55,18 +55,39 @@ suite("private tenant inference and reply controls", () => {
     await expect(withAgentTurn(() => runTurnModelCall("selfserve_source", 10, 10, perform), { clientId: client }))
       .rejects.toMatchObject({ name: "PilotModelAllowanceError", resetAt: reset_at });
     expect(perform).not.toHaveBeenCalled();
-    await expect(reservePilotModelCall(other, 1000000)).resolves.toBeUndefined();
+    await expect(reservePilotModelCall(other, 1000000, "customer_reply")).resolves.toBeUndefined();
   });
   it("distinguishes a temporarily depleted token allowance from a request too large for any day", async () => {
-    await reservePilotModelCall(client, 8500);
-    await expect(reservePilotModelCall(client, 2000)).rejects.toMatchObject({
+    await reservePilotModelCall(client, 8500, "customer_reply");
+    await expect(reservePilotModelCall(client, 2000, "customer_reply")).rejects.toMatchObject({
       name: "PilotModelAllowanceError", resetAt: expect.any(Date),
     });
-    await expect(reservePilotModelCall(client, 11000)).rejects.toMatchObject({
+    await expect(reservePilotModelCall(client, 11000, "customer_reply")).rejects.toMatchObject({
       name: "PilotModelAllowanceError", resetAt: null,
     });
     expect((await query("select calls,reserved_tokens from private_pilot_usage where client_id=$1", [client])).rows[0])
       .toMatchObject({ calls: 1, reserved_tokens: "8500" });
+  });
+  it("keeps the customer-reply share of the allowance when owner work is heavy", async () => {
+    await configurePrivatePilot(actor, { clientId: client, dailyCallLimit: 10, dailyTokenLimit: 10000 });
+    // Owner work may use 40% by default: four calls and 4,000 tokens.
+    const owner = await Promise.allSettled(Array.from({ length: 6 }, () => reservePilotModelCall(client, 500, "owner_work")));
+    expect(owner.filter(r => r.status === "fulfilled")).toHaveLength(4);
+    expect(owner.find(r => r.status === "rejected")).toMatchObject({ reason: { name: "PilotModelAllowanceError",
+      resetAt: expect.any(Date), purpose: "owner_work" } });
+    // An owner-work turn defaults to the owner share; a customer turn can still run.
+    const perform = vi.fn(async () => ({}));
+    await expect(withAgentTurn(() => runTurnModelCall("selfserve_source", 10, 10, perform), { clientId: client }))
+      .rejects.toMatchObject({ name: "PilotModelAllowanceError", purpose: "owner_work" });
+    await withAgentTurn(() => runTurnModelCall("answer", 10, 10, perform), { clientId: client, purpose: "customer_reply" });
+    expect(perform).toHaveBeenCalledTimes(1);
+    // Customer replies can use the whole remaining daily limit.
+    const customer = await Promise.allSettled(Array.from({ length: 8 }, () => reservePilotModelCall(client, 100, "customer_reply")));
+    expect(customer.filter(r => r.status === "fulfilled")).toHaveLength(5);
+    expect((await query("select calls,reserved_tokens,owner_calls,owner_reserved_tokens from private_pilot_usage where client_id=$1", [client])).rows[0])
+      .toMatchObject({ calls: 10, reserved_tokens: "2520", owner_calls: 4, owner_reserved_tokens: "2000" });
+    // A single owner request larger than the owner share can never fit.
+    await expect(reservePilotModelCall(client, 4500, "owner_work")).rejects.toMatchObject({ resetAt: null, purpose: "owner_work" });
   });
   it("persists paused ingestion and suppresses queued/stale answers after resume without dispatch", async () => {
     await query("insert into channels(id,client_id,kind,name,status) values($1,$2,'instagram','Pilot','active')", [channel, client]);

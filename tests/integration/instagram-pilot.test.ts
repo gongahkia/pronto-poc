@@ -7,11 +7,13 @@ import { configurePrivatePilot, setPilotPaused } from "@/lib/private-pilot";
 import { activateCustomerChannel } from "@/lib/channel-activation";
 import { approveConfiguration, recordChannelActivationEvidence } from "@/lib/managed-approvals";
 import { sendChannelText } from "@/lib/channels/dispatch";
-import { startPilotInstagram, completePilotInstagram, disconnectPilotInstagram, recheckPilotSubscription, expirePilotConnections, pilotInstagramPhoto } from "@/lib/channels/instagram-pilot";
+import { startPilotInstagram, completePilotInstagram, disconnectPilotInstagram, recheckPilotSubscription, expirePilotConnections, pilotInstagramPhoto, pilotConnectionNotice } from "@/lib/channels/instagram-pilot";
 import { decryptChannelCredentials } from "@/lib/channels/credentials";
 import { ingestPilotInstagramPayload } from "@/lib/channels/instagram-pilot-webhook";
 import { POST as webhookPost } from "@/app/api/webhooks/instagram/route";
 import { POST as deauthorizePost } from "@/app/api/webhooks/meta/deauthorize/route";
+import { POST as dataDeletionPost } from "@/app/api/webhooks/meta/data-deletion/route";
+import { hashMetaUserId, metaDataDeletionStatus } from "@/lib/channels/meta-deauthorization";
 import { recordOutboundHealth } from "@/lib/channels/health";
 import { ProviderSendError } from "@/lib/channels/provider-error";
 import type { SessionUser } from "@/lib/auth";
@@ -42,7 +44,7 @@ suite("private Unified Login and multi-business delivery", () => {
       const url = new URL(String(input)); let body: unknown;
       if (url.pathname.endsWith("oauth/access_token")) body = { access_token: "fixture-access-token" };
       else if (url.pathname.endsWith("debug_token")) body = { data: { is_valid: true, app_id: "1234", user_id: "880", scopes: ["instagram_basic", "instagram_manage_messages"], expires_at: 0 } };
-      else if (url.pathname.endsWith("/me")) body = { id: "880", client_business_id: "990" };
+      else if (url.pathname.endsWith("/me")) body = { id: "881", client_business_id: "990" };
       else if (url.pathname.endsWith("assigned_instagram_accounts")) body = { data: [{ id: account, username: "business" + account }] };
       else if (url.pathname.endsWith("subscribed_apps")) {
         if (failSubscription) return new Response("{}", { status: 503 });
@@ -71,6 +73,11 @@ suite("private Unified Login and multi-business delivery", () => {
     expect(channel.status).toBe("draft"); expect(channel.settings.connectionState).toBe("connected");
     expect(channel.credentials).toEqual({}); expect(JSON.stringify(channel)).not.toContain("fixture-access-token");
     expect(decryptChannelCredentials(channel).credentials.businessId).toBe("990");
+    // The app-wide Meta secret stays in the environment; the token is bound to this channel.
+    expect(decryptChannelCredentials(channel).credentials).not.toHaveProperty("appSecret");
+    expect(channel.encrypted_credentials).toMatch(/^pcv2:[0-9a-f]{16}:b:/);
+    expect(() => decryptChannelCredentials({ ...channel, id: randomUUID() })).toThrow();
+    expect(channel.settings).toMatchObject({ metaSystemUserId: "880", metaUserIds: ["880", "881"] });
     expect((await query("select paused from private_pilot_settings where client_id=$1", [clients[0]])).rows[0].paused).toBe(true);
     await expect(completePilotInstagram(owners[0], { state, nonce: started.nonce, code: "replay" }, fetchFn)).rejects.toThrow("already used");
     await expect(completePilotInstagram(owners[1], { state, nonce: started.nonce, code: "cross-tenant" }, fetchFn)).rejects.toThrow("mismatch");
@@ -121,12 +128,54 @@ suite("private Unified Login and multi-business delivery", () => {
     const rows = (await query("select client_id,channel_id from messages where client_id=any($1::uuid[])", [clients])).rows;
     expect(rows).toHaveLength(2); expect(rows).toContainEqual({ client_id: clients[0], channel_id: first.id }); expect(rows).toContainEqual({ client_id: clients[1], channel_id: second.id });
   });
-  it("disconnect erases saved secrets, rejects cross-tenant access and ignores later DMs", async () => {
+  it("drops DMs for a connected draft that never started replies", async () => {
+    await connect();
+    expect((await ingestPilotInstagramPayload({ object: "instagram", entry: [entry("111")] })).accepted).toBe(0);
+    expect((await query("select id from messages where client_id=$1", [clients[0]])).rowCount).toBe(0);
+  });
+  it("disconnect erases saved secrets, rejects cross-tenant access and stores later DMs without replying", async () => {
     const { channel } = await connect();
     await expect(disconnectPilotInstagram(owners[1], channel.id)).rejects.toThrow();
     await disconnectPilotInstagram(owners[0], channel.id);
     expect((await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[0], channel.id])).rows[0]).toMatchObject({ status: "disabled", encrypted_credentials: null });
-    expect((await ingestPilotInstagramPayload({ object: "instagram", entry: [entry("111")] })).accepted).toBe(0);
+    const send = vi.fn<typeof fetch>(); vi.stubGlobal("fetch", send);
+    expect(await ingestPilotInstagramPayload({ object: "instagram", entry: [entry("111")] })).toMatchObject({ accepted: 1, duplicates: 0 });
+    expect(await ingestPilotInstagramPayload({ object: "instagram", entry: [entry("111")] })).toMatchObject({ accepted: 0, duplicates: 1 });
+    const stored = (await query("select m.body,m.metadata,c.owner_action_required from messages m join conversations c on c.id=m.conversation_id where m.client_id=$1", [clients[0]])).rows;
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ body: "Hours?", owner_action_required: true,
+      metadata: { receivedWhileDisconnected: true, aiPausedAtIngestion: true, connectionState: "disconnected" } });
+    expect((await query("select id from inbound_jobs where client_id=$1", [clients[0]])).rowCount).toBe(0);
+    expect((await query("select id from outbound_messages where client_id=$1", [clients[0]])).rowCount).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+    expect(await pilotConnectionNotice(clients[0])).toContain("Instagram is disconnected");
+    expect(await pilotConnectionNotice(clients[1])).toBeNull();
+  });
+  it("records an expiry warning before the token or data access lapses without changing the channel revision", async () => {
+    const { channel } = await connect();
+    await query("update channels set status='active' where client_id=$1 and id=$2", [clients[0], channel.id]);
+    const before = (await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[0], channel.id])).rows[0];
+    const { encryptedChannelCredentialValues } = await import("@/lib/channels/credentials");
+    const credentials = decryptChannelCredentials(before).credentials;
+    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString(), later = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    const save = async (values: Record<string, unknown>) => {
+      const encrypted = encryptedChannelCredentialValues({ ...credentials, ...values });
+      await query("update channels set encrypted_credentials=$3,credentials_encryption_nonce=$4,credentials_encryption_tag=$5 where client_id=$1 and id=$2",
+        [clients[0], channel.id, encrypted.encryptedCredentials, encrypted.nonce, encrypted.tag]);
+    };
+    const current = async () => (await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[0], channel.id])).rows[0];
+    await save({ tokenExpiresAt: later, dataAccessExpiresAt: soon });
+    await expirePilotConnections();
+    expect((await current()).settings.connectionWarning).toMatchObject({ kind: "data_access", expiresAt: soon });
+    expect((await current()).status).toBe("active");
+    expect((await current()).updated_at).toEqual(before.updated_at);
+    expect(await pilotConnectionNotice(clients[0])).toContain("expires on");
+    await expirePilotConnections();
+    expect((await query("select id from audit_logs where client_id=$1 and action='instagram.expiry_warning'", [clients[0]])).rowCount).toBe(1);
+    await save({ tokenExpiresAt: later, dataAccessExpiresAt: later });
+    await expirePilotConnections();
+    expect((await current()).settings.connectionWarning).toBeUndefined();
+    expect(await pilotConnectionNotice(clients[0])).toBeNull();
   });
   it("lets one verified staging tester use the normal message flow before delivery evidence exists", async () => {
     vi.stubEnv("PRONTO_PILOT_INFERENCE_APPROVED", "1");
@@ -189,6 +238,10 @@ suite("private Unified Login and multi-business delivery", () => {
     await query("update channels set encrypted_credentials=$3,credentials_encryption_nonce=$4,credentials_encryption_tag=$5 where client_id=$1 and id=$2", [clients[1], other.id, encrypted.encryptedCredentials, encrypted.nonce, encrypted.tag]);
     await expirePilotConnections();
     expect((await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[1], other.id])).rows[0].settings.connectionState).toBe("expired");
+    // A DM to the expired account is kept for the owner and never answered.
+    expect(await ingestPilotInstagramPayload({ object: "instagram", entry: [entry("333", "after-expiry")] })).toMatchObject({ accepted: 1 });
+    expect((await query("select metadata->>'connectionState' state from messages where client_id=$1", [clients[1]])).rows).toEqual([{ state: "expired" }]);
+    expect((await query("select id from inbound_jobs where client_id=$1", [clients[1]])).rowCount).toBe(0);
   });
   it("accepts deauthorisation only when signed by this app", async () => {
     const { channel } = await connect();
@@ -197,5 +250,53 @@ suite("private Unified Login and multi-business delivery", () => {
     expect((await deauthorizePost(new Request("http://localhost:3000/api/webhooks/meta/deauthorize", { method: "POST", body: new URLSearchParams({ signed_request: "bad." + body }) }))).status).toBe(400);
     expect((await deauthorizePost(new Request("http://localhost:3000/api/webhooks/meta/deauthorize", { method: "POST", body: new URLSearchParams({ signed_request: signature + "." + body }) }))).status).toBe(200);
     expect((await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[0], channel.id])).rows[0].settings.connectionState).toBe("revoked");
+  });
+  const signedRequest = (payload: Record<string, unknown>) => {
+    const body = Buffer.from(JSON.stringify({ algorithm: "HMAC-SHA256", issued_at: 1, ...payload })).toString("base64url");
+    return createHmac("sha256", process.env.META_APP_SECRET!).update(body).digest("base64url") + "." + body;
+  };
+  const deauthorize = (userId: string) => deauthorizePost(new Request("http://localhost:3000/api/webhooks/meta/deauthorize",
+    { method: "POST", body: new URLSearchParams({ signed_request: signedRequest({ user_id: userId }) }) }));
+  const state = async (index: number, channelId: string) =>
+    (await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[index], channelId])).rows[0];
+  it("matches deauthorisation by any stored Meta id, the account id, or an older row's debug_token id", async () => {
+    const first = (await connect()).channel; account = "333"; const second = (await connect(1)).channel;
+    expect((await deauthorize("777")).status).toBe(200);
+    expect((await state(0, first.id)).settings.connectionState).toBe("connected");
+    // The /me id recorded at connection time (the app-scoped user for user tokens).
+    expect((await deauthorize("881")).status).toBe(200);
+    expect((await state(0, first.id)).settings.connectionState).toBe("revoked");
+    expect((await state(1, second.id)).settings.connectionState).toBe("revoked");
+    // Rows saved before metaUserIds existed still match the debug_token id; the
+    // Instagram account id also matches.
+    account = "444"; await query("update channels set external_id=null where client_id=$1", [clients[0]]);
+    const legacy = (await connect()).channel;
+    await query("update channels set settings=settings-'metaUserIds' where client_id=$1 and id=$2", [clients[0], legacy.id]);
+    expect((await deauthorize("880")).status).toBe(200);
+    expect((await state(0, legacy.id)).settings.connectionState).toBe("revoked");
+    await query("update channels set external_id=null where client_id=$1", [clients[0]]);
+    account = "555"; const byAccount = (await connect()).channel;
+    expect((await deauthorize("555")).status).toBe(200);
+    expect((await state(0, byAccount.id))).toMatchObject({ status: "disabled", encrypted_credentials: null });
+  });
+  it("answers Meta data-deletion callbacks with a status URL and confirmation code", async () => {
+    const { channel } = await connect();
+    const call = (signed: string) => dataDeletionPost(new Request("http://localhost:3000/api/webhooks/meta/data-deletion",
+      { method: "POST", body: new URLSearchParams({ signed_request: signed }) }));
+    const forged = signedRequest({ user_id: "880" }).replace(/^[^.]+/, "AAAA");
+    expect((await call(forged)).status).toBe(400);
+    const response = await call(signedRequest({ user_id: "880" }));
+    expect(response.status).toBe(200);
+    const json = await response.json() as { url: string; confirmation_code: string };
+    expect(json.confirmation_code).toMatch(/^[A-Z0-9]{24}$/);
+    expect(json.url).toBe(`http://localhost:3000/data-deletion?code=${json.confirmation_code}`);
+    expect((await state(0, channel.id))).toMatchObject({ status: "disabled", encrypted_credentials: null });
+    const saved = (await query("select status,matched_client_ids,matched_channel_ids,meta_user_id_sha256 from meta_data_deletion_requests where confirmation_code=$1", [json.confirmation_code])).rows[0];
+    expect(saved).toMatchObject({ status: "received", matched_client_ids: [clients[0]], matched_channel_ids: [channel.id] });
+    expect(saved.meta_user_id_sha256).toBe(hashMetaUserId("880"));
+    expect(await metaDataDeletionStatus(json.confirmation_code)).toMatchObject({ status: "received" });
+    const unknown = await (await call(signedRequest({ user_id: "123456" }))).json() as { confirmation_code: string };
+    expect(await metaDataDeletionStatus(unknown.confirmation_code)).toMatchObject({ status: "no_data" });
+    await query("delete from meta_data_deletion_requests where confirmation_code=any($1)", [[json.confirmation_code, unknown.confirmation_code]]);
   });
 });

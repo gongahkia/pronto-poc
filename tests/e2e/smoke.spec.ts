@@ -27,8 +27,8 @@ test.beforeEach(async ({ page }) => {
 test("login page renders", async ({ page }) => {
   await page.goto("/login");
 
-  await expect(page.getByRole("heading", { name: "Customer service grounded in your business." })).toBeVisible();
-  await expect(page.getByText("Human handoff when a question needs care")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pronto", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   await expect(page.getByText("pronto-operator")).toHaveCount(0);
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByLabel("Password")).toBeVisible();
@@ -144,9 +144,9 @@ test("operator account details remain usable on mobile without retired UI links"
   await expect(page.getByRole("heading", { name: "Your Pronto account" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await expect(page.locator('a[href^="/operator"]')).toHaveCount(0);
-  const inbox = page.getByRole("link", { name: "Open business inbox" });
-  await inbox.focus(); await expect(inbox).toBeFocused(); await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Business inbox access" })).toBeVisible();
+  const authenticator = page.getByRole("link", { name: "Authenticator sign-in" });
+  await authenticator.focus(); await expect(authenticator).toBeFocused(); await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Authenticator sign-in" })).toBeVisible();
 });
 
 test("business destinations remain usable by keyboard on mobile", async ({ page }) => {

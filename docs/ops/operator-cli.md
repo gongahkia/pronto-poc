@@ -24,12 +24,12 @@ Run from the repository in a terminal, with the local application running:
 pnpm admin login --base-url http://localhost:3000
 pnpm admin inspect clients
 pnpm admin inspect client --client-id BUSINESS_UUID
-pnpm admin inspect knowledge --client-id BUSINESS_UUID
+pnpm admin inspect knowledge --client-id BUSINESS_UUID --reason "Onboarding source review"
 pnpm admin inspect channels --client-id BUSINESS_UUID
 pnpm admin inspect configuration --client-id BUSINESS_UUID
-pnpm admin inspect conversations --client-id BUSINESS_UUID --offset 0
-pnpm admin inspect conversation --client-id BUSINESS_UUID --conversation-id CONVERSATION_UUID
-pnpm admin inspect source --client-id BUSINESS_UUID --source-id SOURCE_UUID
+pnpm admin inspect conversations --client-id BUSINESS_UUID --offset 0 --reason "Support ticket triage"
+pnpm admin inspect conversation --client-id BUSINESS_UUID --conversation-id CONVERSATION_UUID --reason "Support ticket triage"
+pnpm admin inspect source --client-id BUSINESS_UUID --source-id SOURCE_UUID --reason "Onboarding source review"
 pnpm admin inspect operations
 pnpm admin logout
 ```
@@ -40,11 +40,24 @@ accepts a locally prepared JSON object with `email` and `password`, owned by the
 current user with mode 600. Delete that input when finished. This is optional;
 interactive login does not require a credential file.
 
+Operators with an authenticator are prompted for a 6-digit code (or a recovery
+code) after the password; the code step requires an interactive terminal. When
+operator MFA is required and you have not set it up, finish setup in the browser
+first (`/account/mfa`, or **Admin → Security**). Operator sessions last 12 hours
+by default (`PRONTO_OPERATOR_SESSION_HOURS`). `pnpm admin logout` ends the session
+on the server and, because it increments the account's session version, also
+signs that operator out of the browser.
+
 Session files default to `~/.local/state/pronto/operator-<origin-hash>.json`,
 mode 600. `--session-file` overrides the location. Never share these files or
 include them in logs. A session is pinned to its application origin and checked
 against the application's current user/session version on requests. HTTP is
 accepted only on loopback; other origins require HTTPS. No deployment is implied.
+
+The `conversations`, `conversation`, `knowledge` and `source` views return
+customer transcripts or business knowledge. They require `--reason` (10–500
+characters) and record an `operator.inspect_read` audit entry with the view,
+reason and target, never the content. Keep personal data out of the reason.
 
 Conversation inspection includes the current actionable/closed escalation and
 owner-reply delivery evidence, so operators can use its scoped escalation ID for
@@ -113,6 +126,7 @@ Do not retry a provider send merely because its delivery outcome is uncertain.
 | Retry/acknowledge operations | `/api/operator/inbound-jobs/ID/retry`, `/staff-notifications/ID/retry`, `/errors/ID/acknowledge` | Existing scoped IDs, reconciliation evidence and audit records |
 | Escalation operations | `/api/escalations` with existing action schema | Existing role, tenant, response and release permissions; operator ability does not grant a business UI session |
 | Export/offboard | `/api/operator/offboarding`: `clientId`, `action=export`; deletion separately requires `action=delete`, exact `confirmSlug` | Existing explicit deletion confirmation and audit; never use during startup/testing of persistent databases |
+| Erase one customer (privacy request) | `/api/operator/console`, **JSON**: `action=erase_customer`, `clientId`, `channelId` or `channelKind`, `externalThreadId` or `customerHandle`, then `dryRun: true` or `confirm: "ERASE <identifier>"` plus `mfaCode` (a fresh authenticator code) for the real erase | Private pilot only; refused on the protected public demo; one transaction; `customer.erased` audit with identifier hash and counts only. See [the pilot runbook](private-instagram-pilot.md#erase-one-customer) |
 
 The retained route implementations are the authoritative schemas for less common
 fields. This CLI is an authenticated transport to those routes, not a new

@@ -28,9 +28,8 @@
 
 ## PRONTO_SECRETS_KEY Rotation
 
-1. Schedule a maintenance window and pause credential edits.
-2. Export current provider and integration credentials from the secrets manager or operator records.
-3. Set the new `PRONTO_SECRETS_KEY` value in the runtime environment.
-4. Re-save each provider and integration credential so it is encrypted with the new key.
-5. Restart application workers and run provider/integration tests.
-6. Remove the old key from runtime and secret-manager history according to policy.
+Rotation no longer requires re-saving credentials by hand. Set
+`PRONTO_SECRETS_KEY_PREVIOUS` to the old key and `PRONTO_SECRETS_KEY` to the new
+key. Run `pnpm secrets:reencrypt --apply`, then remove the previous key. See
+[secret-key-rotation.md](secret-key-rotation.md) for the envelope format,
+per-channel binding, dry-run output and full procedure.

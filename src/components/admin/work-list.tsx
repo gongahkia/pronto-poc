@@ -79,6 +79,33 @@ export function WorkList({
                 label="Retry delivery"
                 confirm="Retry this delivery through the current delivery checks?"
               />
+            ) : item.kind === "outbound" && item.status === "uncertain" ? (
+              <div className="flex flex-wrap gap-2">
+                <ActionForm
+                  endpoint="/api/operator/console"
+                  json
+                  values={{
+                    action: "resolve_uncertain",
+                    resolution: "sent",
+                    clientId: item.client_id,
+                    id: item.id,
+                  }}
+                  label="Mark arrived"
+                  confirm="Confirm you can see this reply in the native messaging app?"
+                />
+                <ActionForm
+                  endpoint="/api/operator/console"
+                  json
+                  values={{
+                    action: "resolve_uncertain",
+                    resolution: "dead",
+                    clientId: item.client_id,
+                    id: item.id,
+                  }}
+                  label="Mark not delivered"
+                  confirm="Confirm this reply did not arrive? It will not be resent; the business must reply in the native app."
+                />
+              </div>
             ) : null}
           </div>
           {item.status === "uncertain" && (

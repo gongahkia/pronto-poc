@@ -13,6 +13,7 @@ export function handoverReason(code: string | null): string {
     selfserve_handover: "Matches your handover settings",
     human_handoff_requested: "Customer asked for a person",
     unsupported_media: "Message needs a person to review it",
+    sender_message_limit: "Customer sent many messages in a short time",
     low_confidence: "Not enough reliable information",
     no_knowledge: "Not covered by business knowledge",
     no_relevant_knowledge: "Not covered by business knowledge",

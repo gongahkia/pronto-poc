@@ -38,7 +38,7 @@ describe("reviewed source extraction and staffed clocks", () => {
     expect(valid.content).toContain("vegetarian pasta");
     await expect(extractPdfSource(new File([textPdf("")], "scanned.pdf", { type: "application/pdf" })))
       .rejects.toThrow("selectable text");
-  });
+  }, 60_000); // The PDF parser's first import alone can take ~20s on a cold machine.
 
   it("rejects private addresses, redirect rebinding, unsafe schemes, credentials and types", async () => {
     expect(isPublicIpv4("8.8.8.8")).toBe(true);

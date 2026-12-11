@@ -94,8 +94,12 @@ retry time, not raw provider bodies or credentials. No provider/model fallback
 or mock response is used. The customer simulator shows recovery, quota and
 configuration states; a stopped job can be manually retried through its existing
 audited, rate-limited control after the cause is fixed. Active cooldowns still
-apply to manual retries. Conversation ownership stays active for operational
-failures; later jobs remain behind the failed job to preserve ordering.
+apply to manual retries. Conversation ownership stays active while a job is
+retrying; later jobs remain behind it to preserve ordering. When a job becomes
+dead, a silent `operational_failure` handover (no customer holding reply)
+notifies staff and makes the conversation human-owned (not for customer-simulator
+sessions, which keep their retry controls), so later messages are
+stored and skipped instead of waiting behind it (since migration 069).
 
 ## Repeatable quality evaluation
 

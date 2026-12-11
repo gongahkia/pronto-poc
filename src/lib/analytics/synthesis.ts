@@ -53,7 +53,7 @@ Return only the JSON object matching the supplied schema. Keep summaries concise
   const packet=JSON.stringify({window:{days:data.days,from:data.from,until:data.until},metrics:data.totals,sampleCount:data.sample.length,
    conversations:data.sample.map(c=>({id:c.id,channel:c.channel,needsTeam:c.needsTeam,assistantCompleted:c.assistantCompleted,messages:c.messages}))});
   if(packet.length>65000)throw new Error('The conversation sample exceeds the analysis context budget.');
-  await reservePilotModelCall(clientId,estimateTokens(instructions+packet)+4000);
+  await reservePilotModelCall(clientId,estimateTokens(instructions+packet)+4000,'owner_work');
   const result=await withAiExecutionProfile({...pilot,mode:'real',provider:model.provider,model:model.model,syntheticDemo:clientId===demoBusinessScope().clientId},()=>
    generateStructuredInsights({clientId,...model,instructions,data:packet,schema:synthesisJsonSchema}));
   await recordAgentUsageEvent({clientId,provider:model.provider,model:result.actualModel,operation:'generation',

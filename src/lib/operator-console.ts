@@ -5,6 +5,7 @@ import { query, transaction } from "@/lib/db";
 import { recordAuditLog } from "@/lib/audit";
 import { requirePrivatePilot } from "@/lib/pilot-policy";
 import { hashPassword } from "@/lib/password";
+import { requireRecentOperatorMfa } from "@/lib/mfa";
 import { getOperationsReport } from "@/lib/operations-report";
 import { getWorkspaceUsage } from "@/lib/analytics/usage";
 import { pilotSettings, setPilotPaused } from "@/lib/private-pilot";
@@ -12,6 +13,7 @@ import { listOnboardingStages } from "@/lib/onboarding";
 import { getChannelActivationSummary } from "@/lib/managed-approvals";
 import { retrySource } from "@/lib/self-serve/settings";
 import { flushOutboundMessage } from "@/lib/channels/outbox";
+import { eraseCustomer } from "@/lib/privacy-erase";
 
 export function assertConsoleOperator(actor: SessionUser) {
   requirePrivatePilot();
@@ -114,6 +116,7 @@ export async function consoleServiceLog(actor: SessionUser) {
     "instagram.subscription_check_required",
     "channel.activated_by_operator",
     "outbound.retry_requested",
+    "outbound.uncertain_resolved",
   ];
   // select operational codes and references without loading raw bodies or metadata
   return (await query<ServiceLogEntry>(
@@ -312,8 +315,10 @@ export async function createConsoleOperator(
         .max(254)
         .transform((v) => v.toLowerCase()),
       password: z.string().min(16).max(128),
+      mfaCode: z.string().max(16).optional(),
     })
     .parse(input);
+  await requireRecentOperatorMfa(actor, data.mfaCode);
   const password = await hashPassword(data.password);
   return transaction(async (db) => {
     const user = await db.query<{ id: string }>(
@@ -337,9 +342,10 @@ export async function consoleAction(actor: SessionUser, input: unknown) {
   assertConsoleOperator(actor);
   const data = z
     .object({
-      action: z.enum(["pause", "retry_source", "retry_outbound"]),
+      action: z.enum(["pause", "retry_source", "retry_outbound", "resolve_uncertain"]),
       clientId: z.uuid(),
       id: z.uuid().optional(),
+      resolution: z.enum(["sent", "dead"]).optional(),
     })
     .parse(input);
   if (data.action === "pause") {
@@ -350,6 +356,10 @@ export async function consoleAction(actor: SessionUser, input: unknown) {
   if (data.action === "retry_source") {
     await retrySource(data.clientId, actor.userId, data.id);
     return;
+  }
+  if (data.action === "resolve_uncertain") {
+    if (!data.resolution) throw new Error("A resolution is required.");
+    return resolveUncertainOutbound(actor, data.clientId, data.id, data.resolution);
   }
   const row = await query(
     "select id from outbound_messages where client_id=$1 and id=$2 and status='failed'",
@@ -367,6 +377,59 @@ export async function consoleAction(actor: SessionUser, input: unknown) {
     clientId: data.clientId,
   });
   return { status: result.status };
+}
+
+/**
+ * Operator reconciliation of a reply whose provider acceptance is unknown.
+ * `sent`: the operator confirmed it arrived in the native app. `dead`: it did
+ * not arrive. Neither resends; a lost reply needs a fresh human reply.
+ */
+export async function resolveUncertainOutbound(
+  actor: SessionUser,
+  clientId: string,
+  outboundMessageId: string,
+  resolution: "sent" | "dead",
+) {
+  assertConsoleOperator(actor);
+  return transaction(async (db) => {
+    const row = await db.query<{ id: string; conversation_id: string | null }>(
+      "select id,conversation_id from outbound_messages where client_id=$1 and id=$2 and status='uncertain' for update",
+      [clientId, outboundMessageId],
+    );
+    if (!row.rowCount) throw new Error("Delivery is no longer awaiting reconciliation.");
+    await db.query(
+      `update outbound_messages set status=$3,
+         sent_at=case when $3='sent' then coalesce(sent_at,now()) else sent_at end,
+         last_error=case when $3='sent' then null else 'Operator confirmed the reply did not arrive.' end,
+         metadata=metadata||jsonb_build_object('operatorReconciliation',jsonb_build_object('resolution',$3::text,'actorUserId',$4::text,'at',now())),
+         updated_at=now()
+       where client_id=$1 and id=$2`,
+      [clientId, outboundMessageId, resolution, actor.userId],
+    );
+    await recordAuditLog(
+      {
+        clientId,
+        actorUserId: actor.userId,
+        action: "outbound.uncertain_resolved",
+        targetType: "outbound_message",
+        targetId: outboundMessageId,
+        metadata: { resolution, conversationId: row.rows[0].conversation_id },
+      },
+      db,
+    );
+    return { status: resolution };
+  });
+}
+
+// Privacy erasure of one customer's data. Requires typed confirmation; see
+// docs/ops/private-instagram-pilot.md for the request procedure.
+export async function consoleEraseCustomer(actor: SessionUser, input: unknown) {
+  assertConsoleOperator(actor);
+  // Irreversible: a real erase needs a fresh authenticator code, like create_operator.
+  // A dry-run preview only returns counts, so it does not.
+  const request = (input ?? {}) as { dryRun?: unknown; mfaCode?: unknown };
+  if (request.dryRun !== true) await requireRecentOperatorMfa(actor, request.mfaCode);
+  return eraseCustomer({ userId: actor.userId }, input);
 }
 
 export type ConsoleWork = ConsoleAttention & { conversation_id: string | null };
@@ -398,8 +461,10 @@ export async function consoleConnections(actor: SessionUser) {
       last_health_status: string | null;
       last_health_check_at: Date | null;
       connection_state: string | null;
+      connection_warning_expires_at: string | null;
     }>(
-      `select ch.id,ch.client_id,c.name client_name,ch.name,ch.status,ch.last_health_status,ch.last_health_check_at,ch.settings->>'connectionState' connection_state
+      `select ch.id,ch.client_id,c.name client_name,ch.name,ch.status,ch.last_health_status,ch.last_health_check_at,ch.settings->>'connectionState' connection_state,
+      case when ch.status<>'disabled' then ch.settings->'connectionWarning'->>'expiresAt' end connection_warning_expires_at
     from channels ch join clients c on c.id=ch.client_id where ch.kind='instagram' order by ch.last_health_check_at desc nulls last,ch.id limit 100`,
     )
   ).rows;
