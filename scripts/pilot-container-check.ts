@@ -343,6 +343,16 @@ try {
   const anonymous = await request("/admin", { redirect: "manual" });
   if (anonymous.status !== 307)
     throw new Error(`Anonymous admin status ${anonymous.status}`);
+  // Staging requires operator MFA: enrol the fixture operator, then sign in with
+  // password and a current authenticator code, as founders do.
+  process.env.PRONTO_SECRETS_KEY = runtime.PRONTO_SECRETS_KEY;
+  const { sealMfaSecret } = await import("../src/lib/mfa");
+  const { generateTotp, generateTotpSecret } = await import("../src/lib/totp");
+  const operatorTotpSecret = generateTotpSecret();
+  await fixture.pool.query(
+    "insert into user_mfa_totp(user_id,secret_encrypted,confirmed_at) values($1,$2,now())",
+    [operator, sealMfaSecret(operatorTotpSecret, operator)],
+  );
   const form = new URLSearchParams({
     email: "operator@container.invalid",
     password: operatorPassword,
@@ -361,9 +371,29 @@ try {
     .getSetCookie()
     .map((v) => v.split(";")[0])
     .join("; ");
-  if (login.status !== 303 || !cookie)
+  if (login.status !== 303 || !cookie ||
+      !new URL(login.headers.get("location") ?? "", origin).pathname.startsWith("/login/mfa"))
     throw new Error(`Operator sign-in failed: ${login.status}`);
-  const admin = await request("/admin", { headers: { cookie } });
+  const verified = await request("/api/auth/mfa/verify", {
+    method: "POST",
+    headers: {
+      origin: runtime.APP_BASE_URL,
+      cookie,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ code: generateTotp(operatorTotpSecret), next: "/admin" }),
+    redirect: "manual",
+  });
+  const session = new Map(cookie.split("; ").map((pair) => [pair.split("=")[0], pair] as const));
+  for (const value of verified.headers.getSetCookie()) {
+    const pair = value.split(";")[0];
+    session.set(pair.split("=")[0], pair);
+  }
+  if (verified.status !== 303 ||
+      new URL(verified.headers.get("location") ?? "", origin).pathname !== "/admin")
+    throw new Error(`Operator authenticator step failed: ${verified.status}`);
+  const sessionCookie = [...session.values()].join("; ");
+  const admin = await request("/admin", { headers: { cookie: sessionCookie } });
   if (!admin.ok || !(await admin.text()).includes("Pronto Admin"))
     throw new Error("Admin render failed");
   for (const path of ["/privacy", "/data-deletion"]) {
@@ -591,7 +621,7 @@ try {
   const pause = await request("/api/operator/console", {
     method: "POST",
     headers: {
-      cookie,
+      cookie: sessionCookie,
       origin: runtime.APP_BASE_URL,
       "Content-Type": "application/json",
     },
@@ -699,6 +729,8 @@ try {
         controllerPid: process.pid,
         operatorEmail: "operator@container.invalid",
         operatorPassword,
+        // Add this key to an authenticator app to sign in to the preview.
+        operatorTotpSecret,
       }),
       { mode: 0o600 },
     );
