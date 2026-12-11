@@ -17,7 +17,7 @@ configure external alerts or activate real merchant traffic.
 
 Follow [the private pilot runbook](private-instagram-pilot.md) for a separate
 database, runtime identity, TLS, worker, provider approval and migrations through
-068. Migration 068 is required for the private support-note feature. Bootstrap the first operator
+068 plus 072. Migration 068 is required for the private support-note feature. Bootstrap the first operator
 through the existing `pnpm pilot:bootstrap --credentials-file <private-json-path>`
 procedure on a newly marked empty private database. Never use documented local
 fixture accounts on a hosted deployment.
@@ -26,6 +26,105 @@ Founder/operator creation is API-only through the protected console endpoint
 (`action: create_operator`). Business setup is available through **Onboard
 business** on the dashboard Businesses card; the existing business API/CLI remains supported.
 Founder creation has no screen. Operator creation is audited and passwords are hashed; keep individual founder accounts.
+`create_operator` also needs the creating founder's current authenticator code
+(`mfaCode`); see [Operator sign-in security](#operator-sign-in-security-migration-072).
+
+## Operator sign-in security (migration 072)
+
+Migration **072** adds operator authenticator (TOTP) secrets, hashed one-time
+recovery codes and per-account login delays. Apply it through the guarded
+migration process, then grant the nonowner runtime role SELECT/INSERT/UPDATE/DELETE
+on `user_mfa_totp`, `user_mfa_recovery_codes` and `auth_login_delays`. Apply it
+**before** deploying this version: every session check reads `user_mfa_totp`, so
+without the migration all sign-ins fail closed with an error.
+
+**Authenticator sign-in is required for operators** when
+`PRONTO_OPERATOR_MFA_REQUIRED=1`, and by default whenever `PRONTO_ENVIRONMENT` is
+`staging` or `production`. An operator without an authenticator can then sign in
+only to a 15-minute setup page (`/account/mfa`); `/admin`, the APIs and the CLI stay
+closed until setup finishes. Once an operator has enrolled, a code is always
+checked, even where MFA is optional. Business owners and staff are unaffected.
+The setup key is generated on the server and stored encrypted with
+`PRONTO_SECRETS_KEY`, so that key must be set and must not change afterwards.
+
+### Founder steps after the deploy (each founder, once)
+
+1. Install an authenticator app on your phone or password manager (1Password,
+   Google Authenticator, Authy, Microsoft Authenticator…).
+2. Sign in at `<APP_BASE_URL>/login` with your own operator email and password.
+   You land on **Authenticator sign-in** instead of `/admin`.
+3. Select **Set up authenticator**. On a phone, tap **open in authenticator app**;
+   otherwise add an account manually in the app and type the **setup key** shown
+   (time-based, 6 digits, 30 seconds). No QR code is shown; no external QR service
+   is used.
+4. Enter the 6-digit code the app shows and select **Confirm and show recovery codes**.
+5. Save the ten recovery codes in your password manager (not chat or email),
+   then select **I saved them — continue**. You are now in `/admin`.
+6. Sign out and back in once to check the code step. Each code works once; if it
+   is rejected, wait for the next one.
+
+The second founder repeats the steps with their own account. Do not share an
+authenticator between founders. Set up both founders right after the deploy: until an
+operator enrols, anyone holding that operator's password could enrol their own
+authenticator. Check the audit log for one `auth.mfa_enrolled` event per founder.
+
+**Admin → Security** (shield icon, `/admin/security`) shows how many recovery
+codes remain and offers **Replace authenticator** (needs a current code or a
+recovery code; the old app keeps working until the new one is confirmed),
+**Generate new recovery codes**, **Change password**, **Sign out of all devices**
+and **Sign another user out**.
+
+### Sign-in, sessions and sensitive actions
+
+- Enrolled operators enter a code after their password on `/login/mfa`; the step
+  expires after 5 minutes. A recovery code works in the same field and is then
+  spent; you are taken to Security to replace the authenticator.
+- Operator sessions last `PRONTO_OPERATOR_SESSION_HOURS` (default **12**, 1–168);
+  business sessions keep 7 days.
+- **Log out** ends that session on the server: a copied cookie stops working. It
+  increments the account's session version, so it also ends your other browser
+  and CLI sessions. **Sign out of all devices** does the same explicitly.
+  Changing a password keeps only the current device signed in.
+- `create_operator` and `revoke_sessions` on `POST /api/operator/console` need a
+  fresh 6-digit `mfaCode` in the JSON body (recovery codes are not accepted). A
+  missing or reused code returns HTTP 403 with `mfa: "required"`/`"invalid"`.
+  Other features can call `requireRecentOperatorMfa(user, code)` from
+  `src/lib/mfa.ts` for the same check.
+- **Sign another user out** (`action: revoke_sessions`, with `email`, a 3–300
+  character `reason` and `mfaCode`) ends every session of a business user or
+  operator, for example after a lost phone. It is audited against the user's business.
+
+### Login throttling
+
+Attempts are limited per account (keyed hash of the normalised email): five
+free attempts, then a doubling delay (2 s, 4 s … capped at 5 minutes) with
+`Retry-After`; a correct password clears it, and it never locks the account
+permanently. Each client address may make 50 failed attempts per 15 minutes.
+A global valve only adds 1.5 s per attempt above 300 attempts a minute; it never
+blocks. The address is the first `X-Forwarded-For` entry (Render); set
+`PRONTO_TRUSTED_PROXY_HOPS` to the number of trusted proxies to use the
+proxy-appended entry instead. Unknown accounts take the same password-hash time
+as real ones, and failed-login audit rows store a keyed hash of the attempted
+email (`emailHash`), not the address.
+
+### Lost authenticator and lock-out recovery
+
+- Lost phone, recovery codes available: sign in with a recovery code, then
+  **Replace authenticator** on Security.
+- Lost phone and codes, other founder available: the other founder uses
+  **Sign another user out** on the affected account, then runs the reset below.
+- Both founders locked out, or the reset is needed: from a trusted shell with the
+  migration database identity (same procedure as bootstrap), run
+  `DATABASE_URL=<private migration URL> PRONTO_PILOT_DATABASE_MARKER=<marker> pnpm auth:mfa-reset --email <founder email> --reason "<why>"`.
+  It removes that operator's authenticator and recovery codes, signs them out
+  everywhere and writes an `auth.mfa_reset` audit row. The founder then signs in
+  and sets up a new authenticator.
+- Last resort if no database shell is available: set
+  `PRONTO_OPERATOR_MFA_REQUIRED=0` and redeploy. This only lets operators **without**
+  an authenticator into `/admin`; enrolled operators still need a code. Restore
+  the setting immediately afterwards.
+- If `PRONTO_SECRETS_KEY` is lost or changed, stored authenticators cannot be
+  read: run the reset for each founder after restoring a key.
 
 ## Screens and workflow
 

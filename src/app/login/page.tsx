@@ -11,7 +11,7 @@ export const dynamic='force-dynamic';
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; next?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; signedOut?: string }>;
 }) {
   const params = await searchParams;
   const returnTo = safeReturnTo(params.next);
@@ -29,7 +29,12 @@ export default async function LoginPage({
         </h1>
         {params.error ? (
           <p className="mb-4 rounded-md border border-danger/25 bg-danger-bg px-3 py-2 text-sm text-danger">
-            Invalid email or password.
+            {params.error === "expired" ? "Your sign-in step expired. Sign in again." : "Invalid email or password."}
+          </p>
+        ) : null}
+        {params.signedOut === "all" ? (
+          <p role="status" className="mb-4 rounded-md border border-line px-3 py-2 text-sm">
+            You were signed out of all devices.
           </p>
         ) : null}
         <form action="/api/auth/login" method="post" className="space-y-4">

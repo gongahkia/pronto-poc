@@ -5,6 +5,7 @@ import { query, transaction } from "@/lib/db";
 import { recordAuditLog } from "@/lib/audit";
 import { requirePrivatePilot } from "@/lib/pilot-policy";
 import { hashPassword } from "@/lib/password";
+import { requireRecentOperatorMfa } from "@/lib/mfa";
 import { getOperationsReport } from "@/lib/operations-report";
 import { getWorkspaceUsage } from "@/lib/analytics/usage";
 import { pilotSettings, setPilotPaused } from "@/lib/private-pilot";
@@ -313,8 +314,10 @@ export async function createConsoleOperator(
         .max(254)
         .transform((v) => v.toLowerCase()),
       password: z.string().min(16).max(128),
+      mfaCode: z.string().max(16).optional(),
     })
     .parse(input);
+  await requireRecentOperatorMfa(actor, data.mfaCode);
   const password = await hashPassword(data.password);
   return transaction(async (db) => {
     const user = await db.query<{ id: string }>(

@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   environments: vi.fn(),
   action: vi.fn(),
   create: vi.fn(),
+  revoke: vi.fn(),
 }));
 vi.mock("@/lib/auth", () => ({ getSessionUser: mocks.actor }));
 vi.mock("@/lib/operator-environments", () => ({ getEnvironmentStatus: mocks.environments }));
@@ -15,7 +16,9 @@ vi.mock("@/lib/operator-console", () => ({
   consoleAction: mocks.action,
   createConsoleOperator: mocks.create,
 }));
+vi.mock("@/lib/session-admin", () => ({ revokeSessionsAsOperator: mocks.revoke }));
 import { POST } from "@/app/api/operator/console/route";
+import { MfaError } from "@/lib/mfa";
 const request = (body: unknown, origin = "http://localhost:3000") =>
   new Request("http://localhost:3000/api/operator/console", {
     method: "POST",
@@ -106,5 +109,18 @@ describe("console mutation boundary", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, status: "dead" });
     expect(mocks.action).toHaveBeenCalledWith(actor, input);
+  });
+  it("routes session revocation with the session identity and reports a missing authenticator code as 403", async () => {
+    const actor = { role: "operator", userId: "real-actor", clientId: null };
+    mocks.actor.mockResolvedValue(actor);
+    mocks.revoke.mockResolvedValue({ revoked: true, userId: "target" });
+    const body = { action: "revoke_sessions", email: "owner@example.test", reason: "lost phone", mfaCode: "123456" };
+    const ok = await POST(request(body));
+    expect(ok.status).toBe(200);
+    expect(mocks.revoke).toHaveBeenCalledWith(actor, body);
+    mocks.create.mockRejectedValue(new MfaError("Enter the current 6-digit authenticator code to confirm this action.", "required"));
+    const denied = await POST(request({ action: "create_operator", name: "N", email: "n@example.test", password: "x".repeat(16) }));
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({ error: "Enter the current 6-digit authenticator code to confirm this action.", mfa: "required" });
   });
 });

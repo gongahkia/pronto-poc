@@ -70,7 +70,8 @@
     "pilot:preview": "node --conditions=react-server --import tsx scripts/pilot-local-preview.ts",
     "pilot:preflight": "tsx scripts/private-pilot-preflight.ts",
     "pilot:backup-drill": "tsx scripts/pilot-backup-drill.ts",
-    "pilot:bootstrap": "tsx scripts/private-pilot-bootstrap.ts"
+    "pilot:bootstrap": "tsx scripts/private-pilot-bootstrap.ts",
+    "auth:mfa-reset": "tsx scripts/operator-mfa-reset.ts"
   },
   "dependencies": {
     "@vercel/functions": "^3.10.3",
