@@ -25,7 +25,11 @@ export function useConfirmDialog(): [(options: ConfirmOptions | string) => Promi
   const settle = useCallback((value: boolean) => {
     const resolve = resolver.current;
     resolver.current = null;
-    if (dialog.current?.open) dialog.current.close();
+    const el = dialog.current;
+    if (el?.open) {
+      if (typeof el.close === "function") el.close();
+      else el.removeAttribute("open");
+    }
     resolve?.(value);
   }, []);
 
@@ -36,7 +40,10 @@ export function useConfirmDialog(): [(options: ConfirmOptions | string) => Promi
       resolver.current = resolve;
       // Open after React has rendered the new message into the dialog.
       requestAnimationFrame(() => {
-        if (dialog.current && !dialog.current.open) dialog.current.showModal();
+        const el = dialog.current;
+        if (!el || el.open) return;
+        if (typeof el.showModal === "function") el.showModal();
+        else el.setAttribute("open", "");
       });
     });
   }, []);
