@@ -22,7 +22,7 @@ function sectionFor(pathname: string, hash: string): Section {
 }
 
 export function AdminBottomNav() {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const [hash, setHash] = useState("");
   useEffect(() => {
     const sync = () => setHash(window.location.hash);

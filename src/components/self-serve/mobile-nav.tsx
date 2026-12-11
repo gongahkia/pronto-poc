@@ -25,7 +25,7 @@ export function SelfServeMobileNav({
   /** Extra link shown at the top of the "More" sheet, e.g. setup. */
   extra?: { href: string; label: string } | null;
 }) {
-  const path = usePathname();
+  const path = usePathname() ?? "";
   const sheet = useRef<HTMLDialogElement>(null);
   const title = useId();
   const [open, setOpen] = useState(false);
@@ -34,12 +34,12 @@ export function SelfServeMobileNav({
   const more = overflow ? items.slice(4) : [];
   const moreActive = more.some((item) => path.startsWith(item.href));
   useEffect(() => {
-    sheet.current?.close();
+    if (sheet.current?.open) sheet.current.close();
   }, [path]);
   return (
     <>
       <BottomNav
-        label="Workspace"
+        label="Workspace tabs"
         className="ss-bottom-nav"
         items={tabs.map(({ href, label, tabLabel, Icon }) => ({
           key: href,

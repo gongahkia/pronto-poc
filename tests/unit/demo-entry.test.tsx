@@ -1,4 +1,4 @@
-import {render,screen,cleanup} from '@testing-library/react';
+import {render,screen,cleanup,within} from '@testing-library/react';
 import {beforeEach,afterEach,describe,it,expect,vi} from 'vitest';
 import {StrictMode,type ComponentProps} from 'react';
 const mocks=vi.hoisted(()=>({requireUser:vi.fn(),getSessionUser:vi.fn(),assertDemoActor:vi.fn(),redirect:vi.fn((path:string)=>{throw new Error(`redirect:${path}`);}),notFound:vi.fn(()=>{throw new Error('not-found');})}));
@@ -54,7 +54,7 @@ describe('guided demo entry',()=>{
   it('leaves Home in the sidebar without the old logo or workspace access link',()=>{
     const initial = {settings:null,sources:[],rules:[],conflicts:[],jobs:[]};
     render(<SelfServeWorkspace name="Fixture" initial={initial} simulatorEnabled={false}><p>Home content</p></SelfServeWorkspace>);
-    expect(screen.getByRole('link',{name:'Home'}).getAttribute('href')).toBe('/client/home');
+    expect(within(screen.getByRole('navigation',{name:'Workspace'})).getByRole('link',{name:'Home'}).getAttribute('href')).toBe('/client/home');
     expect(screen.queryByRole('link',{name:/pronto/i})).toBeNull();
     expect(screen.queryByRole('link',{name:'Workspace access'})).toBeNull();
   });
