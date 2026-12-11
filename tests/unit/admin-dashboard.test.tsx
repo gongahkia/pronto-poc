@@ -10,6 +10,14 @@ vi.mock("@/lib/operator-console", () => ({
   consoleWork: mocks.work,
   consoleConnections: async () => [],
   consoleInference: async () => [],
+  assertConsoleOperator: () => undefined,
+}));
+vi.mock("@/lib/readiness", () => ({
+  runReadinessChecks: async () => [{ name: "Database", status: "pass", detail: "Database is reachable." }],
+}));
+vi.mock("@/lib/db", () => ({
+  query: async () => ({ rows: [] }),
+  getPool: () => ({ query: async () => ({ rows: [] }) }),
 }));
 vi.mock("@/components/auto-refresh", () => ({ AutoRefresh: () => null }));
 vi.mock("next/navigation", async (original) => ({
@@ -70,8 +78,10 @@ describe("lean admin dashboard", () => {
       "Worker",
     ])
       expect(screen.queryByText(text)).toBeNull();
-    expect(screen.getByRole("table")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByText("Instagram")).toBeTruthy();
+    expect(screen.getByText("Not connected")).toBeTruthy();
+    expect(screen.getByText("1 checks passing")).toBeTruthy();
     const services = screen.getByRole("heading", { name: "Services" }).closest("section")!;
     expect(within(services).getByRole("button", { name: "Logs" })).toBeTruthy();
     expect(within(services).getByRole("button", { name: "Environments" })).toBeTruthy();
@@ -126,7 +136,7 @@ describe("lean admin dashboard", () => {
 
     vi.stubEnv("PRONTO_PILOT_STAGING_SETUP", "0");
     dashboard.rerender(await AdminPage({ searchParams: Promise.resolve({}) }));
-    expect(screen.getByText("Check worker")).toBeTruthy();
+    expect(screen.getByText("Worker not responding")).toBeTruthy();
     expect(screen.getByText("Needs attention")).toBeTruthy();
   });
   it("refreshes the service log only while it is open", async () => {

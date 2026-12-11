@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, renderHook } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useDraftEditor } from "@/components/use-draft-editor";
 afterEach(()=>{cleanup();vi.restoreAllMocks();document.body.innerHTML="";});
@@ -11,11 +11,19 @@ describe("unsaved draft edit protection",()=>{
   const saved=new Event("beforeunload",{cancelable:true});window.dispatchEvent(saved);expect(saved.defaultPrevented).toBe(false);
   expect(result.current.value.tone).toBe("warm");expect(result.current.version).toBe(2);
  });
- it("allows cancelling navigation without losing edits",()=>{
-  const confirm=vi.spyOn(window,"confirm").mockReturnValue(false);
-  const {result}=renderHook(()=>useDraftEditor("original",1));act(()=>result.current.setValue("edited"));
+ it("asks in an in-app dialog before leaving and keeps edits when cancelled",async()=>{
+  const native=vi.spyOn(window,"confirm");
+  let editor!:ReturnType<typeof useDraftEditor<string>>;
+  function Editor(){editor=useDraftEditor("original",1);return <>{editor.confirmDialog}</>;}
+  render(<Editor/>);act(()=>editor.setValue("edited"));
   const anchor=document.createElement("a");anchor.href="/client/inbox";document.body.append(anchor);
-  expect(fireEvent.click(anchor)).toBe(false);expect(confirm).toHaveBeenCalledOnce();expect(result.current.value).toBe("edited");
+  expect(fireEvent.click(anchor)).toBe(false);
+  const dialog=await screen.findByRole("alertdialog",{hidden:true});
+  await waitFor(()=>expect(dialog.hasAttribute("open")).toBe(true));
+  expect(dialog.textContent).toContain("Leave this page and discard your unsaved edits?");
+  fireEvent.click(screen.getByRole("button",{name:"Keep editing",hidden:true}));
+  await waitFor(()=>expect(dialog.hasAttribute("open")).toBe(false));
+  expect(native).not.toHaveBeenCalled();expect(editor.value).toBe("edited");expect(editor.dirty).toBe(true);
  });
  it("keeps unsaved edits and their old save version when another user changes this card",()=>{
   const {result,rerender}=renderHook(({value,version})=>useDraftEditor(value,version),{initialProps:{value:"original",version:2}});

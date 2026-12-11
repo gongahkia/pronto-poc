@@ -38,6 +38,7 @@ export function ClientVoiceEditor({ initialVoice, initialVersion = 0, embedded =
     finally { setSaving(false); }
   }
   return <fieldset disabled={saving} className="min-w-0 space-y-5">
+      {editor.confirmDialog}
     <div className={embedded ? "space-y-4" : "ui-panel space-y-4 p-5"}>
       <p className="text-sm leading-6 text-muted">Choose how replies sound. Business facts belong in Knowledge; conditions for involving your team belong in Handoff rules.</p>
       <label className="block text-sm font-medium">Guide name

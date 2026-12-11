@@ -12,6 +12,8 @@ import { Badge, Metric, Panel, dateLabel } from "@/components/admin/primitives";
 import { ServiceLog } from "@/components/admin/service-log";
 import { EnvironmentStatusDialog } from "@/components/admin/environment-status";
 import { WorkList } from "@/components/admin/work-list";
+import { ServicesTable } from "@/components/admin/services-card";
+import { consoleServiceHealth } from "@/lib/service-health";
 import { AutoRefresh } from "@/components/auto-refresh";
 export default async function AdminPage({
   searchParams,
@@ -48,6 +50,12 @@ export default async function AdminPage({
   const stagingSetup = process.env.PRONTO_ENVIRONMENT === "staging" &&
     process.env.PRONTO_PILOT_STAGING_SETUP === "1";
   const workerNeedsAttention = !stagingSetup && !operations.workerFresh;
+  const services = await consoleServiceHealth(actor, {
+    heartbeatAt: operations.heartbeatAt,
+    queues: [...operations.inbound, ...operations.outbound, ...operations.staff],
+    disabled: stagingSetup,
+  });
+  const readinessFailing = services.rows.some((r) => r.key === "readiness" && r.tone === "fail");
   return (
     <>
       <AutoRefresh />
@@ -55,6 +63,7 @@ export default async function AdminPage({
         operations.unacknowledgedErrors > 0 ||
         operations.stalledInbound > 0 ||
         workerNeedsAttention ||
+        readinessFailing ||
         connections.some(
           (c) =>
             (c.last_health_status !== null &&
@@ -76,6 +85,7 @@ export default async function AdminPage({
             {workerNeedsAttention && (
               <a href="#services">Check processing</a>
             )}
+            {readinessFailing && <a href="#services">Readiness failing</a>}
             {stopped > 0 && <a href="#stopped">{stopped} stopped jobs</a>}
             {operations.stalledInbound > 0 && (
               <a href="#work">{operations.stalledInbound} stalled jobs</a>
@@ -152,113 +162,7 @@ export default async function AdminPage({
             <ServiceLog />
           </div>
         }>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-line">
-                  <th className="py-3">Service</th>
-                  <th>Status</th>
-                  <th>Last observation</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="border-b border-line">
-                  <td className="py-3">Application</td>
-                  <td>
-                    <Badge>Responding</Badge>
-                  </td>
-                  <td>Now</td>
-                </tr>
-                <tr className="border-b border-line">
-                  <td className="py-3">Database</td>
-                  <td>
-                    <Badge>Connected</Badge>
-                  </td>
-                  <td>Now</td>
-                </tr>
-                <tr className="border-b border-line">
-                  <td className="py-3">
-                    <a className="text-accent" href="#work">
-                      Message processing
-                    </a>
-                  </td>
-                  <td>
-                    <Badge warning={workerNeedsAttention}>
-                      {stagingSetup ? "Disabled for staging" : operations.workerFresh ? "Active" : "Check worker"}
-                    </Badge>
-                  </td>
-                  <td>{stagingSetup ? "—" : dateLabel(operations.heartbeatAt)}</td>
-                </tr>
-                {inference.length === 0 && (
-                  <tr className="border-b border-line">
-                    <td className="py-3">AI replies</td>
-                    <td>Not observed</td>
-                    <td>—</td>
-                  </tr>
-                )}
-                {inference.map((i) => (
-                  <tr key={i.client_id} className="border-b border-line">
-                    <td className="py-3">
-                      <Link
-                        className="text-accent"
-                        href={`/admin/businesses/${i.client_id}#usage`}
-                      >
-                        AI · {i.client_name}
-                      </Link>
-                    </td>
-                    <td>
-                      <Badge warning={i.status === "failed"}>
-                        {i.status === "answered"
-                          ? "Last reply succeeded"
-                          : "Last reply failed"}
-                      </Badge>
-                    </td>
-                    <td>{dateLabel(i.created_at)}</td>
-                  </tr>
-                ))}
-                {connections.length === 0 && (
-                  <tr>
-                    <td className="py-3">Instagram</td>
-                    <td>Not connected</td>
-                    <td>—</td>
-                  </tr>
-                )}
-                {connections.map((c) => (
-                  <tr key={c.id} className="border-b border-line">
-                    <td className="py-3">
-                      <Link
-                        className="text-accent"
-                        href={`/admin/businesses/${c.client_id}#channel-${c.id}`}
-                      >
-                        Instagram · {c.client_name}
-                      </Link>
-                    </td>
-                    <td>
-                      <Badge
-                        warning={
-                          (c.last_health_status !== null &&
-                            c.last_health_status !== "healthy") ||
-                          [
-                            "expired",
-                            "revoked",
-                            "subscription_check_required",
-                            "disconnected",
-                          ].includes(c.connection_state ?? "") ||
-                          c.connection_warning_expires_at !== null
-                        }
-                      >
-                        {c.connection_state ?? c.status} ·{" "}
-                        {c.last_health_status ?? "Not checked"}
-                        {c.connection_warning_expires_at &&
-                          ` · expires ${dateLabel(c.connection_warning_expires_at)}`}
-                      </Badge>
-                    </td>
-                    <td>{dateLabel(c.last_health_check_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ServicesTable rows={services.rows} checkedAt={services.checkedAt} />
         </Panel>
       </section>
       <Panel title="Businesses" actions={<OnboardBusinessButton/>}>

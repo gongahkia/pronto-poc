@@ -70,6 +70,7 @@ export function ClientRulesEditor({ initialFlow, initialVersion = 0, embedded = 
 
   return (
     <fieldset disabled={saving} className="min-w-0 space-y-4">
+      {editor.confirmDialog}
       <p className="text-sm leading-6 text-muted">These policies guide when the model involves your team. A handoff pauses assistant replies until your team releases the conversation. Safety checks and restrictions on payments, refunds and booking changes always apply.</p>
       {TRIAGE_DECISIONS.map((decision) => {
         const node = flow.nodes.find((item) => item.data.decisionKey === decision.decisionKey);
