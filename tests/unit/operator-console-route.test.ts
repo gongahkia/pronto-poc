@@ -93,4 +93,18 @@ describe("console mutation boundary", () => {
     expect(failure.status).toBe(409);
     expect(await failure.text()).not.toContain("SECRET");
   });
+  it("forwards uncertain-delivery reconciliation only for an operator session", async () => {
+    const input = { action: "resolve_uncertain", clientId: "c", id: "o", resolution: "dead" };
+    mocks.actor.mockResolvedValue({ role: "client", clientId: "merchant" });
+    expect((await POST(request(input))).status).toBe(403);
+    expect((await POST(request(input, "https://evil.invalid"))).status).toBe(403);
+    expect(mocks.action).not.toHaveBeenCalled();
+    const actor = { role: "operator", userId: "real-actor", clientId: null };
+    mocks.actor.mockResolvedValue(actor);
+    mocks.action.mockResolvedValue({ status: "dead" });
+    const response = await POST(request(input));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, status: "dead" });
+    expect(mocks.action).toHaveBeenCalledWith(actor, input);
+  });
 });

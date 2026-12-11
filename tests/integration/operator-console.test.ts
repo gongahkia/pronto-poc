@@ -514,6 +514,38 @@ suite("private operator console", () => {
       ).rows[0].status,
     ).toBe("failed");
   });
+  it("reconciles an uncertain delivery without resending it, scoped to its business and audited", async () => {
+    const send = vi.spyOn(dispatch, "sendChannelText");
+    await expect(
+      consoleAction(actor, { action: "resolve_uncertain", clientId: clients[1], id: outbound, resolution: "sent" }),
+    ).rejects.toThrow("no longer awaiting reconciliation");
+    await expect(
+      consoleAction(actor, { action: "resolve_uncertain", clientId: clients[0], id: outbound }),
+    ).rejects.toThrow("resolution is required");
+    await expect(
+      consoleAction(actor, { action: "resolve_uncertain", clientId: clients[0], id: outbound, resolution: "sent" }),
+    ).resolves.toEqual({ status: "sent" });
+    const row = (await query("select status,sent_at,last_error,metadata from outbound_messages where id=$1", [outbound])).rows[0];
+    expect(row).toMatchObject({ status: "sent", last_error: null,
+      metadata: { operatorReconciliation: expect.objectContaining({ resolution: "sent", actorUserId: actor.userId }) } });
+    expect(row.sent_at).not.toBeNull();
+    const audit = await query("select action,target_id,metadata from audit_logs where actor_user_id=$1 and action='outbound.uncertain_resolved'",
+      [actor.userId]);
+    expect(audit.rows).toEqual([{ action: "outbound.uncertain_resolved", target_id: outbound,
+      metadata: { resolution: "sent", conversationId: conversation } }]);
+    // Only an uncertain row can be reconciled; a resolved row is not reopened.
+    await expect(
+      consoleAction(actor, { action: "resolve_uncertain", clientId: clients[0], id: outbound, resolution: "dead" }),
+    ).rejects.toThrow("no longer awaiting reconciliation");
+    await query("update outbound_messages set status='uncertain',sent_at=null where id=$1", [outbound]);
+    await expect(
+      consoleAction(actor, { action: "resolve_uncertain", clientId: clients[0], id: outbound, resolution: "dead" }),
+    ).resolves.toEqual({ status: "dead" });
+    expect((await query("select status,last_error from outbound_messages where id=$1", [outbound])).rows[0])
+      .toEqual({ status: "dead", last_error: "Operator confirmed the reply did not arrive." });
+    expect(send).not.toHaveBeenCalled();
+    expect((await consoleServiceLog(actor)).some(entry => entry.event === "outbound.uncertain_resolved")).toBe(true);
+  });
   it("pauses only the requested business and cannot resume through the console action", async () => {
     await query(
       "update private_pilot_settings set paused=false where client_id=$1",

@@ -167,6 +167,26 @@ describe("Instagram adapter", () => {
       .rejects.toMatchObject({ retryable: false, statusCode: 401 });
   });
 
+  it.each([4, 17, 32, 613, 2])("treats Meta HTTP 400 code %s as a retryable rate limit or transient error", async code => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: { code } }), { status: 400 })));
+    await expect(sendInstagramText({ channel: {
+      id: "ig-channel", client_id: "tenant-a", kind: "instagram", name: "Instagram", status: "active",
+      external_id: "account", credentials: { accessToken: "fixture" }, settings: { authMode: "unified_login" },
+      last_health_check_at: null, last_health_status: null, last_health_error: null, last_outbound_at: null, last_outbound_error: null,
+    }, externalThreadId: "customer", text: "Hello" }))
+      .rejects.toMatchObject({ statusCode: 400, providerCode: code, retryable: true, ambiguous: false });
+  });
+
+  it("reports a closed messaging window as terminal with a clear reason", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: { code: 10, error_subcode: 2534022 } }), { status: 400 })));
+    await expect(sendInstagramText({ channel: {
+      id: "ig-channel", client_id: "tenant-a", kind: "instagram", name: "Instagram", status: "active",
+      external_id: "account", credentials: { accessToken: "fixture" }, settings: { authMode: "unified_login" },
+      last_health_check_at: null, last_health_status: null, last_health_error: null, last_outbound_at: null, last_outbound_error: null,
+    }, externalThreadId: "customer", text: "Hello" }))
+      .rejects.toMatchObject({ retryable: false, messagingWindowClosed: true, message: expect.stringMatching(/24-hour messaging window/) });
+  });
+
   it("keeps the direct login send path disabled without explicit authorization configuration", async () => {
     vi.stubEnv("PRONTO_INSTAGRAM_LOGIN_ENABLED", "0");
     await expect(sendInstagramText({ channel: {
