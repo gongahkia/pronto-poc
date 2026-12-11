@@ -62,7 +62,8 @@ export default async function AdminPage({
             c.connection_state === "revoked" ||
             c.connection_state === "expired" ||
             c.connection_state === "subscription_check_required" ||
-            c.connection_state === "disconnected",
+            c.connection_state === "disconnected" ||
+            c.connection_warning_expires_at !== null,
         ) ||
         inference.some((i) => i.status === "failed") ||
         work.some((w) => w.status === "failed")) && (
@@ -100,7 +101,8 @@ export default async function AdminPage({
                     "expired",
                     "subscription_check_required",
                     "disconnected",
-                  ].includes(c.connection_state ?? ""),
+                  ].includes(c.connection_state ?? "") ||
+                  c.connection_warning_expires_at !== null,
               )
               .map((c) => (
                 <Link
@@ -108,6 +110,8 @@ export default async function AdminPage({
                   href={`/admin/businesses/${c.client_id}#channel-${c.id}`}
                 >
                   {c.client_name} · Instagram
+                  {c.connection_warning_expires_at &&
+                    ` expires ${dateLabel(c.connection_warning_expires_at)}`}
                 </Link>
               ))}
             {inference
@@ -239,11 +243,14 @@ export default async function AdminPage({
                             "revoked",
                             "subscription_check_required",
                             "disconnected",
-                          ].includes(c.connection_state ?? "")
+                          ].includes(c.connection_state ?? "") ||
+                          c.connection_warning_expires_at !== null
                         }
                       >
                         {c.connection_state ?? c.status} ·{" "}
                         {c.last_health_status ?? "Not checked"}
+                        {c.connection_warning_expires_at &&
+                          ` · expires ${dateLabel(c.connection_warning_expires_at)}`}
                       </Badge>
                     </td>
                     <td>{dateLabel(c.last_health_check_at)}</td>

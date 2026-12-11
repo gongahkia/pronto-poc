@@ -5,6 +5,7 @@ import type { NormalizedInboundMessage } from "@/lib/channels/types";
 import type { Channel, Conversation, Message } from "@/lib/types";
 import { stagingInstagramTesterAllows } from "./instagram-staging-test";
 import { OPERATIONAL_FAILURE_REASON, openOperationalHandover } from "./operational-handover";
+import { debounceInboundJob } from "./inbound-coalesce";
 
 export type InboundJob = {
   id: string;
@@ -26,8 +27,13 @@ export type IngestedInbound = {
 
 const MAX_ATTEMPTS = 5;
 
+export type IngestOptions = {
+  /** Hold the new job so rapid follow-ups join one turn (see inbound-coalesce). */
+  debounceSeconds?: number;
+};
+
 export async function ingestInboundMessage(inbound: NormalizedInboundMessage,
-  existingTransaction?: Queryable): Promise<IngestedInbound> {
+  existingTransaction?: Queryable, options: IngestOptions = {}): Promise<IngestedInbound> {
   if (!inbound.externalMessageId || !inbound.externalThreadId) {
     throw new Error("Inbound provider identity is missing.");
   }
@@ -76,6 +82,7 @@ export async function ingestInboundMessage(inbound: NormalizedInboundMessage,
        returning *`,
       [channel.client_id, channel.id, conversation.rows[0].id, message.id],
     );
+    if (inserted.rows[0] && options.debounceSeconds) await debounceInboundJob(db, job.rows[0], options.debounceSeconds);
     return {
       duplicate: !inserted.rows[0], jobId: job.rows[0].id,
       conversationId: conversation.rows[0].id, messageId: message.id,
@@ -86,13 +93,13 @@ export async function ingestInboundMessage(inbound: NormalizedInboundMessage,
   return existingTransaction ? ingest(existingTransaction) : transaction(ingest);
 }
 
-export async function ingestInboundMessages(messages: NormalizedInboundMessage[]): Promise<{
+export async function ingestInboundMessages(messages: NormalizedInboundMessage[], options: IngestOptions = {}): Promise<{
   ok: true; accepted: number; duplicates: number; jobIds: string[];
 }> {
   const jobIds: string[] = [];
   let duplicates = 0;
   for (const message of messages) {
-    const ingested = await ingestInboundMessage(message);
+    const ingested = await ingestInboundMessage(message, undefined, options);
     jobIds.push(ingested.jobId);
     if (ingested.duplicate) duplicates += 1;
   }

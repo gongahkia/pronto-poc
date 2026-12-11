@@ -28,6 +28,7 @@ import { isDemoInstagramChannel } from "./instagram-demo";
 import { stagingInstagramTesterAllows } from "./instagram-staging-test";
 import { CONFIGURATION_CHANGED_REASON, OPERATIONAL_FAILURE_REASON } from "./operational-handover";
 import { ownerQuietResumeMinutes } from "./reply-timing";
+import { prepareCustomerTurn } from "./inbound-coalesce";
 
 export async function processInboundJob(input: { jobId?: string; requestId?: string; clientId?: string; channelId?: string;
   reservationConnector?: ReservationConnector } = {}): Promise<
@@ -36,7 +37,7 @@ export async function processInboundJob(input: { jobId?: string; requestId?: str
   const job = await claimInboundJob({ jobId: input.jobId, clientId: input.clientId, channelId: input.channelId });
   if (!job) return null;
   try {
-    const outcome = await withAgentTurn(() => execute(job, input.requestId, input.reservationConnector), { clientId: job.client_id });
+    const outcome = await withAgentTurn(() => execute(job, input.requestId, input.reservationConnector), { clientId: job.client_id, purpose: "customer_reply" });
     await recordConversationOutcome(job.client_id, job.conversation_id, outcome);
     await finishInboundJob(job, outcome === "skipped" ? "skipped" : "completed");
     return { jobId: job.id, outcome };
@@ -144,17 +145,22 @@ async function executeMessage(job: InboundJob, channel: Channel, message: Messag
       model: configuration.model, embeddingProvider: configuration.embeddingProvider, embeddingModel: configuration.embeddingModel,
       ...(configuration.retrievalMode ? { retrievalMode: configuration.retrievalMode } : {}) } : {}) };
   }
-  const run = async () => unsupported
+  // Private-pilot burst control: answer a burst in one turn and hand over
+  // silently (no model call) once a sender exceeds the hourly turn cap.
+  const burst = !unsupported && channel.settings.privatePilot === true ? await prepareCustomerTurn(job) : null;
+  if (burst?.kind === "limited" && !await runtimeConfig(job.client_id)) return "skipped";
+  const run = async () => unsupported || burst?.kind === "limited"
     ? await createEscalation({
         clientId: job.client_id, channelId: job.channel_id, conversationId: job.conversation_id,
-        customerMessageId: message.id, customerMessage: message.body,
-        reasonCode: "unsupported_media", reasonDetail: `Customer sent unsupported ${channel.kind} content.`,
-        confidence: 1, requestId,
+        customerMessageId: message.id, customerMessage: message.body, confidence: 1, requestId,
+        ...(unsupported
+          ? { reasonCode: "unsupported_media", reasonDetail: `Customer sent unsupported ${channel.kind} content.` }
+          : { reasonCode: "sender_message_limit", reasonDetail: "This customer reached the hourly limit of assistant replies." }),
       })
     : await runAgentForMessage({
         clientId: job.client_id, channelId: job.channel_id, channelKind: channel.kind,
         conversationId: job.conversation_id, customerMessageId: message.id,
-        customerMessage: message.body, requestId, reservationConnector,
+        customerMessage: burst?.kind === "turn" && burst.text ? burst.text : message.body, requestId, reservationConnector,
       });
 
   const result = await (demoProfile ? withAiExecutionProfile(demoProfile, run) : run());

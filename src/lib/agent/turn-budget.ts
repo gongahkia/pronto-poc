@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { LlmTokenUsage } from "@/lib/llm/types";
+import type { PilotModelPurpose } from "@/lib/private-pilot";
 
 export class TurnBudgetExceededError extends Error {
   constructor(public readonly reason: "deadline" | "calls" | "tokens") {
@@ -7,7 +8,7 @@ export class TurnBudgetExceededError extends Error {
   }
 }
 type Step = { stage: string; reservedTokens: number; actualTokens?: number; durationMs?: number };
-type Budget = { clientId?: string; deadline: number; started: number; calls: number; maxCalls: number;
+type Budget = { clientId?: string; purpose: PilotModelPurpose; deadline: number; started: number; calls: number; maxCalls: number;
   tokens: number; maxTokens: number; controller: AbortController; closed: boolean; steps: Step[] };
 const storage = new AsyncLocalStorage<Budget>();
 const bounded = (name: string, fallback: number, min: number, max: number) => {
@@ -22,14 +23,19 @@ export function assertTurnActive(): void {
 }
 export function currentTurnSignal(): AbortSignal | undefined { return storage.getStore()?.controller.signal; }
 export function currentTurnClientId(): string | undefined { return storage.getStore()?.clientId; }
+export function currentTurnPurpose(): PilotModelPurpose | undefined { return storage.getStore()?.purpose; }
 export function turnBudgetSnapshot() {
   const state = storage.getStore();
   return state ? { calls: state.calls, maxCalls: state.maxCalls, consumedTokens: state.tokens,
     maxTokens: state.maxTokens, elapsedMs: Date.now() - state.started, steps: state.steps.map(step => ({ ...step })) } : undefined;
 }
 
+// A nested turn joins the outer turn, including its allowance purpose: owner-work
+// helpers called from a customer turn (for example triage) count as customer work.
+// Unlabelled turns are treated as owner work so they cannot consume the share
+// that is reserved for customer replies.
 export async function withAgentTurn<T>(run: () => Promise<T>, options: {
-  clientId?: string; timeoutMs?: number; maxCalls?: number; maxTokens?: number;
+  clientId?: string; timeoutMs?: number; maxCalls?: number; maxTokens?: number; purpose?: PilotModelPurpose;
 } = {}): Promise<T> {
   const existing = storage.getStore();
   if (existing) {
@@ -39,7 +45,7 @@ export async function withAgentTurn<T>(run: () => Promise<T>, options: {
   const started = Date.now();
   // Always leave recovery time inside the inbox's 120-second lease.
   const timeout = Math.min(90000, Math.max(1, options.timeoutMs ?? bounded("PRONTO_AGENT_TURN_TIMEOUT_MS", 45000, 1000, 90000)));
-  const state: Budget = { clientId: options.clientId, started, deadline: started + timeout, calls: 0,
+  const state: Budget = { clientId: options.clientId, purpose: options.purpose ?? "owner_work", started, deadline: started + timeout, calls: 0,
     maxCalls: options.maxCalls ?? bounded("PRONTO_AGENT_TURN_MAX_CALLS", 3, 1, 6), tokens: 0,
     maxTokens: options.maxTokens ?? bounded("PRONTO_AGENT_TURN_MAX_TOKENS", 12000, 1000, 64000),
     controller: new AbortController(), closed: false, steps: [] };
@@ -67,7 +73,7 @@ export async function runTurnModelCall<T>(stage: string, inputTokens: number, ou
   try {
     if (state.clientId && process.env.PRONTO_PRIVATE_PILOT_ENABLED === "1") {
       const { reservePilotModelCall } = await import("@/lib/private-pilot");
-      await reservePilotModelCall(state.clientId, reserve);
+      await reservePilotModelCall(state.clientId, reserve, state.purpose);
     }
     const result = await perform({ signal: state.controller.signal, timeoutMs: Math.max(1, state.deadline - Date.now()) });
     assertTurnActive();

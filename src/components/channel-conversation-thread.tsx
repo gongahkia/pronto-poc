@@ -65,6 +65,7 @@ export function ChannelConversationThread({
                   : "rounded-tr-md bg-accent text-white"}`}>
                   <p className="mb-1 text-xs font-semibold opacity-75">{sender}</p>
                   <p className="whitespace-pre-wrap break-words text-sm leading-6"><MessageText text={message.body} fromCustomer={fromCustomer} /></p>
+                  {message.metadata?.receivedWhileDisconnected === true && <p className="mt-1 text-xs opacity-75">Received while Instagram was disconnected · Pronto did not reply</p>}
                   <time dateTime={new Date(message.created_at).toISOString()} className="mt-2 block text-right text-[11px] opacity-70">
                     {formatDateTime(message.created_at)}
                   </time>

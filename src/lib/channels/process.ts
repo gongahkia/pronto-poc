@@ -17,10 +17,9 @@ export type ProcessedInboundMessage = {
 // Webhook routes call this ingestion entry point and return after the DB commit.
 export async function processInboundMessages(
   messages: NormalizedInboundMessage[],
-  context: { requestId?: string } = {},
+  context: { requestId?: string; debounceSeconds?: number } = {},
 ) {
-  void context;
-  return ingestInboundMessages(messages);
+  return ingestInboundMessages(messages, { debounceSeconds: context.debounceSeconds });
 }
 
 // This synchronous helper is kept for local evaluation and tests. It uses the

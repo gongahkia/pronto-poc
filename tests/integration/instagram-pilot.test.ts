@@ -7,7 +7,7 @@ import { configurePrivatePilot, setPilotPaused } from "@/lib/private-pilot";
 import { activateCustomerChannel } from "@/lib/channel-activation";
 import { approveConfiguration, recordChannelActivationEvidence } from "@/lib/managed-approvals";
 import { sendChannelText } from "@/lib/channels/dispatch";
-import { startPilotInstagram, completePilotInstagram, disconnectPilotInstagram, recheckPilotSubscription, expirePilotConnections, pilotInstagramPhoto } from "@/lib/channels/instagram-pilot";
+import { startPilotInstagram, completePilotInstagram, disconnectPilotInstagram, recheckPilotSubscription, expirePilotConnections, pilotInstagramPhoto, pilotConnectionNotice } from "@/lib/channels/instagram-pilot";
 import { decryptChannelCredentials } from "@/lib/channels/credentials";
 import { ingestPilotInstagramPayload } from "@/lib/channels/instagram-pilot-webhook";
 import { POST as webhookPost } from "@/app/api/webhooks/instagram/route";
@@ -121,12 +121,54 @@ suite("private Unified Login and multi-business delivery", () => {
     const rows = (await query("select client_id,channel_id from messages where client_id=any($1::uuid[])", [clients])).rows;
     expect(rows).toHaveLength(2); expect(rows).toContainEqual({ client_id: clients[0], channel_id: first.id }); expect(rows).toContainEqual({ client_id: clients[1], channel_id: second.id });
   });
-  it("disconnect erases saved secrets, rejects cross-tenant access and ignores later DMs", async () => {
+  it("drops DMs for a connected draft that never started replies", async () => {
+    await connect();
+    expect((await ingestPilotInstagramPayload({ object: "instagram", entry: [entry("111")] })).accepted).toBe(0);
+    expect((await query("select id from messages where client_id=$1", [clients[0]])).rowCount).toBe(0);
+  });
+  it("disconnect erases saved secrets, rejects cross-tenant access and stores later DMs without replying", async () => {
     const { channel } = await connect();
     await expect(disconnectPilotInstagram(owners[1], channel.id)).rejects.toThrow();
     await disconnectPilotInstagram(owners[0], channel.id);
     expect((await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[0], channel.id])).rows[0]).toMatchObject({ status: "disabled", encrypted_credentials: null });
-    expect((await ingestPilotInstagramPayload({ object: "instagram", entry: [entry("111")] })).accepted).toBe(0);
+    const send = vi.fn<typeof fetch>(); vi.stubGlobal("fetch", send);
+    expect(await ingestPilotInstagramPayload({ object: "instagram", entry: [entry("111")] })).toMatchObject({ accepted: 1, duplicates: 0 });
+    expect(await ingestPilotInstagramPayload({ object: "instagram", entry: [entry("111")] })).toMatchObject({ accepted: 0, duplicates: 1 });
+    const stored = (await query("select m.body,m.metadata,c.owner_action_required from messages m join conversations c on c.id=m.conversation_id where m.client_id=$1", [clients[0]])).rows;
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ body: "Hours?", owner_action_required: true,
+      metadata: { receivedWhileDisconnected: true, aiPausedAtIngestion: true, connectionState: "disconnected" } });
+    expect((await query("select id from inbound_jobs where client_id=$1", [clients[0]])).rowCount).toBe(0);
+    expect((await query("select id from outbound_messages where client_id=$1", [clients[0]])).rowCount).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+    expect(await pilotConnectionNotice(clients[0])).toContain("Instagram is disconnected");
+    expect(await pilotConnectionNotice(clients[1])).toBeNull();
+  });
+  it("records an expiry warning before the token or data access lapses without changing the channel revision", async () => {
+    const { channel } = await connect();
+    await query("update channels set status='active' where client_id=$1 and id=$2", [clients[0], channel.id]);
+    const before = (await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[0], channel.id])).rows[0];
+    const { encryptedChannelCredentialValues } = await import("@/lib/channels/credentials");
+    const credentials = decryptChannelCredentials(before).credentials;
+    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString(), later = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    const save = async (values: Record<string, unknown>) => {
+      const encrypted = encryptedChannelCredentialValues({ ...credentials, ...values });
+      await query("update channels set encrypted_credentials=$3,credentials_encryption_nonce=$4,credentials_encryption_tag=$5 where client_id=$1 and id=$2",
+        [clients[0], channel.id, encrypted.encryptedCredentials, encrypted.nonce, encrypted.tag]);
+    };
+    const current = async () => (await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[0], channel.id])).rows[0];
+    await save({ tokenExpiresAt: later, dataAccessExpiresAt: soon });
+    await expirePilotConnections();
+    expect((await current()).settings.connectionWarning).toMatchObject({ kind: "data_access", expiresAt: soon });
+    expect((await current()).status).toBe("active");
+    expect((await current()).updated_at).toEqual(before.updated_at);
+    expect(await pilotConnectionNotice(clients[0])).toContain("expires on");
+    await expirePilotConnections();
+    expect((await query("select id from audit_logs where client_id=$1 and action='instagram.expiry_warning'", [clients[0]])).rowCount).toBe(1);
+    await save({ tokenExpiresAt: later, dataAccessExpiresAt: later });
+    await expirePilotConnections();
+    expect((await current()).settings.connectionWarning).toBeUndefined();
+    expect(await pilotConnectionNotice(clients[0])).toBeNull();
   });
   it("lets one verified staging tester use the normal message flow before delivery evidence exists", async () => {
     vi.stubEnv("PRONTO_PILOT_INFERENCE_APPROVED", "1");
@@ -189,6 +231,10 @@ suite("private Unified Login and multi-business delivery", () => {
     await query("update channels set encrypted_credentials=$3,credentials_encryption_nonce=$4,credentials_encryption_tag=$5 where client_id=$1 and id=$2", [clients[1], other.id, encrypted.encryptedCredentials, encrypted.nonce, encrypted.tag]);
     await expirePilotConnections();
     expect((await query<Channel>("select * from channels where client_id=$1 and id=$2", [clients[1], other.id])).rows[0].settings.connectionState).toBe("expired");
+    // A DM to the expired account is kept for the owner and never answered.
+    expect(await ingestPilotInstagramPayload({ object: "instagram", entry: [entry("333", "after-expiry")] })).toMatchObject({ accepted: 1 });
+    expect((await query("select metadata->>'connectionState' state from messages where client_id=$1", [clients[1]])).rows).toEqual([{ state: "expired" }]);
+    expect((await query("select id from inbound_jobs where client_id=$1", [clients[1]])).rowCount).toBe(0);
   });
   it("accepts deauthorisation only when signed by this app", async () => {
     const { channel } = await connect();

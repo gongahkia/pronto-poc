@@ -2,6 +2,8 @@ import { query } from "@/lib/db";
 import { pilotMetaConfig } from "./instagram-unified";
 import { instagramPayloadMatchesChannel, normalizeInstagramPayload } from "./instagram";
 import { processInboundMessages } from "./process";
+import { inboundDebounceSeconds } from "./inbound-coalesce";
+import { receivesWhileDisconnected, storeDisconnectedInboundMessage } from "./inbound-disconnected";
 import { instagramOwnerEchoes, recordNativeOwnerReply } from "@/lib/self-serve/owner-replies";
 import { stagingInstagramTesterAllows, verifyStagingInstagramTester } from "./instagram-staging-test";
 import type { Channel } from "@/lib/types";
@@ -17,8 +19,17 @@ export async function ingestPilotInstagramPayload(payload: Record<string, unknow
     if (!channels.length) continue;
     if (channels.length !== 1) throw new Error("Instagram account routing is ambiguous.");
     const channel = channels[0];
-    if (channel.status !== "active" || channel.settings.connectionState !== "connected") continue;
     const part = { object: "instagram", entry: [entry] };
+    if (channel.status !== "active" || channel.settings.connectionState !== "connected") {
+      // Keep customer text from a channel that can no longer reply; never answer it.
+      if (!receivesWhileDisconnected(channel)) continue;
+      if (!instagramPayloadMatchesChannel(part, entry.id)) throw new Error("Instagram receiving account mismatch.");
+      for (const message of normalizeInstagramPayload(channel.id, part)) {
+        const stored = await storeDisconnectedInboundMessage(message);
+        if (stored.messageId) accepted += 1; else if (stored.duplicate) duplicates += 1;
+      }
+      continue;
+    }
     if (!instagramPayloadMatchesChannel(part, entry.id)) throw new Error("Instagram receiving account mismatch.");
     for (const echo of instagramOwnerEchoes(part, entry.id, config.appId)) {
       if (stagingInstagramTesterAllows(channel, echo.threadId)) await recordNativeOwnerReply(channel, echo);
@@ -31,7 +42,7 @@ export async function ingestPilotInstagramPayload(payload: Record<string, unknow
       if (!senders.has(sender)) senders.set(sender, await verifyStagingInstagramTester(channel, sender));
       if (senders.get(sender)) authorized.push(message);
     }
-    const result = await processInboundMessages(authorized);
+    const result = await processInboundMessages(authorized, { debounceSeconds: inboundDebounceSeconds() });
     accepted += result.accepted; duplicates += result.duplicates;
   }
   return { ok: true, accepted, duplicates };

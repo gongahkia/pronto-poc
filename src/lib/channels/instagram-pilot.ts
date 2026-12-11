@@ -9,6 +9,8 @@ import { isInstagramTokenExpired } from "./instagram";
 import { createInstagramLoginState, verifyInstagramLoginState } from "./instagram-login";
 import { pilotMetaConfig, nonceHash, unifiedAuthorizationUrl, exchangeUnifiedCode, ensureUnifiedSubscription, unifiedGraph } from "./instagram-unified";
 import { instagramPhotoUrl } from "./instagram-profile-data";
+import { receivesWhileDisconnected } from "./inbound-disconnected";
+import { formatDate } from "@/lib/date-format";
 import type { Channel } from "@/lib/types";
 
 export async function pilotInstagramPhoto(channel: Channel, appId?: string) {
@@ -101,7 +103,7 @@ export async function disconnectPilotInstagram(actor: SessionUser, channelId: st
     await invalidateWork(db, actor.clientId!, channelId);
     await db.query("update instagram_oauth_attempts set consumed_at=now() where client_id=$1 and channel_id=$2 and consumed_at is null", [actor.clientId, channelId]);
     await db.query(`update channels set status='disabled',credentials='{}',encrypted_credentials=null,credentials_encryption_nonce=null,
-      credentials_encryption_tag=null,settings=settings||'{"connectionState":"disconnected"}'::jsonb,updated_at=now() where client_id=$1 and id=$2`, [actor.clientId, channelId]);
+      credentials_encryption_tag=null,settings=(settings-'connectionWarning')||'{"connectionState":"disconnected"}'::jsonb,updated_at=now() where client_id=$1 and id=$2`, [actor.clientId, channelId]);
     await db.query("delete from channel_drafts where client_id=$1 and channel_id=$2", [actor.clientId, channelId]);
     await recordAuditLog({ clientId: actor.clientId, actorUserId: actor.userId, action: "instagram.disconnected", targetType: "channel", targetId: channelId }, db);
   });
@@ -131,7 +133,7 @@ export async function disablePilotConnection(clientId: string, channelId: string
     if (!channel || channel.settings.privatePilot !== true) return;
     await invalidateWork(db, clientId, channelId);
     await db.query("update instagram_oauth_attempts set consumed_at=now() where client_id=$1 and channel_id=$2 and consumed_at is null", [clientId, channelId]);
-    await db.query(`update channels set status='disabled',settings=settings||jsonb_build_object('connectionState',$3::text),
+    await db.query(`update channels set status='disabled',settings=(settings-'connectionWarning')||jsonb_build_object('connectionState',$3::text),
       credentials='{}',encrypted_credentials=null,credentials_encryption_nonce=null,credentials_encryption_tag=null,
       last_health_status='degraded',last_outbound_error='Instagram needs reconnection',updated_at=now() where client_id=$1 and id=$2`,
       [clientId, channelId, reason]);
@@ -140,8 +142,56 @@ export async function disablePilotConnection(clientId: string, channelId: string
   });
 }
 
-export async function expirePilotConnections() {
+export type PilotConnectionWarning = { kind: "token" | "data_access"; expiresAt: string };
+
+/** Days before token or data-access expiry at which the owner and operator are warned. */
+export function connectionExpiryWarningDays(): number {
+  const value = Number(process.env.PRONTO_CONNECTION_EXPIRY_WARNING_DAYS);
+  return Number.isFinite(value) && value >= 0 ? Math.min(60, value) : 7;
+}
+
+/** The soonest unexpired token/data-access expiry within the warning window, if any. */
+export function pilotConnectionWarning(channel: Channel, now = Date.now(), days = connectionExpiryWarningDays()): PilotConnectionWarning | null {
+  if (channel.settings.privatePilot !== true || channel.settings.authMode !== "unified_login") return null;
+  const candidates = ([["token", channel.credentials.tokenExpiresAt], ["data_access", channel.credentials.dataAccessExpiresAt]] as const)
+    .flatMap(([kind, value]) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? [{ kind, at: Date.parse(value) }] : [])
+    .filter(({ at }) => at > now && at - now <= days * 86_400_000)
+    .sort((a, b) => a.at - b.at);
+  return candidates[0] ? { kind: candidates[0].kind, expiresAt: new Date(candidates[0].at).toISOString() } : null;
+}
+
+export async function expirePilotConnections(now = Date.now()) {
   if (!privatePilotEnabled()) return;
   const channels = (await query<Channel>("select * from channels where kind='instagram' and status<>'disabled' and settings->>'privatePilot'='true' order by id limit 100")).rows;
-  for (const row of channels) if (isInstagramTokenExpired(decryptChannelCredentials(row))) await disablePilotConnection(row.client_id, row.id, "expired");
+  for (const row of channels) {
+    const channel = decryptChannelCredentials(row);
+    if (isInstagramTokenExpired(channel, now)) { await disablePilotConnection(row.client_id, row.id, "expired"); continue; }
+    await recordPilotConnectionWarning(row, pilotConnectionWarning(channel, now));
+  }
+}
+
+// Leaves updated_at alone: it is the revision that OAuth and subscription checks compare.
+async function recordPilotConnectionWarning(row: Channel, warning: PilotConnectionWarning | null) {
+  const current = row.settings.connectionWarning as Partial<PilotConnectionWarning> | undefined;
+  if (warning ? current?.kind === warning.kind && current.expiresAt === warning.expiresAt : !current) return;
+  await transaction(async db => {
+    const updated = warning
+      ? await db.query(`update channels set settings=settings||jsonb_build_object('connectionWarning',$3::jsonb)
+          where client_id=$1 and id=$2 and status<>'disabled' returning id`, [row.client_id, row.id, { ...warning, recordedAt: new Date().toISOString() }])
+      : await db.query("update channels set settings=settings-'connectionWarning' where client_id=$1 and id=$2 returning id", [row.client_id, row.id]);
+    if (warning && updated.rowCount) await recordAuditLog({ clientId: row.client_id, actorUserId: null, action: "instagram.expiry_warning",
+      targetType: "channel", targetId: row.id, metadata: { kind: warning.kind, expiresAt: warning.expiresAt } }, db);
+  });
+}
+
+/** Owner-facing connection notice for the workspace frame, or null when healthy. */
+export async function pilotConnectionNotice(clientId: string): Promise<string | null> {
+  if (!privatePilotEnabled()) return null;
+  const rows = (await query<Channel>(`select * from channels where client_id=$1 and kind='instagram'
+    and settings->>'privatePilot'='true' order by created_at limit 5`, [clientId])).rows;
+  if (rows.some(receivesWhileDisconnected))
+    return "Instagram is disconnected, so Pronto is not replying. New messages are still saved in Conversations for you to answer in Instagram. Reconnect in Set up Pronto.";
+  const warning = rows.map(row => row.status === "disabled" ? undefined : row.settings.connectionWarning as Partial<PilotConnectionWarning> | undefined)
+    .find(item => typeof item?.expiresAt === "string");
+  return warning ? `Your Instagram connection expires on ${formatDate(warning.expiresAt)}. Reconnect in Set up Pronto to keep replies running.` : null;
 }
