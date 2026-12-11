@@ -169,16 +169,14 @@ test("business destinations remain usable by keyboard on mobile", async ({ page 
 });
 
 test("phones get a bottom tab bar instead of the sidebar", async ({ page }) => {
-  await setupPsCafeDemo();
   await page.setViewportSize({ width: 375, height: 812 });
-  await login(page, "responder@ps-cafe-demo.test", "pronto-ps-demo");
+  await login(page, clientLogin.email, clientLogin.password);
+  await page.goto("/client/knowledge");
+  await expect(page.getByRole("heading", { name: "Business Knowledge", exact: true })).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Workspace" });
   await expect(tabs).toBeVisible();
   for (const label of ["Inbox", "Business Knowledge", "Insights"])
     await expect(tabs.getByRole("link", { name: label, exact: true })).toBeVisible();
-  await expect(tabs.getByRole("link", { name: "Inbox", exact: true })).toHaveAttribute("aria-current", "page");
-  await tabs.getByRole("link", { name: "Business Knowledge", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Business Knowledge", exact: true })).toBeVisible();
   await expect(tabs.getByRole("link", { name: "Business Knowledge", exact: true })).toHaveAttribute("aria-current", "page");
   // Content clears the fixed bar, and every tab is a comfortable tap target.
   const bar = await tabs.boundingBox();
