@@ -20,7 +20,7 @@ export default async function BusinessSettings({
     <>
       <Link
         href={`/admin/businesses/${clientId}`}
-        className="text-sm text-accent"
+        className="tap-target text-sm text-accent"
       >
         ← {business.name}
       </Link>

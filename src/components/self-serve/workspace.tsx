@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import type { Settings } from "@/lib/self-serve/store";
+import { SelfServeMobileNav } from "./mobile-nav";
 import type { SourceProgress } from "@/lib/self-serve/progress";
 export type SourceView = {
   id: string;
@@ -204,6 +205,28 @@ export function SelfServeWorkspace({
       muted: true,
     },
   ];
+  const visibleNav = nav.filter(
+    (item) =>
+      canManageKnowledge ||
+      ["Conversations", "Settings", "Status (dev)", "Service status"].includes(
+        item.label,
+      ),
+  );
+  // Phones: the daily destinations first, as tabs; the rest go under "More".
+  const mobileOrder = ["/client/home", "/client/handovers", "/client/conversations", "/client/rules"];
+  const mobileNav = [
+    ...mobileOrder.flatMap((href) => visibleNav.filter((item) => item.href === href)),
+    ...visibleNav.filter((item) => !mobileOrder.includes(item.href)),
+  ].map(({ href, label, Icon }) => ({
+    href,
+    label,
+    Icon,
+    tabLabel:
+      href === "/client/conversations" ? "Chats" : href === "/client/rules" ? "Rules" : undefined,
+  }));
+  const switchLink = (privatePilot ? showSetupLink : simulatorEnabled)
+    ? { href: privatePilot ? "/client/setup" : "/demo", label: privatePilot ? "Set up Pronto" : "Switch demo view" }
+    : null;
   return (
     <Context.Provider
       value={{ state, name, busy, error, notice, refresh, run, canViewConversations }}
@@ -214,33 +237,25 @@ export function SelfServeWorkspace({
         </a>
         <aside className="ss-sidebar">
           <nav aria-label="Workspace">
-            {nav
-              .filter(
-                (item) =>
-                  canManageKnowledge ||
-                  ["Conversations", "Settings", "Status (dev)", "Service status"].includes(
-                    item.label,
-                  ),
-              )
-              .map(({ href, label, Icon, muted }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className={muted ? "ss-nav-muted" : undefined}
-                  aria-current={path.startsWith(href) ? "page" : undefined}
-                >
-                  <Icon size={17} />
-                  {label}
-                </Link>
-              ))}
+            {visibleNav.map(({ href, label, Icon, muted }) => (
+              <Link
+                key={href}
+                href={href}
+                className={muted ? "ss-nav-muted" : undefined}
+                aria-current={path.startsWith(href) ? "page" : undefined}
+              >
+                <Icon size={17} />
+                {label}
+              </Link>
+            ))}
           </nav>
-          {(privatePilot ? showSetupLink : simulatorEnabled) && (
-            <Link className="ss-switch" href={privatePilot ? "/client/setup" : "/demo"}>
-              {privatePilot ? "Set up Pronto" : "Switch demo view"}{" "}
-              <ArrowRight size={14} />
+          {switchLink && (
+            <Link className="ss-switch" href={switchLink.href}>
+              {switchLink.label} <ArrowRight size={14} />
             </Link>
           )}
         </aside>
+        <SelfServeMobileNav items={mobileNav} extra={switchLink} />
         <main id="workspace-content" className="ss-main">
           {connectionNotice && (
             <div className="ss-feedback ss-warning" role="status">

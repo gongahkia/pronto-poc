@@ -168,6 +168,54 @@ test("business destinations remain usable by keyboard on mobile", async ({ page 
   }
 });
 
+test("phones get a bottom tab bar instead of the sidebar", async ({ page }) => {
+  await setupPsCafeDemo();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await login(page, "responder@ps-cafe-demo.test", "pronto-ps-demo");
+  const tabs = page.getByRole("navigation", { name: "Workspace" });
+  await expect(tabs).toBeVisible();
+  for (const label of ["Inbox", "Business Knowledge", "Insights"])
+    await expect(tabs.getByRole("link", { name: label, exact: true })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Inbox", exact: true })).toHaveAttribute("aria-current", "page");
+  await tabs.getByRole("link", { name: "Business Knowledge", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Business Knowledge", exact: true })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Business Knowledge", exact: true })).toHaveAttribute("aria-current", "page");
+  // Content clears the fixed bar, and every tab is a comfortable tap target.
+  const bar = await tabs.boundingBox();
+  expect(bar && bar.y + bar.height).toBeLessThanOrEqual(812);
+  for (const item of await tabs.locator(".bottom-nav-item").all())
+    expect((await item.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  const padding = await page.locator("#main-content").evaluate((main) => parseFloat(getComputedStyle(main).paddingBottom));
+  expect(padding).toBeGreaterThanOrEqual(bar?.height ?? 0);
+  await tabs.getByRole("button", { name: "Account, workspace and usage" }).click();
+  await expect(page.getByRole("dialog", { name: "Workspace & usage" })).toBeVisible();
+  await page.getByRole("button", { name: "Close workspace menu" }).click();
+  await expectNoHorizontalOverflow(page);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(tabs).toBeHidden();
+});
+
+test("operators get the admin tab bar on phones", async ({ page }) => {
+  test.skip(process.env.PRONTO_PRIVATE_PILOT_ENABLED !== "1", "The admin console needs the private pilot.");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await login(page, operatorLogin.email, operatorLogin.password);
+  await page.goto("/admin");
+  const tabs = page.getByRole("navigation", { name: "Admin" });
+  for (const label of ["Overview", "Businesses", "Work", "Security"])
+    await expect(tabs.getByRole("link", { name: label, exact: true })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+  await expectNoHorizontalOverflow(page);
+  await tabs.getByRole("button", { name: "Search commands and businesses" }).click();
+  await expect(page.getByRole("combobox", { name: "Search commands and businesses" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await tabs.getByRole("link", { name: "Security", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Security", exact: true })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Security", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(tabs).toBeHidden();
+});
+
 test("removed business pages and their navigation links are unavailable", async ({ page }) => {
   await login(page, clientLogin.email, clientLogin.password);
   await expect(page.locator('a[href="/client/channels"],a[href="/client/contact-pronto"],a[href="/client/settings"]')).toHaveCount(0);

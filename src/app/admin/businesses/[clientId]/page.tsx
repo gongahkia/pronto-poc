@@ -27,13 +27,13 @@ export default async function BusinessPage({
   return (
     <>
       <AutoRefresh />
-      <Link href="/admin" className="text-sm text-accent">
+      <Link href="/admin#businesses" className="tap-target text-sm text-accent">
         ← All businesses
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">{business.name}</h1>
-          <p className="mt-1 text-sm text-muted">
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl font-semibold">{business.name}</h1>
+          <p className="mt-1 break-all text-sm text-muted">
             {business.slug} · {business.status}
           </p>
         </div>
@@ -54,7 +54,7 @@ export default async function BusinessPage({
           </Badge>
         </div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
         <Metric
           icon={<Activity size={19} />}
           label="Calls today (UTC)"
@@ -106,26 +106,25 @@ export default async function BusinessPage({
               ? usage.reasoningTokens.toLocaleString()
               : "Unknown"}
           </p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr>
-                  <th>Model</th>
-                  <th>Calls</th>
-                </tr>
-              </thead>
-              <tbody>
-                {usage.models.map((model) => (
-                  <tr key={`${model.provider}/${model.model}`}>
-                    <td className="py-2">
-                      {model.provider} · {model.model}
-                    </td>
-                    <td>{model.calls.toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <dl className="divide-y divide-line border-y border-line text-sm">
+            <div className="flex justify-between gap-3 py-2 text-xs font-medium text-muted">
+              <dt>Model</dt>
+              <dd>Calls</dd>
+            </div>
+            {usage.models.map((model) => (
+              <div
+                key={`${model.provider}/${model.model}`}
+                className="flex justify-between gap-3 py-2"
+              >
+                <dt className="min-w-0 break-words">
+                  {model.provider} · {model.model}
+                </dt>
+                <dd className="shrink-0 tabular-nums">
+                  {model.calls.toLocaleString()}
+                </dd>
+              </div>
+            ))}
+          </dl>
           <p className="text-xs text-muted">
             {usage.providerReportedCalls} measured calls ·{" "}
             {usage.estimatedCalls} estimated calls
@@ -133,10 +132,10 @@ export default async function BusinessPage({
           {usage.breakdown.map((row) => (
             <div
               key={row.purpose}
-              className="flex justify-between gap-3 border-b border-line py-2 text-sm"
+              className="flex flex-col gap-0.5 border-b border-line py-2 text-sm sm:flex-row sm:justify-between sm:gap-3"
             >
               <span>{row.purpose}</span>
-              <span>
+              <span className="text-muted tabular-nums sm:text-foreground">
                 {row.calls} calls · {row.inputTokens.toLocaleString()} in /{" "}
                 {row.outputTokens.toLocaleString()} out
               </span>

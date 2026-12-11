@@ -19,10 +19,10 @@ export function WorkList({
           className="scroll-mt-6 rounded-lg border border-line p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               {!scoped && (
                 <Link
-                  className="font-medium text-accent"
+                  className="tap-target font-medium text-accent"
                   href={`/admin/businesses/${item.client_id}#work-${item.id}`}
                 >
                   {item.client_name}
@@ -116,7 +116,7 @@ export function WorkList({
           )}
           {scoped && item.conversation_id && (
             <details className="mt-3">
-              <summary className="cursor-pointer text-sm text-accent">
+              <summary className="tap-target cursor-pointer text-sm text-accent">
                 Conversation support
               </summary>
               <SupportReader

@@ -81,17 +81,17 @@ export default async function AdminPage({
           className="ui-panel space-y-4 border-warning p-5"
         >
           <h1 className="text-lg font-semibold">Needs attention</h1>
-          <div className="flex flex-wrap gap-4 text-sm text-accent">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-accent lg:gap-y-4">
             {workerNeedsAttention && (
-              <a href="#services">Check processing</a>
+              <a className="tap-target" href="#services">Check processing</a>
             )}
-            {readinessFailing && <a href="#services">Readiness failing</a>}
-            {stopped > 0 && <a href="#stopped">{stopped} stopped jobs</a>}
+            {readinessFailing && <a className="tap-target" href="#services">Readiness failing</a>}
+            {stopped > 0 && <a className="tap-target" href="#stopped">{stopped} stopped jobs</a>}
             {operations.stalledInbound > 0 && (
-              <a href="#work">{operations.stalledInbound} stalled jobs</a>
+              <a className="tap-target" href="#work">{operations.stalledInbound} stalled jobs</a>
             )}
             {operations.unacknowledgedErrors > 0 && (
-              <a href="#errors">
+              <a className="tap-target" href="#errors">
                 {operations.unacknowledgedErrors >= 25
                   ? "25+"
                   : operations.unacknowledgedErrors}{" "}
@@ -99,7 +99,7 @@ export default async function AdminPage({
               </a>
             )}
             {work.some((w) => w.kind === "source" && w.status === "failed") && (
-              <a href="#work">Failed uploads</a>
+              <a className="tap-target" href="#work">Failed uploads</a>
             )}
             {connections
               .filter(
@@ -116,6 +116,7 @@ export default async function AdminPage({
               )
               .map((c) => (
                 <Link
+                  className="tap-target"
                   key={c.id}
                   href={`/admin/businesses/${c.client_id}#channel-${c.id}`}
                 >
@@ -128,6 +129,7 @@ export default async function AdminPage({
               .filter((i) => i.status === "failed")
               .map((i) => (
                 <Link
+                  className="tap-target"
                   key={i.client_id}
                   href={`/admin/businesses/${i.client_id}#work`}
                 >
@@ -137,7 +139,7 @@ export default async function AdminPage({
           </div>
         </section>
       )}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <a href="#queued">
           <Metric label="Queued work" value={queued} />
         </a>
@@ -147,6 +149,7 @@ export default async function AdminPage({
         <a href={operations.errors.length ? "#errors" : "#services"}>
           <Metric
             label="Unacknowledged errors"
+            shortLabel="New errors"
             value={
               operations.unacknowledgedErrors >= 25
                 ? "25+"
@@ -165,7 +168,7 @@ export default async function AdminPage({
           <ServicesTable rows={services.rows} checkedAt={services.checkedAt} />
         </Panel>
       </section>
-      <Panel title="Businesses" actions={<OnboardBusinessButton/>}>
+      <Panel id="businesses" title="Businesses" actions={<OnboardBusinessButton/>}>
         <form method="get" className="flex gap-2">
           <label className="sr-only" htmlFor="business-search">
             Search businesses
@@ -227,7 +230,7 @@ export default async function AdminPage({
         {businesses.length === 0 && (
           <p className="py-5 text-sm text-muted">No businesses found.</p>
         )}
-        <div className="flex gap-5 text-sm text-accent">
+        <div className="flex gap-5 text-sm text-accent [&>a]:tap-target">
           {page > 1 && (
             <Link href={`/admin?q=${encodeURIComponent(q)}&page=${page - 1}`}>
               Previous
@@ -285,13 +288,13 @@ export default async function AdminPage({
                 </p>
                 {error.clientId && (
                   <Link
-                    className="text-accent"
+                    className="tap-target text-accent"
                     href={`/admin/businesses/${error.clientId}#work`}
                   >
                     Affected business
                   </Link>
                 )}
-                <p className="font-mono text-xs text-muted">{error.id}</p>
+                <p className="break-all font-mono text-xs text-muted">{error.id}</p>
               </div>
             ))}
           </Panel>

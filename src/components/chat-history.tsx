@@ -12,7 +12,7 @@ export function ChatHistory({ children, lastMessageId }: { children: ReactNode; 
     }
   }, [lastMessageId]);
 
-  return <div ref={container} className="max-h-[36rem] min-h-[28rem] overflow-y-auto p-4 sm:p-5"
+  return <div ref={container} className="max-h-[60dvh] min-h-[12rem] overflow-y-auto p-4 sm:max-h-[36rem] sm:min-h-[28rem] sm:p-5"
     onScroll={event => {
       const element = event.currentTarget;
       followLatest.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;

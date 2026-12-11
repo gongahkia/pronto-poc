@@ -50,7 +50,7 @@ export function AnalyticsDashboard({data}:{data:AnalyticsData}) {
    <p className="mt-1 text-sm text-muted">Understand customer needs, spot patterns and improve your replies.</p></div>
    <div className="flex flex-wrap gap-2" aria-label="Analysis period">{[7,30,90].map(days=><Link key={days} href={`/client/analytics?period=${days}`} aria-current={data.days===days?'page':undefined}
     className={`${data.days===days?'ui-primary-button':'ui-button'} px-3 py-2 text-sm`}>{days} days</Link>)}</div></div>
-  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
    <Metric icon={<MessageSquare size={17}/>} title="Conversations" value={number(data.totals.conversations)} detail={`${number(data.totals.customerMessages)} customer messages`}/>
    <Metric icon={<CheckCheck size={17}/>} title="Assistant completed" value={number(data.totals.assistantCompleted)} detail={data.totals.conversations?`${Math.round(data.totals.assistantCompleted/data.totals.conversations*100)}% of active conversations`:'No conversations yet'}/>
    <Metric icon={<GitBranch size={17}/>} title="Needs your team" value={number(data.totals.needsTeam)} detail="Currently awaiting human review"/>
@@ -116,7 +116,7 @@ export function AnalyticsDashboard({data}:{data:AnalyticsData}) {
   <p className="text-xs leading-5 text-muted">Last {data.days} calendar days, in UTC. Assistant completed means the current enquiry has a delivered assistant reply and no pending customer message or team handoff. It does not imply customer-confirmed resolution.</p>
  </div>;
 }
-function Metric({icon,title,value,detail}:{icon:ReactNode;title:string;value:string;detail:string}){return <section className="ui-panel p-5"><h2 className="flex items-center gap-2 text-sm font-medium text-muted"><span className="text-accent" aria-hidden="true">{icon}</span>{title}</h2><p className="mt-3 text-3xl font-semibold tabular-nums">{value}</p><p className="mt-2 text-xs leading-5 text-muted">{detail}</p></section>;}
+function Metric({icon,title,value,detail}:{icon:ReactNode;title:string;value:string;detail:string}){return <section className="ui-panel min-w-0 p-4 sm:p-5"><h2 className="flex items-start gap-2 text-sm font-medium text-muted"><span className="mt-0.5 text-accent" aria-hidden="true">{icon}</span>{title}</h2><p className="mt-2 text-2xl font-semibold tabular-nums sm:mt-3 sm:text-3xl">{value}</p><p className="mt-2 text-xs leading-5 text-muted">{detail}</p></section>;}
 function EvidenceButton({ids,show}:{ids:string[];show:(ids:string[])=>void}){return <button type="button" onClick={()=>show(ids)} className="inline-flex items-center gap-1 text-xs text-accent">{ids.length} supporting conversation{ids.length===1?'':'s'}<ArrowRight size={13} aria-hidden="true"/></button>;}
 function HandoffReasons({handoffs}:{handoffs:AnalyticsData['handoffs']}){return <section className="ui-panel p-5"><h2 className="font-semibold">Handoff drivers</h2><p className="mt-1 text-xs leading-5 text-muted">Recorded reasons for bringing in your team during this period.</p><div className="mt-4 divide-y divide-line">{handoffs.map(row=><div key={row.reason} className="flex justify-between gap-3 py-2 text-sm"><span>{human(row.reason)}</span><span className="tabular-nums">{row.count}</span></div>)}{!handoffs.length&&<p className="text-sm text-muted">No handoffs recorded in this period.</p>}</div></section>;}
 function ActivityChart({data}:{data:AnalyticsData}){
