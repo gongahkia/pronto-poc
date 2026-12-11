@@ -3,7 +3,7 @@ import { useEffect,useId,useRef,useState,type ReactNode } from 'react';
 import { BrainCircuit,ChevronDown,Download,MessageSquare,RefreshCw,X } from 'lucide-react';
 import type { UsageSummary } from '@/lib/analytics/types';
 const number=(value:number)=>value.toLocaleString('en-SG');
-export function WorkspaceMenu({name,email,children,className}:{name:string;email:string;children:ReactNode;className:string}) {
+export function WorkspaceMenu({name,email,children,className,chevron=true,label='Open workspace and usage'}:{name:string;email:string;children:ReactNode;className:string;chevron?:boolean;label?:string}) {
  const dialog=useRef<HTMLDialogElement>(null);const heading=useId();const [open,setOpen]=useState(false);
  const [month,setMonth]=useState(()=>new Date().toISOString().slice(0,7));const [version,setVersion]=useState(0);
  const [data,setData]=useState<UsageSummary|null>(null);const [loading,setLoading]=useState(false);const [error,setError]=useState('');
@@ -17,8 +17,8 @@ export function WorkspaceMenu({name,email,children,className}:{name:string;email
   void load();return()=>abort.abort();
  },[month,open,version]);
  return <>
-  <button type="button" aria-label="Open workspace and usage" aria-haspopup="dialog" className={className}
-   onClick={()=>{dialog.current?.showModal();setOpen(true);}}>{children}<ChevronDown size={15} className="ml-auto shrink-0 text-muted" aria-hidden="true"/></button>
+  <button type="button" aria-label={label} aria-haspopup="dialog" aria-expanded={open} className={className}
+   onClick={()=>{dialog.current?.showModal();setOpen(true);}}>{children}{chevron&&<ChevronDown size={15} className="ml-auto shrink-0 text-muted" aria-hidden="true"/>}</button>
   <dialog ref={dialog} aria-labelledby={heading} onClose={()=>setOpen(false)} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close();}}
    className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-2xl overflow-y-auto rounded-xl border border-line bg-panel p-0 text-foreground shadow-xl backdrop:bg-black/35">
    <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-panel p-5">

@@ -273,7 +273,7 @@ a:focus-visible {
     border-radius: 8px;
     background: var(--accent);
     color: white;
-    padding: 0.5rem 0.75rem;
+    padding: 0.75rem 1rem;
     font-weight: 600;
   }
 
@@ -459,5 +459,122 @@ input, textarea {
   }
   :is(.ui-button, .ui-primary-button, .ui-danger-button, .ss-primary, .ss-secondary):active {
     scale: none !important;
+  }
+}
+
+/* Mobile tab bar (see src/components/bottom-nav.tsx). */
+:root {
+  --bottom-nav-height: 3.75rem;
+}
+
+.bottom-nav {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-shadow: 0 -1px 12px color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+
+.bottom-nav .bottom-nav-item {
+  display: flex;
+  width: 100%;
+  min-height: var(--bottom-nav-height);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  padding: 0.375rem 0.25rem;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+}
+
+.bottom-nav-item:hover {
+  color: var(--foreground);
+}
+
+.bottom-nav-icon {
+  display: flex;
+  height: 1.75rem;
+  width: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  transition: background-color 140ms ease-out;
+}
+
+.bottom-nav-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bottom-nav-item[aria-current="page"],
+.bottom-nav-item[aria-expanded="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.bottom-nav-item[aria-current="page"] .bottom-nav-icon,
+.bottom-nav-item[aria-expanded="true"] .bottom-nav-icon {
+  background: var(--accent-soft);
+}
+
+.bottom-nav-item[aria-current="page"] svg {
+  stroke-width: 2.4;
+}
+
+/* Space for the tab bar; reset where the desktop navigation takes over. */
+@utility pb-bottom-nav {
+  padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 1.5rem);
+}
+
+/* Touch-sized controls and no iOS focus zoom on phones and tablets. */
+@media (max-width: 1023px), (pointer: coarse) {
+  button:not([role="switch"]),
+  .ui-button,
+  .ui-primary-button,
+  .ui-danger-button {
+    min-height: 44px;
+  }
+
+  button:not([role="switch"]) {
+    min-width: 44px;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Keep in-page anchors clear of the sticky mobile headers. */
+@media (max-width: 1023px) {
+  html {
+    scroll-padding-top: 4rem;
+  }
+}
+
+/* Stand-alone text links and summaries: 44px tall on touch layouts. */
+@utility tap-target {
+  @media (max-width: 1023px), (pointer: coarse) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+@layer base {
+  @media (max-width: 1023px), (pointer: coarse) {
+    summary {
+      padding-block: 0.75rem;
+    }
   }
 }

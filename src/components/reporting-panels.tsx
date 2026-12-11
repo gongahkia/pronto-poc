@@ -56,13 +56,13 @@ export function ConversationFilterForm({
   return (
     <Form action={action} className="space-y-3 border-b border-line p-4">
       {filters.sort && <input type="hidden" name="sort" value={filters.sort}/>}
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_12rem_auto]">
-        <div className="relative min-w-0">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 md:grid-cols-[minmax(0,1fr)_12rem_auto]">
+        <div className="relative col-span-2 min-w-0 md:col-span-1">
           <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"/>
           <input name="q" type="search" aria-label="Search conversations" defaultValue={filters.query ?? ""}
             className="ui-input w-full min-w-0 py-2 pl-9 pr-3 text-sm" placeholder="Search customer or message"/>
         </div>
-        <select name="channel" aria-label="Channel" defaultValue={filters.channelKind ?? ""} className="ui-input px-3 py-2 text-sm">
+        <select name="channel" aria-label="Channel" defaultValue={filters.channelKind ?? ""} className="ui-input min-w-0 px-3 py-2 text-sm">
           <option value="">All channels</option>
           {includeSimulator && <option value="console">Customer chat</option>}
           {channelDefinitions.map(channel => <option key={channel.kind} value={channel.kind}>

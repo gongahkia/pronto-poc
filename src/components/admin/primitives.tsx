@@ -23,7 +23,7 @@ export function Panel({
   return (
     <section
       id={id}
-      className="scroll-mt-6 ui-panel min-w-0 space-y-4 p-5 sm:p-6"
+      className="scroll-mt-6 ui-panel min-w-0 space-y-4 p-4 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -55,19 +55,31 @@ export function Badge({
 }
 export function Metric({
   label,
+  shortLabel,
   value,
   detail,
   icon,
 }: {
   label: string;
+  /** Shown instead of label on phones, where three metrics share a row. */
+  shortLabel?: string;
   value: ReactNode;
   detail?: string;
   icon?: ReactNode;
 }) {
   return (
-    <div className="ui-panel p-5">
+    <div className="ui-panel h-full p-3 sm:p-5">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-sm text-muted">{label}</p>
+        <p className="min-w-0 text-xs text-muted sm:text-sm">
+          {shortLabel ? (
+            <>
+              <span className="sm:hidden">{shortLabel}</span>
+              <span className="hidden sm:inline">{label}</span>
+            </>
+          ) : (
+            label
+          )}
+        </p>
         {icon && (
           <span
             aria-hidden="true"
@@ -77,7 +89,7 @@ export function Metric({
           </span>
         )}
       </div>
-      <p className="mt-2 text-2xl font-semibold">{value}</p>
+      <p className="mt-1 text-xl font-semibold sm:mt-2 sm:text-2xl">{value}</p>
       {detail && <p className="mt-2 text-xs text-muted">{detail}</p>}
     </div>
   );

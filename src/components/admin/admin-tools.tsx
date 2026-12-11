@@ -27,6 +27,7 @@ type Command = {
   settings?: boolean;
 };
 const OPEN_ONBOARDING = "pronto:admin-onboarding";
+export const OPEN_ADMIN_SEARCH = "pronto:admin-search";
 export function OnboardBusinessButton() {
   return (
     <button
@@ -95,9 +96,11 @@ export function AdminTools() {
     }
     document.addEventListener("keydown", key);
     window.addEventListener(OPEN_ONBOARDING, startOnboarding);
+    window.addEventListener(OPEN_ADMIN_SEARCH, showPalette);
     return () => {
       document.removeEventListener("keydown", key);
       window.removeEventListener(OPEN_ONBOARDING, startOnboarding);
+      window.removeEventListener(OPEN_ADMIN_SEARCH, showPalette);
     };
   }, []);
   useEffect(() => {
@@ -320,7 +323,7 @@ export function AdminTools() {
               }
             }}
             placeholder="Search commands or businesses…"
-            className="min-w-0 flex-1 bg-transparent py-4 text-sm outline-none"
+            className="min-w-0 flex-1 border-0 bg-transparent py-4 text-sm outline-none focus-visible:outline-none"
           />
           <button
             aria-label="Close command palette"
@@ -382,7 +385,7 @@ export function AdminTools() {
               ? "Searching businesses…"
               : searchError || "Jump to a page or start setup"}
           </span>
-          <span className="inline-flex items-center gap-1">
+          <span className="hidden items-center gap-1 sm:inline-flex">
             <ArrowUp size={12} />
             <ArrowDown size={12} /> Navigate · Enter select · Esc close
           </span>

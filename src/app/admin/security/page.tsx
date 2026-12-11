@@ -22,7 +22,10 @@ export default async function AdminSecurity({
   const state = await getMfaState(actor.userId);
   return (
     <>
-      <h1 className="text-2xl font-semibold">Security</h1>
+      <div>
+        <h1 className="text-2xl font-semibold">Security</h1>
+        <p className="mt-1 text-sm text-muted lg:hidden">Signed in as {actor.name}</p>
+      </div>
       {params.recovery === "1" && (
         <p role="status" className="rounded-lg border border-warning bg-warning-bg p-3 text-sm">
           You signed in with a recovery code ({state.recoveryCodesRemaining} left). Replace your authenticator below.
