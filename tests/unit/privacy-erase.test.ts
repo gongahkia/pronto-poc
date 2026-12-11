@@ -97,13 +97,13 @@ describe("data deletion page", () => {
     const { default: Page } = await import("@/app/(pilot-legal)/data-deletion/page");
     vi.stubEnv("PRONTO_PRIVACY_DELETION_TIMEFRAME", "");
     vi.stubEnv("PRONTO_RETENTION_DAYS", "");
-    const unset = renderToStaticMarkup(Page());
+    const unset = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
     expect(unset).toContain("tell you the expected timeframe when we acknowledge");
     expect(unset).toContain("permanently deletes");
     expect(unset).not.toContain("automatically deletes");
     vi.stubEnv("PRONTO_PRIVACY_DELETION_TIMEFRAME", "30 days");
     vi.stubEnv("PRONTO_RETENTION_DAYS", "180");
-    const configured = renderToStaticMarkup(Page());
+    const configured = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
     expect(configured).toContain("within 30 days of verifying");
     expect(configured).toContain("automatically deletes pilot conversations 180 days after their last message");
   });

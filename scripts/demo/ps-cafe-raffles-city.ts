@@ -152,7 +152,7 @@ export async function setupPsCafeDemo(): Promise<void> {
     }
     const emailCredentials = encryptedChannelCredentialValues({
       provider: "local_smtp", fromAddress: PS_CAFE_DEMO_SUPPORT_ADDRESS,
-    });
+    }, { channelId: PS_CAFE_DEMO_EMAIL_ID });
     await db.query(`update channels set status = $6, credentials = '{}'::jsonb,
       settings = '{"ownerEmail":"operator@ps-cafe-demo.test","ownerNotificationAudience":"operator"}'::jsonb,
       encrypted_credentials = $3, credentials_encryption_nonce = $4,

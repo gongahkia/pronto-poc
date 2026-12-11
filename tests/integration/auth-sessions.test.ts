@@ -108,7 +108,7 @@ suite("session revocation and operator MFA", { timeout: 30_000 }, () => {
     // Enrol: secret generated server-side and stored encrypted, recovery codes stored hashed.
     const started = await beginMfaEnrolment(enrolling);
     const stored = (await query("select * from user_mfa_totp where user_id=$1", [operator.id])).rows[0];
-    expect(stored.pending_secret_encrypted).toMatch(/^v1:/);
+    expect(stored.pending_secret_encrypted).toMatch(/^v2:\{"ciphertext":"pcv2:/);
     expect(JSON.stringify(stored)).not.toContain(started.secret);
     await expect(confirmMfaEnrolment(enrolling, "000000")).rejects.toBeInstanceOf(MfaError);
     const now = Date.now();

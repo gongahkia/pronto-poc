@@ -180,15 +180,35 @@ Configure these exact public HTTPS destinations:
 - OAuth redirect: `/api/client/instagram-unified/callback`
 - App-level Instagram webhook: `/api/webhooks/instagram`
 - Deauthorisation callback: `/api/webhooks/meta/deauthorize`
+- Data deletion request callback: `/api/webhooks/meta/data-deletion` (migration **074**)
 
 Set the app's Privacy Policy URL to `/privacy`. Under User Data Deletion,
-select **Data Deletion Instructions URL** and use `/data-deletion`. Use the
-full public HTTPS URLs and confirm they load in a signed-out session. These
-pages require a private pilot deployment and two configured values:
-`PRONTO_PRIVACY_OPERATOR_NAME` (the approved operating identity) and
-`PRONTO_PRIVACY_CONTACT_EMAIL` (a monitored, public privacy contact).
-Confirm the copy and process below before setting these values. Meta's
-signed deauthorisation callback remains a separate integration.
+select **Data Deletion Request URL** and use `/api/webhooks/meta/data-deletion`.
+If you cannot use the callback, select **Data Deletion Instructions URL** and use
+`/data-deletion`. Use the full public HTTPS URLs and confirm they load in a
+signed-out session. These pages require a private pilot deployment and two
+configured values: `PRONTO_PRIVACY_OPERATOR_NAME` (the approved operating
+identity) and `PRONTO_PRIVACY_CONTACT_EMAIL` (a monitored, public privacy
+contact). Confirm the copy and process below before setting these values.
+
+Both callbacks verify Meta's `signed_request` (HMAC-SHA256 with
+`META_APP_SECRET`). Matching private-pilot Instagram connections are revoked and
+their stored tokens erased. The deletion callback also records a
+`meta_data_deletion_requests` row: a hashed Meta user id and the matched
+businesses and channels. It returns Meta's documented JSON,
+`{"url":"<APP_BASE_URL>/data-deletion?code=<code>","confirmation_code":"<code>"}`.
+The page shows that request's status. Operators complete any remaining deletion
+and set `status` to `completed`.
+
+Meta sends the app-scoped id of the person who removed the app or asked for
+deletion. The connect flow stores the ids it can observe for the token,
+`settings.metaUserIds` (debug_token `user_id` and `/me` `id`), alongside the older
+`settings.metaSystemUserId`. Matching accepts any of these or the connected
+Instagram account id. For business-integration system-user tokens, these may be
+the system user rather than the person, so a **live staging test is still
+required**. Remove the app from a tester's Business Integrations settings and
+request deletion. Confirm that each callback revoked the staging channel. If it
+did not, record the `user_id` Meta sent.
 [Meta data deletion settings](https://developers.facebook.com/documentation/development/create-an-app/app-dashboard/data-deletion-callback)
 
 The authorised owner prepares the self-serve workspace and opens Set up Pronto.

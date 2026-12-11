@@ -1,6 +1,6 @@
 import { recordAuditLog } from "@/lib/audit";
 import { query, transaction, type Queryable } from "@/lib/db";
-import { decryptSecret, encryptSecret } from "@/lib/integrations/credentials";
+import { openSecret, sealSecret, sealedSecretNeedsReseal } from "@/lib/secret-envelope";
 import { checkMfaAttempt, recordMfaSuccess } from "@/lib/login-throttle";
 import { operatorMfaRequired } from "@/lib/mfa-policy";
 import type { SessionUser } from "@/lib/session-token";
@@ -9,8 +9,9 @@ import {
   otpauthUri, verifyTotp,
 } from "@/lib/totp";
 
-// Operator TOTP MFA. The TOTP secret is stored encrypted with PRONTO_SECRETS_KEY (AES-256-GCM, the
-// existing integration-credential helper); recovery codes are stored only as salted hashes.
+// Operator TOTP MFA. The TOTP secret is sealed with the versioned secret envelope (PRONTO_SECRETS_KEY,
+// AES-256-GCM, bound to the user id so it rotates with other secrets); recovery codes are stored only as
+// salted hashes.
 
 export class MfaError extends Error {
   constructor(message: string, readonly code: "required" | "invalid" | "enrolment_required" | "unavailable" = "invalid") {
@@ -21,15 +22,25 @@ export class MfaError extends Error {
 
 export { operatorMfaRequired };
 
-function seal(secret: string): string {
-  const sealed = encryptSecret(secret);
-  return `v1:${sealed.nonce}:${sealed.tag}:${sealed.ciphertext}`;
+/** AES-GCM additional data: an authenticator secret only opens for its own user. */
+export function mfaSecretBinding(userId: string): string {
+  return `mfa:${userId}`;
 }
 
-function unseal(value: string): string {
-  const [version, nonce, tag, ciphertext] = value.split(":");
-  if (version !== "v1" || !nonce || !tag || !ciphertext) throw new MfaError("Stored authenticator is unreadable.", "unavailable");
-  return decryptSecret({ nonce, tag, ciphertext });
+export function sealMfaSecret(secret: string, userId: string): string {
+  return `v2:${JSON.stringify(sealSecret(secret, mfaSecretBinding(userId)))}`;
+}
+
+export function openMfaSecret(value: string, userId: string): string {
+  if (!value.startsWith("v2:")) throw new MfaError("Stored authenticator is unreadable.", "unavailable");
+  const sealed = JSON.parse(value.slice(3)) as { ciphertext: string; nonce: string; tag: string };
+  return openSecret(sealed, mfaSecretBinding(userId)).toString("utf8");
+}
+
+/** True when a stored authenticator secret is not sealed by the current key (see secret re-encryption). */
+export function mfaSecretNeedsReseal(value: string): boolean {
+  if (!value.startsWith("v2:")) return true;
+  return sealedSecretNeedsReseal(JSON.parse(value.slice(3)) as { ciphertext: string }, true);
 }
 
 type TotpRow = {
@@ -54,7 +65,7 @@ export async function getMfaState(userId: string, db: Queryable = { query }): Pr
 
 async function consumeTotp(db: Queryable, userId: string, row: TotpRow, code: string, encrypted: string, nowMs: number): Promise<number | null> {
   const lastUsedStep = row.last_used_step === null ? null : Number(row.last_used_step);
-  const step = verifyTotp(unseal(encrypted), code, { nowMs, lastUsedStep });
+  const step = verifyTotp(openMfaSecret(encrypted, userId), code, { nowMs, lastUsedStep });
   if (step === null) return null;
   // Atomic replay protection: a step can be consumed once, even by concurrent requests.
   const claimed = await db.query(
@@ -123,7 +134,7 @@ export async function beginMfaEnrolment(user: Pick<SessionUser, "userId" | "emai
     `insert into user_mfa_totp(user_id,pending_secret_encrypted,pending_created_at) values($1,$2,now())
      on conflict(user_id) do update set pending_secret_encrypted=excluded.pending_secret_encrypted,
        pending_created_at=now(), updated_at=now()`,
-    [user.userId, seal(secret)],
+    [user.userId, sealMfaSecret(secret, user.userId)],
   );
   await recordAuditLog({
     clientId: null, actorUserId: user.userId, action: "auth.mfa_enrolment_started",
@@ -150,7 +161,7 @@ export async function confirmMfaEnrolment(user: Pick<SessionUser, "userId" | "ro
     if (!row?.pending_secret_encrypted || !row.pending_created_at ||
         nowMs - new Date(row.pending_created_at).getTime() > 30 * 60 * 1000)
       throw new MfaError("Start authenticator setup again; the setup key has expired.", "invalid");
-    const pending = unseal(row.pending_secret_encrypted);
+    const pending = openMfaSecret(row.pending_secret_encrypted, user.userId);
     const step = verifyTotp(pending, code, { nowMs });
     if (step === null) throw new MfaError("That code did not match. Check the device clock and enter the current code.", "invalid");
     await db.query(

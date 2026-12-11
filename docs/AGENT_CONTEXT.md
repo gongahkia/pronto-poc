@@ -82,7 +82,7 @@ Latest agent migration: `054_agent_processing_recovery.sql` adds job failure cod
 - `scripts/migrate.ts`, `scripts/seed.ts`.
 - `scripts/{eval,quality-eval}.ts`, `evals/agent-answer-quality.json`, `tests/evals/answer-quality.test.ts`.
 - `scripts/staging-preflight.ts`.
-- `scripts/encrypt-channel-credentials.ts`.
+- `scripts/reencrypt-secrets.ts` (`pnpm secrets:reencrypt`; see `docs/security/secret-key-rotation.md`).
 - `scripts/retry-outbox.ts`, `scripts/worker.ts`.
 
 ## Conventions
