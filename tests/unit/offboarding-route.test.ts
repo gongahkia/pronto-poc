@@ -35,7 +35,7 @@ describe("operator offboarding route", () => {
   it("audits client data exports", async () => {
     mocks.buildClientOffboardingExport.mockResolvedValueOnce({
       exportedAt: "2026-06-04T00:00:00.000Z",
-      client: { id: "client-1", slug: "north-bridge-nasi" },
+      client: { id: "client-1", slug: "sample-kopitiam" },
       channels: [],
       knowledgeSources: [],
       conversations: [],
@@ -64,12 +64,12 @@ describe("operator offboarding route", () => {
       targetType: "client",
       targetId: "client-1",
       metadata: {
-        slug: "north-bridge-nasi",
+        slug: "sample-kopitiam",
         exportedAt: "2026-06-04T00:00:00.000Z",
       },
     });
     expect(response.headers.get("content-disposition")).toContain(
-      "north-bridge-nasi-offboarding-export.json",
+      "sample-kopitiam-offboarding-export.json",
     );
   });
 });

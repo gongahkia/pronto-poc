@@ -4,7 +4,7 @@ import { buildGroundedAnswerInstructions } from "@/lib/llm/prompt";
 describe("prompt construction", () => {
   it("includes extended brand voice and multilingual few-shot examples", () => {
     const prompt = buildGroundedAnswerInstructions({
-      clientName: "North Bridge Nasi",
+      clientName: "Sample Kopitiam",
       brandVoice: "Warm and concise.",
       brandVoiceDocument: "Use light Singlish only when natural.",
       fewShotExamples: [

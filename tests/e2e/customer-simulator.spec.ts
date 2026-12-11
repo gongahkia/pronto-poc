@@ -126,7 +126,7 @@ test("customer and owner share a durable conversation, independent triage, takeo
 
 test("anonymous and another tenant cannot inject or inspect demo sessions",async({page})=>{
   const anonymous=await page.request.get("/api/demo/customer"); expect(anonymous.status()).toBe(401);
-  await page.goto("/login"); await page.getByLabel("Email",{exact:true}).fill("owner@northbridgenasi.sg");
+  await page.goto("/login"); await page.getByLabel("Email",{exact:true}).fill("owner@sample-kopitiam.test");
   await page.getByLabel("Password",{exact:true}).fill("pronto-client"); await page.getByRole("button",{name:"Sign in",exact:true}).click();
   await expect(page).toHaveURL(/\/client\/inbox$/);
   expect((await page.request.get("/api/demo/customer")).status()).toBe(403);

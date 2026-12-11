@@ -69,12 +69,12 @@ describe("agent guardrails", () => {
   it("detects direct AI disclosure questions", () => {
     const result = evaluateAiDisclosure(
       "Am I talking to a bot or a human?",
-      "North Bridge Nasi",
+      "Sample Kopitiam",
     );
 
     expect(result.shouldDisclose).toBe(true);
     expect(result.answer).toContain("AI assistant");
-    expect(result.answer).toContain("North Bridge Nasi");
+    expect(result.answer).toContain("Sample Kopitiam");
   });
   it.each(["Are you an AI or a real person?", "Are u a bot?", "Is this an AI?"])("recognizes ordinary identity wording: %s", message => {
     expect(evaluateAiDisclosure(message, "Test cafe").shouldDisclose).toBe(true);
@@ -85,17 +85,17 @@ describe("agent guardrails", () => {
   });
 
   it("answers standalone greetings without retrieval", () => {
-    const result = evaluateSmallTalkGreeting("hello?", "North Bridge Nasi");
+    const result = evaluateSmallTalkGreeting("hello?", "Sample Kopitiam");
 
     expect(result.shouldAnswer).toBe(true);
-    expect(result.answer).toContain("North Bridge Nasi");
+    expect(result.answer).toContain("Sample Kopitiam");
     expect(result.answer).toContain("hours");
   });
 
   it("does not treat greeting-prefixed business questions as small talk", () => {
     const result = evaluateSmallTalkGreeting(
       "hello, what time do you open?",
-      "North Bridge Nasi",
+      "Sample Kopitiam",
     );
 
     expect(result.shouldAnswer).toBe(false);

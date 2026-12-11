@@ -10,7 +10,7 @@ const operatorLogin = {
 };
 
 const clientLogin = {
-  email: "owner@northbridgenasi.sg",
+  email: "owner@sample-kopitiam.test",
   password: "pronto-client",
 };
 
@@ -52,14 +52,14 @@ test("seeded operator lands on account details and can inspect the protected por
   await expect(page.getByRole("heading", { name: "Your Pronto account" })).toBeVisible();
   const response = await page.request.get("/api/operator/inspect?view=clients");
   expect(response.status()).toBe(200);
-  expect((await response.json()).clients.some((client: { name: string }) => client.name === "North Bridge Nasi")).toBe(true);
+  expect((await response.json()).clients.some((client: { name: string }) => client.name === "Sample Kopitiam")).toBe(true);
 });
 
 test("operator inspection exposes channel state without provider credentials", async ({ page }) => {
   await login(page, operatorLogin.email, operatorLogin.password);
   await expect(page).toHaveURL(/\/account$/);
   const portfolio = await (await page.request.get("/api/operator/inspect?view=clients")).json();
-  const client = portfolio.clients.find((client: { name: string }) => client.name === "North Bridge Nasi");
+  const client = portfolio.clients.find((client: { name: string }) => client.name === "Sample Kopitiam");
   const response = await page.request.get(`/api/operator/inspect?view=client&clientId=${client.id}`);
   expect(response.status()).toBe(200);
   const details = await response.json();

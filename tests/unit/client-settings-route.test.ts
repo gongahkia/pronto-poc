@@ -28,7 +28,7 @@ describe("client settings route", () => {
 
   it("refuses a legacy direct business-fact edit and leaves customer channels untouched", async () => {
     const form = new FormData();
-    form.set("location", "North Bridge Road");
+    form.set("location", "Tiong Bahru Road");
     form.set("ownerChatId", "12345");
     form.set("ownerPhone", "6590000000");
 

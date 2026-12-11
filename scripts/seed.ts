@@ -24,7 +24,7 @@ const REFUND_SOURCE_ID = "00000000-0000-4000-8000-000000000306";
 const CONVERSATION_ID = "00000000-0000-4000-8000-000000000401";
 
 const fnbKnowledge = `
-North Bridge Nasi is an independent F&B operator in Singapore serving modern nasi lemak bowls and kopi.
+Sample Kopitiam is an independent F&B operator in Singapore serving modern nasi lemak bowls and kopi.
 
 Opening hours:
 Monday to Friday: 11:00 AM to 9:30 PM.
@@ -68,7 +68,7 @@ The agent should not issue refunds, admit fault, or promise compensation.
 const seedKnowledgeSources = [
   {
     id: SOURCE_ID,
-    title: "North Bridge Nasi operating pack",
+    title: "Sample Kopitiam operating pack",
     sourceType: "seed",
     content: fnbKnowledge,
     metadata: { vertical: "fnb", seed: true },
@@ -144,8 +144,10 @@ async function main() {
   await pool.query(
     `
       insert into clients (id, name, slug, vertical, plan_tier, status, business_profile, brand_voice)
-      values ($1, 'North Bridge Nasi', 'north-bridge-nasi', 'fnb', 'trial', 'pilot', $2, $3)
+      values ($1, 'Sample Kopitiam', 'sample-kopitiam', 'fnb', 'trial', 'pilot', $2, $3)
       on conflict (id) do update set
+        name = excluded.name,
+        slug = excluded.slug,
         business_profile = excluded.business_profile,
         brand_voice = excluded.brand_voice,
         updated_at = now()
@@ -153,7 +155,7 @@ async function main() {
     [
       CLIENT_ID,
       {
-        location: "North Bridge Road, Singapore",
+        location: "Tiong Bahru, Singapore",
         ownerName: "Mei",
         notificationPreference: "telegram",
       },
@@ -165,12 +167,14 @@ async function main() {
      select $1, stage from (values ('profile'), ('communications'), ('knowledge'), ('testing'), ('activation')) s(stage)
      on conflict (client_id, stage) do nothing`, [CLIENT_ID]);
 
+  // Keep the fixture owner's id stable if its email changes between seed versions.
+  await pool.query("update users set email = $2 where id = $1 and email <> $2", [CLIENT_USER_ID, "owner@sample-kopitiam.test"]);
   await pool.query(
     `
       insert into users (id, client_id, email, name, role, password_hash)
       values
         ($1, null, 'operator@pronto.sg', 'Pronto Operator', 'operator', $2),
-        ($3, $4, 'owner@northbridgenasi.sg', 'Mei Tan', 'client', $5)
+        ($3, $4, 'owner@sample-kopitiam.test', 'Mei Tan', 'client', $5)
       on conflict (email) do update set password_hash = excluded.password_hash
     `,
     [OPERATOR_ID, operatorHash, CLIENT_USER_ID, CLIENT_ID, clientHash],
@@ -192,7 +196,7 @@ async function main() {
     `,
     [
       CLIENT_ID,
-      "You are the scoped customer-service agent for North Bridge Nasi. Answer only from verified source material. Escalate instead of guessing.",
+      "You are the scoped customer-service agent for Sample Kopitiam. Answer only from verified source material. Escalate instead of guessing.",
       compiledEscalationRules,
     ],
   );
@@ -226,7 +230,7 @@ async function main() {
   await pool.query(
     `
       insert into brand_voice_documents (client_id, title, content, attributes, source_notes)
-      values ($1, 'North Bridge Nasi brand voice guide', $2, $3, $4)
+      values ($1, 'Sample Kopitiam brand voice guide', $2, $3, $4)
       on conflict (client_id) do update set
         title = excluded.title,
         content = excluded.content,
@@ -432,7 +436,7 @@ async function main() {
 
   console.log("Seeded Pronto demo client.");
   console.log("Operator login: operator@pronto.sg / pronto-operator");
-  console.log("Client login: owner@northbridgenasi.sg / pronto-client");
+  console.log("Client login: owner@sample-kopitiam.test / pronto-client");
 
   await pool.end();
 }
