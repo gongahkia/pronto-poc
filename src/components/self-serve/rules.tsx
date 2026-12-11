@@ -15,8 +15,10 @@ import {
 } from "lucide-react";
 import { useWorkspace, api, Header, Badge, type RuleView } from "./workspace";
 import { formatDateTime } from "@/lib/date-format";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 export function BusinessRules() {
   const { state, busy, run } = useWorkspace();
+  const [confirm, confirmDialog] = useConfirmDialog();
   const [adding, setAdding] = useState(!state.sources.length),
     [type, setType] = useState("text"),
     [text, setText] = useState(""),
@@ -60,6 +62,7 @@ export function BusinessRules() {
   }
   return (
     <>
+      {confirmDialog}
       <Header
         title="Business rules"
         description="Add anything that describes how your business works, one source at a time. Pronto reads each source and turns it into rules your agent follows when replying to customers."
@@ -290,11 +293,14 @@ export function BusinessRules() {
                         <button
                           className="ss-text-button ss-danger"
                           disabled={busy}
-                          onClick={() => {
+                          onClick={async () => {
                             if (
-                              confirm(
-                                "Remove this source and its rules? Conversation history will be kept.",
-                              )
+                              await confirm({
+                                title: "Remove source",
+                                message: "Remove this source and its rules? Conversation history will be kept.",
+                                confirmLabel: "Remove source",
+                                tone: "danger",
+                              })
                             )
                               void run(
                                 () =>

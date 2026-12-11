@@ -42,6 +42,7 @@ export default async function BusinessSettings({
               values={{ action: "pause", clientId }}
               label="Pause customer replies"
               confirm="Pause customer replies and suppress queued work for this business?"
+              confirmTone="danger"
             />
           )}
           <details>

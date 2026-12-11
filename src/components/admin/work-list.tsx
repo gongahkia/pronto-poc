@@ -104,6 +104,7 @@ export function WorkList({
                   }}
                   label="Mark not delivered"
                   confirm="Confirm this reply did not arrive? It will not be resent; the business must reply in the native app."
+                  confirmTone="danger"
                 />
               </div>
             ) : null}

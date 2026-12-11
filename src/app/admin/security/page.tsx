@@ -55,6 +55,7 @@ export default async function AdminSecurity({
             values={{ action: "revoke_sessions" }}
             label="Sign out everywhere"
             confirm="Sign this account out of every device?"
+            confirmTone="danger"
           >
             <Field name="email" label="Account email" type="email" />
             <Field name="reason" label="Reason (recorded in the audit log)" />

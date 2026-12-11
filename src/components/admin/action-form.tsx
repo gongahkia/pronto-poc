@@ -1,6 +1,7 @@
 "use client";
 import { useState, type ReactNode, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 export function ActionForm({
   endpoint,
   values = {},
@@ -8,6 +9,7 @@ export function ActionForm({
   label,
   children,
   confirm,
+  confirmTone = "default",
   redirectCreated = false,
   disabled = false,
 }: {
@@ -17,17 +19,20 @@ export function ActionForm({
   label: string;
   children?: ReactNode;
   confirm?: string;
+  confirmTone?: "default" | "danger";
   redirectCreated?: boolean;
   disabled?: boolean;
 }) {
   const router = useRouter();
+  const [askConfirm, confirmDialog] = useConfirmDialog();
   const [pending, setPending] = useState(false),
     [message, setMessage] = useState(""),
     [invitation, setInvitation] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (confirm && !window.confirm(confirm)) return;
     const form = event.currentTarget;
+    if (confirm && !(await askConfirm({ title: label, message: confirm, confirmLabel: label, tone: confirmTone })))
+      return;
     const data = new FormData(form);
     for (const [key, value] of Object.entries(values))
       data.set(key, String(value));
@@ -72,6 +77,7 @@ export function ActionForm({
   }
   return (
     <form onSubmit={submit} className="space-y-3">
+      {confirmDialog}
       <fieldset disabled={pending || disabled} className="min-w-0 space-y-3">
         {children}
         <button
