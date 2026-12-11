@@ -31,7 +31,7 @@ describe("durable inbound entry points", () => {
     fakes.ingestInboundMessages.mockResolvedValue({ ok: true, accepted: 1, duplicates: 0, jobIds: ["job-a"] });
     const result = await processInboundMessages([inbound], { requestId: "request-a" });
     expect(result).toEqual({ ok: true, accepted: 1, duplicates: 0, jobIds: ["job-a"] });
-    expect(fakes.ingestInboundMessages).toHaveBeenCalledWith([inbound]);
+    expect(fakes.ingestInboundMessages).toHaveBeenCalledWith([inbound], { debounceSeconds: undefined });
     expect(fakes.processInboundJob).not.toHaveBeenCalled();
   });
 
