@@ -5,13 +5,13 @@ import type { GenerateAnswerInput, GroundedAnswerDecision } from "@/lib/llm/type
 const mocks = vi.hoisted(() => ({ cached: vi.fn() }));
 vi.mock("@/lib/reservations/availability-cache", () => ({ getCachedChopeAvailability: mocks.cached }));
 const now = new Date("2026-10-26T07:00:00Z");
-const generation: GenerateAnswerInput = { clientId: "tenant-a", clientName: "PS.Cafe", brandVoice: "friendly", promptPreamble: "",
-  responseModel: "test", customerMessage: "Can you make a table reservation for four at Raffles City this Saturday at 7pm?",
+const generation: GenerateAnswerInput = { clientId: "tenant-a", clientName: "Sample Bistro", brandVoice: "friendly", promptPreamble: "",
+  responseModel: "test", customerMessage: "Can you make a table reservation for four at Sample Mall this Saturday at 7pm?",
   recentMessages: [], retrievedChunks: [] };
-const profile = { chopeBooking: { outletId: "raffles-city", url: "https://www.chope.co/singapore-restaurants/restaurant/ps-cafe-raffles-city", verifiedAt: "2026-10-25T00:00:00Z" },
+const profile = { chopeBooking: { outletId: "sample-mall", url: "https://www.chope.co/singapore-restaurants/restaurant/sample-bistro", verifiedAt: "2026-10-25T00:00:00Z" },
   reservationPolicy: { manualHandoffPartySize: 9 } };
 const query = { intent: "booking", outlet: "current", date: "2026-10-31", time: "19:00", partySize: 4, children: 0 };
-const result = { outletId: "raffles-city", date: query.date, partySize: 4, provider: "chope", timezone: "Asia/Singapore",
+const result = { outletId: "sample-mall", date: query.date, partySize: 4, provider: "chope", timezone: "Asia/Singapore",
   status: "available", availableSlots: ["18:00", "19:00", "19:30"], observedAt: now.toISOString() };
 function setup(overrides = {}) {
   const decision: GroundedAnswerDecision = { action: "answer", answer: JSON.stringify({ ...query, ...overrides }), confidence: 1,
@@ -38,7 +38,7 @@ describe("model-planned reservation assistance", () => {
   });
   it("uses model-extracted weekday/time/party in a scoped read and exact prefilled link", async () => {
     const input = setup(); const context = await prepareReservationContext(input);
-    expect(mocks.cached).toHaveBeenCalledWith({ clientId: "tenant-a", outletId: "raffles-city", date: "2026-10-31", partySize: 4 }, input.connector);
+    expect(mocks.cached).toHaveBeenCalledWith({ clientId: "tenant-a", outletId: "sample-mall", date: "2026-10-31", partySize: 4 }, input.connector);
     const url = new URL(context!.allowedUrls.find(url => new URL(url).searchParams.get("time") === "7:00 pm")!);
     expect(Object.fromEntries(url.searchParams)).toEqual({ children: "0", adults: "4", date: "2026-10-31", time: "7:00 pm" });
     expect(context?.metadata).toMatchObject({ observedAt: now.toISOString(), observationId: "observation-a", request: query });

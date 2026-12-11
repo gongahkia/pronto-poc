@@ -12,18 +12,18 @@ import { flushRetryableOutboundMessages } from "@/lib/channels/outbox";
 import { retrieveKnowledge, retrieveKnowledgeText } from "@/lib/knowledge/retrieve";
 import { getFilteredConversations } from "@/lib/reporting";
 import { checkLoginAttempt, recordLoginFailure } from "@/lib/login-throttle";
-import { removePsCafeDemo, setupPsCafeDemo, PS_CAFE_DEMO_RESPONDER_ID } from "../../scripts/demo/ps-cafe-raffles-city";
+import { removeSampleBistroDemo, setupSampleBistroDemo, SAMPLE_BISTRO_DEMO_RESPONDER_ID } from "../../scripts/demo/sample-bistro";
 import type { SessionUser } from "@/lib/auth";
 
 const dbDescribe=process.env.PRONTO_RUN_DB_TESTS==="1"?describe:describe.skip;
-const actor:SessionUser={userId:PS_CAFE_DEMO_RESPONDER_ID,clientId:DEMO_CLIENT_ID,role:"client",name:"Synthetic responder",email:"responder@ps-cafe-demo.test"};
+const actor:SessionUser={userId:SAMPLE_BISTRO_DEMO_RESPONDER_ID,clientId:DEMO_CLIENT_ID,role:"client",name:"Synthetic responder",email:"responder@sample-bistro-demo.test"};
 
 dbDescribe("free-provider demo profiles with explicit fake inference and real isolated PostgreSQL",()=>{
   beforeEach(async()=>{
     vi.stubEnv("PRONTO_CUSTOMER_DEMO_ENABLED","1");
     for(const key of ["GEMINI_API_KEY","GROQ_API_KEY"])vi.stubEnv(key,"synthetic-not-live");
     for(const flag of ["PRONTO_DEMO_REAL_AI_APPROVED","PRONTO_GEMINI_FREE_TIER_CONFIRMED","PRONTO_GROQ_FREE_TIER_CONFIRMED"])vi.stubEnv(flag,"1");
-    await removePsCafeDemo();await setupPsCafeDemo();await setupCustomerSimulator();
+    await removeSampleBistroDemo();await setupSampleBistroDemo();await setupCustomerSimulator();
     vi.spyOn(FreeTierProvider.prototype,"embed").mockImplementation(async texts=>texts.map(text=>deterministicEmbedding(text)));
     vi.spyOn(FreeTierProvider.prototype,"generateGroundedAnswer").mockImplementation(async input=>({
       action:"answer",answer:"Synthetic provider fixture: standard close is 10:00pm daily.",confidence:0.99,
@@ -31,7 +31,7 @@ dbDescribe("free-provider demo profiles with explicit fake inference and real is
       citedChunkIds:[input.retrievedChunks[0].id],actualModel:input.responseModel,providerResponseId:"fixture-response",
       usage:{inputTokens:100,outputTokens:20}}));
   });
-  afterEach(async()=>{vi.restoreAllMocks();vi.unstubAllEnvs();await removePsCafeDemo();});
+  afterEach(async()=>{vi.restoreAllMocks();vi.unstubAllEnvs();await removeSampleBistroDemo();});
   afterAll(async()=>{await getPool().end();});
 
   it.each([['gemini-flash','gemini','gemini-3.8-flash'],['groq-oss','groq','openai/gpt-oss-20b'],['gemini-lite','gemini','gemini-3.5-flash-lite']])("%s pins selection through worker, attribution, grounding and both persisted views",async(choice,provider,model)=>{

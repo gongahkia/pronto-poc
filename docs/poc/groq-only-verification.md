@@ -52,7 +52,7 @@ and unused by this branch; none is presented as a real embedding.
 Retrieval joins active published chunks to the same tenant's sources. It accepts
 retained business-review evidence from existing publication workflows, or the
 exact demo tenant's explicitly curated public-fact sources. The latter are
-Pronto-reviewed synthetic POC facts, **not PS.Cafe business approval**. Pending
+Pronto-reviewed synthetic POC facts, **not Sample Bistro business approval**. Pending
 submissions/drafts, unreviewed legacy sources without retained review evidence,
 archived sources and conflict-marked sources are withheld. Approval/publication
 APIs and permissions are unchanged.
@@ -154,7 +154,7 @@ overwrite existing settings or put values in shell history, Git or browser code.
 Restart both processes with `/tmp/pronto-tranche01/restart-app`.
 **There is no Groq embedding-preparation step.**
 
-For a future acceptance rerun, sign in as the authorized PS.Cafe responder, create a new Groq conversation
+For a future acceptance rerun, sign in as the authorized Sample Bistro responder, create a new Groq conversation
 and ask: “Where is the outlet, and what are its standard opening and closing
 hours?” Verify an external Groq response ID, actual model, returned token usage,
 approved tenant sources/`local_text` provenance, a delivered real-mode response in
@@ -170,8 +170,8 @@ Only one substantive enquiry was sent for external inference:
 
 > What is your address and what are your standard opening and closing hours?
 
-The answer identified 252 North Bridge Road, #03-37, Raffles City Shopping Centre,
-Singapore 179103, standard opening 10am/closing 10pm, and last food orders 9pm,
+The answer identified 8 Example Lane, #02-15, Sample Mall,
+Singapore 000815, standard opening 10am/closing 10pm, and last food orders 9pm,
 using the existing public location/hours source. Conversation:
 `e3668423-5278-4edd-8cbc-722112863407`.
 

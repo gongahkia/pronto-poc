@@ -13,13 +13,13 @@ import { shouldUseMockAi } from "@/lib/env";
 import { gradeQualityTurn, type QualityExpectation } from "@/lib/evals/answer-quality";
 import type { SessionUser } from "@/lib/auth";
 import type { ReservationConnector } from "@/lib/reservations/types";
-import { removePsCafeDemo, setupPsCafeDemo, PS_CAFE_DEMO_RESPONDER_ID, PS_CAFE_CHOPE_URL } from "../../scripts/demo/ps-cafe-raffles-city";
+import { removeSampleBistroDemo, setupSampleBistroDemo, SAMPLE_BISTRO_DEMO_RESPONDER_ID, SAMPLE_BISTRO_CHOPE_URL } from "../../scripts/demo/sample-bistro";
 
 type Extraction = {intent:string;dateOffset?:number;time?:string;partySize?:number};
 type Turn = {customer:string;staffTakeover?:boolean;finishReason?:'length';expectJobStatus?:'failed'|'dead';response:{action:string;answer:string|null;citations:string}; repairResponse?:{action:string;answer:string|null;citations:string};repairKind?:'hours'; expect: Omit<QualityExpectation,"outcome"> & {outcome:string};
   expectContext?:boolean; extraction?:Extraction; http?:{status:number;code?:string};tool?:string};
 type Scenario = {id:string;category:string;turns:Turn[];queuedFuture?:string;sourceInjection?:boolean;reusePrimary?:boolean;socialWithoutKnowledge?:boolean;retryAfterTakeover?:boolean};
-const actor: SessionUser={userId:PS_CAFE_DEMO_RESPONDER_ID,clientId:DEMO_CLIENT_ID,role:"client",name:"Synthetic evaluator",email:"responder@ps-cafe-demo.test"};
+const actor: SessionUser={userId:SAMPLE_BISTRO_DEMO_RESPONDER_ID,clientId:DEMO_CLIENT_ID,role:"client",name:"Synthetic evaluator",email:"responder@sample-bistro-demo.test"};
 const scenarios=corpus.cases as Scenario[];
 const dateOffset=(offset:number)=>{
   const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Singapore",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -33,13 +33,13 @@ describe("answer-quality corpus: real engine and SDK, canned HTTP responses, iso
     vi.stubEnv("PRONTO_CUSTOMER_DEMO_ENABLED","1");vi.stubEnv("GROQ_API_KEY","synthetic-eval-key-never-used-live");
     vi.stubEnv("PRONTO_GROQ_FREE_TIER_CONFIRMED","1");vi.stubEnv("PRONTO_DEMO_REAL_AI_APPROVED","1");
     vi.stubEnv("PRONTO_CHOPE_LIVE_READS","0");vi.stubEnv("CHOPE_LIVE_READ_APPROVED","0");
-    await removePsCafeDemo();await setupPsCafeDemo();await setupCustomerSimulator();
+    await removeSampleBistroDemo();await setupSampleBistroDemo();await setupCustomerSimulator();
     // These invented prices/dates exist only inside this disposable synthetic fixture.
-    const extra=` Synthetic eval facts: Coffee costs S$6. Cake costs S$8. Red Pesto Rigatoni is a vegetarian option. The promotion ends on 2026-12-31. The public booking page is ${PS_CAFE_CHOPE_URL}.`;
+    const extra=` Synthetic eval facts: Coffee costs S$6. Cake costs S$8. Red Pesto Rigatoni is a vegetarian option. The promotion ends on 2026-12-31. The public booking page is ${SAMPLE_BISTRO_CHOPE_URL}.`;
     await getPool().query("update knowledge_sources set content=content||$2 where client_id=$1 and title like '%menu%'",[DEMO_CLIENT_ID,extra]);
     await getPool().query("update knowledge_chunks set content=content||$2 where client_id=$1 and source_id in (select id from knowledge_sources where client_id=$1 and title like '%menu%')",[DEMO_CLIENT_ID,extra]);
   });
-  afterEach(async()=>{vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs();await removePsCafeDemo();});
+  afterEach(async()=>{vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs();await removeSampleBistroDemo();});
   afterAll(async()=>{await getPool().end();});
 
   it.each(scenarios)("$id ($category)",async scenario=>{
@@ -151,7 +151,7 @@ describe("answer-quality corpus: real engine and SDK, canned HTTP responses, iso
       }
       if(turn.repairResponse){expect(calls.length-before).toBe(turn.repairKind==='hours'?2:3);expect(record.steps).toContainEqual(expect.objectContaining({label:turn.repairKind==='hours'?'hours_draft_repaired':'booking_draft_repaired'}));}
       if(turn.tool){
-        expect(read).toHaveBeenLastCalledWith({clientId:DEMO_CLIENT_ID,outletId:"pscaferafflescity1808psc",date:dateOffset(turn.extraction!.dateOffset!),partySize:turn.extraction!.partySize});
+        expect(read).toHaveBeenLastCalledWith({clientId:DEMO_CLIENT_ID,outletId:"samplebistro0815sb",date:dateOffset(turn.extraction!.dateOffset!),partySize:turn.extraction!.partySize});
         const planned=record.steps.find((step:{label:string})=>step.label==="chope_availability_checked")?.detail.request;
         expect(planned).toMatchObject({date:dateOffset(turn.extraction!.dateOffset!),partySize:turn.extraction!.partySize,time:turn.extraction!.time});
       }

@@ -11,19 +11,19 @@ import { updateConversationAction } from "@/lib/conversation-actions";
 import { getFilteredConversations } from "@/lib/reporting";
 import { getServiceStatus } from "@/lib/service-status";
 import { getDemoProcessingStatus } from "@/lib/demo-processing-status";
-import { removePsCafeDemo, setupPsCafeDemo, PS_CAFE_DEMO_RESPONDER_ID } from "../../scripts/demo/ps-cafe-raffles-city";
+import { removeSampleBistroDemo, setupSampleBistroDemo, SAMPLE_BISTRO_DEMO_RESPONDER_ID } from "../../scripts/demo/sample-bistro";
 import { setupCustomerSimulator } from "@/lib/customer-demo-setup";
 import type { SessionUser } from "@/lib/auth";
 const callbacks = vi.hoisted(() => [] as Array<() => Promise<void>>);
 vi.mock("next/server", async original => ({ ...await original<typeof import("next/server")>(), after: (run: () => Promise<void>) => callbacks.push(run) }));
 const dbDescribe = process.env.PRONTO_RUN_DB_TESTS === "1" ? describe : describe.skip;
-const actor: SessionUser = { userId: PS_CAFE_DEMO_RESPONDER_ID, role: "client", clientId: DEMO_CLIENT_ID, name: "Fixture responder", email: "responder@ps-cafe-demo.test" };
+const actor: SessionUser = { userId: SAMPLE_BISTRO_DEMO_RESPONDER_ID, role: "client", clientId: DEMO_CLIENT_ID, name: "Fixture responder", email: "responder@sample-bistro-demo.test" };
 dbDescribe("public demo Instagram transport with real isolated PostgreSQL and fake HTTP", () => {
   let channelId: string, handoff: boolean;
   const accountId = "10001", senderId = "20002", secret = "fixture-meta-secret";
   beforeEach(async () => {
     vi.stubEnv("PRONTO_CUSTOMER_DEMO_ENABLED", "1");vi.stubEnv("PRONTO_DEPLOYMENT_PROFILE", "");
-    await removePsCafeDemo(); await setupPsCafeDemo(); await setupCustomerSimulator();
+    await removeSampleBistroDemo(); await setupSampleBistroDemo(); await setupCustomerSimulator();
     channelId = randomUUID();handoff = false;callbacks.length = 0;
     for (const [key, value] of Object.entries({ PRONTO_DEPLOYMENT_PROFILE: "protected-demo", PRONTO_DEMO_PROCESSING_MODE: "request",
       PRONTO_DEMO_ONLY_DELIVERY: "1", PRONTO_DEMO_INSTAGRAM_ENABLED: "1", PRONTO_DEMO_INSTAGRAM_CHANNEL_ID: channelId,
@@ -51,7 +51,7 @@ dbDescribe("public demo Instagram transport with real isolated PostgreSQL and fa
         }
         const chunkId = JSON.stringify(body.messages).match(/chunk_id=\\?"([^"\\]+)/)?.[1];
         return new Response(JSON.stringify({ id: "fixture-groq", model: "openai/gpt-oss-20b", choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
-          action: handoff ? "escalate" : "answer", answer: handoff ? "Our team will review your refund enquiry." : greeting ? "Hello! How can I help you at PS.Cafe Raffles City?" : "PS.Cafe Raffles City closes at 10:00pm daily.",
+          action: handoff ? "escalate" : "answer", answer: handoff ? "Our team will review your refund enquiry." : greeting ? "Hello! How can I help you at Sample Bistro?" : "Sample Bistro closes at 10:00pm daily.",
           confidence: 0.99, reasonCode: handoff ? "complaint_or_refund" : "grounded_answer", reasonDetail: "Explicit fake provider fixture.", citedChunkIds: handoff || greeting ? [] : [chunkId],
         }) } }], usage: { prompt_tokens: 100, completion_tokens: 30 } }), { headers: { "Content-Type": "application/json" } });
       }
@@ -62,7 +62,7 @@ dbDescribe("public demo Instagram transport with real isolated PostgreSQL and fa
       throw new Error("Unexpected fixture network request");
     }));
   });
-  afterEach(async () => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();callbacks.length = 0;await removePsCafeDemo(); });
+  afterEach(async () => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();callbacks.length = 0;await removeSampleBistroDemo(); });
   afterAll(async () => { await getPool().end(); });
   const request = (id = "fixture-incoming", sender = senderId, text = "What time do you close today?", timestamp = Date.now()) => {
     const raw = JSON.stringify({ object: "instagram", entry: [{ id: accountId, messaging: [{ sender: { id: sender }, recipient: { id: accountId },
@@ -104,7 +104,7 @@ dbDescribe("public demo Instagram transport with real isolated PostgreSQL and fa
     const replies = (await getPool().query("select id,body,metadata from messages where client_id=$1 and channel_id=$2 and sender_role='agent' order by created_at", [DEMO_CLIENT_ID, channelId])).rows;
     expect(replies).toHaveLength(2);
     expect(replies[0].body).toContain("10:00pm");
-    expect(replies[1].body).toBe("Hello! How can I help you at PS.Cafe Raffles City?");
+    expect(replies[1].body).toBe("Hello! How can I help you at Sample Bistro?");
     expect(replies[1].metadata.citedChunkIds).toEqual([]);
     const trace = (await getPool().query("select steps from agent_traces where client_id=$1 and agent_message_id=$2", [DEMO_CLIENT_ID, replies[1].id])).rows[0];
     expect(trace.steps.find((step: { label: string }) => step.label === "conversation_context").detail.historyMessageIds).toHaveLength(history);

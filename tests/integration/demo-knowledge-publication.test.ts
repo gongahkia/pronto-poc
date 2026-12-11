@@ -17,13 +17,13 @@ import { FreeTierProvider } from "@/lib/llm/free-providers";
 import { OpenAiProvider } from "@/lib/llm/openai";
 import { deterministicEmbedding } from "@/lib/llm/mock";
 import {
-  setupPsCafeDemo, removePsCafeDemo, PS_CAFE_DEMO_RESPONDER_ID, PS_CAFE_DEMO_APPROVER_ID,
-} from "../../scripts/demo/ps-cafe-raffles-city";
+  setupSampleBistroDemo, removeSampleBistroDemo, SAMPLE_BISTRO_DEMO_RESPONDER_ID, SAMPLE_BISTRO_DEMO_APPROVER_ID,
+} from "../../scripts/demo/sample-bistro";
 
 const dbDescribe = process.env.PRONTO_RUN_DB_TESTS === "1" ? describe : describe.skip;
-const staff: SessionUser = { userId: PS_CAFE_DEMO_RESPONDER_ID, clientId: DEMO_CLIENT_ID,
-  role: "client", name: "Synthetic responder", email: "responder@ps-cafe-demo.test" };
-const approver: SessionUser = { ...staff, userId: PS_CAFE_DEMO_APPROVER_ID, email: "approver@ps-cafe-demo.test" };
+const staff: SessionUser = { userId: SAMPLE_BISTRO_DEMO_RESPONDER_ID, clientId: DEMO_CLIENT_ID,
+  role: "client", name: "Synthetic responder", email: "responder@sample-bistro-demo.test" };
+const approver: SessionUser = { ...staff, userId: SAMPLE_BISTRO_DEMO_APPROVER_ID, email: "approver@sample-bistro-demo.test" };
 const content = "Guests may borrow a violet umbrella from the front desk.";
 
 dbDescribe("Groq-only knowledge publication with real isolated PostgreSQL", () => {
@@ -34,8 +34,8 @@ dbDescribe("Groq-only knowledge publication with real isolated PostgreSQL", () =
       email: `${randomUUID()}@operator.test` };
     vi.stubEnv("PRONTO_CUSTOMER_DEMO_ENABLED", "1");
     vi.stubEnv("PRONTO_SECRETS_KEY", "synthetic-test-secrets-material-more-than-32-chars");
-    await removePsCafeDemo();
-    await setupPsCafeDemo();
+    await removeSampleBistroDemo();
+    await setupSampleBistroDemo();
     await setupCustomerSimulator();
     // Hosted fixtures explicitly retain this marker. Do not alter a real demo DB.
     await getPool().query(`update knowledge_sources set metadata = metadata || '{"approvedByRestaurant":false}'::jsonb
@@ -55,7 +55,7 @@ dbDescribe("Groq-only knowledge publication with real isolated PostgreSQL", () =
   afterEach(async () => {
     vi.restoreAllMocks();
     try {
-      await removePsCafeDemo();
+      await removeSampleBistroDemo();
       await getPool().query("delete from users where id=$1", [operator.userId]);
     } finally { vi.unstubAllEnvs(); }
   });

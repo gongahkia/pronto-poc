@@ -16,7 +16,7 @@ import {processInboundJob} from '@/lib/channels/inbox-worker';
 import {FreeTierProvider,freeProviderApiKey} from '@/lib/llm/free-providers';
 import {withAiExecutionProfile} from '@/lib/llm/execution-mode';
 import {flushRetryableOutboundMessages} from '@/lib/channels/outbox';
-import original from '../../config/demo-businesses/ps-cafe.json';
+import original from '../../config/demo-businesses/sample-bistro.json';
 import example from '../../config/demo-businesses/example-business.json';
 
 const dbDescribe=process.env.PRONTO_RUN_DB_TESTS==='1'?describe:describe.skip;
@@ -79,7 +79,7 @@ dbDescribe('separate saved demo businesses',()=>{
   expect(chunks.length).toBeGreaterThan(0);
   expect(chunks.every(chunk=>chunk.client_id===second.identity.clientId)).toBe(true);
   expect(chunks.map(chunk=>chunk.content).join(' ')).toContain('7:00am');
-  expect(chunks.map(chunk=>chunk.content).join(' ')).not.toContain('PS.Cafe');
+  expect(chunks.map(chunk=>chunk.content).join(' ')).not.toContain('Sample Bistro');
   expect(await retrieveKnowledgeText(first.identity.clientId,'opening hours')).toEqual([]);
   const job=await sendDemoMessage(guestB,{sessionId:chatB.id,requestId:randomUUID(),text:'What are your opening hours?'});
   expect(await processInboundJob({jobId:job.jobId})).toMatchObject({outcome:'answered'});

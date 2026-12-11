@@ -1,9 +1,9 @@
 From: Demo Customer <customer@example.test>
-To: support@ps-cafe-demo.test
+To: support@sample-bistro-demo.test
 Date: Mon, 12 Oct 2026 12:15:00 +0800
-Message-ID: <ps-cafe-escalation-followup-1@example.test>
-In-Reply-To: <ps-cafe-escalation-1@example.test>
-References: <ps-cafe-escalation-1@example.test>
+Message-ID: <sample-bistro-escalation-followup-1@example.test>
+In-Reply-To: <sample-bistro-escalation-1@example.test>
+References: <sample-bistro-escalation-1@example.test>
 Subject: Re: Question for the team
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

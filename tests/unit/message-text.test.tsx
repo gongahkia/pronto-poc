@@ -4,7 +4,7 @@ import { MessageText } from "@/components/message-text";
 import { plainMessageText } from "@/lib/message-text";
 describe("plain chat replies", () => {
  it("removes provider formatting without losing the address", () => {
-  expect(plainMessageText("252 North Bridge Road, <strong>#03-37</strong>, Singapore 179103.")).toBe("252 North Bridge Road, #03-37, Singapore 179103.");
+  expect(plainMessageText("8 Example Lane, <strong>#02-15</strong>, Singapore 000815.")).toBe("8 Example Lane, #02-15, Singapore 000815.");
  });
  it("discards executable HTML and keeps readable paragraph breaks", () => {
   const text=plainMessageText('<p>Hello</p><script>alert(1)</script><p><b>Goodbye</b><img src=x onerror=alert(2)></p>');
@@ -13,7 +13,7 @@ describe("plain chat replies", () => {
   expect(html).not.toContain("<script"); expect(html).not.toContain("<img");
  });
  it("links a prefilled Chope URL with intact parameters and trims sentence punctuation", () => {
-  const url="https://www.chope.co/singapore-restaurants/restaurant/ps-cafe-raffles-city?adults=4&time=7%3A00+pm";
+  const url="https://www.chope.co/singapore-restaurants/restaurant/sample-bistro?adults=4&time=7%3A00+pm";
   const html=renderToStaticMarkup(<MessageText text={`Book here: ${url}.`}/>);
   expect(html).toContain(`href="${url.replace(/&/g,"&amp;")}"`); expect(html).toContain('rel="noopener noreferrer"');
  });

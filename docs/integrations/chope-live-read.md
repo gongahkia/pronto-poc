@@ -1,8 +1,8 @@
 # Chope availability in real-model conversations
 
-## Current PS.Cafe prototype (26 October 2026)
+## Current Sample Bistro prototype (26 October 2026)
 
-The local PS.Cafe prototype now connects real-model booking enquiries to the existing read-only Chope browser connector. Both local web and worker launch environments enable `PRONTO_CHOPE_LIVE_READS=1` and `CHOPE_LIVE_READ_APPROVED=1`; the PS.Cafe tenant's matching `business_profile.chopeAvailability` mapping is enabled. This follows the user's request to check public availability and return a useful Chope booking link.
+The local Sample Bistro prototype now connects real-model booking enquiries to the existing read-only Chope browser connector. Both local web and worker launch environments enable `PRONTO_CHOPE_LIVE_READS=1` and `CHOPE_LIVE_READ_APPROVED=1`; the Sample Bistro tenant's matching `business_profile.chopeAvailability` mapping is enabled. This follows the user's request to check public availability and return a useful Chope booking link.
 
 The selected real model extracts the date, preferred time, total party size and outlet from the current message and recent conversation. Relative weekdays use an explicit Singapore calendar. Extracted dates are validated against explicit dates and weekdays; one model repair is allowed, and a repeated mismatch becomes an unanswered date rather than a lookup for the wrong day. Missing details remain missing. The tool does not ask the model to invent availability.
 
@@ -51,8 +51,8 @@ This explicit diagnostic performs one authorized read and prints JSON. It intent
 
 ```sh
 CHOPE_LIVE_READ_APPROVED=1 PRONTO_CHOPE_LIVE_READS=1 \
-  pnpm chope:live-read demo-tenant pscaferafflescity1808psc \
-  https://www.chope.co/singapore-restaurants/restaurant/ps-cafe-raffles-city \
+  pnpm chope:live-read demo-tenant samplebistro0815sb \
+  https://www.chope.co/singapore-restaurants/restaurant/sample-bistro \
   2026-10-31 19:00 4
 ```
 

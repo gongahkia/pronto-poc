@@ -13,7 +13,7 @@ Owner changes publish without operator approval after automated validation and c
 ## Brand Commitments
 The user-provided Pronto Self-Serve Wireframes HTML governs layout and visual identity. The self-serve build brief governs logic. Correct previews that imply unsupported booking mutations or unverified policies.
 ## Evidence on Hand
-User-provided wireframe and brief in Downloads; extracted review assets under ignored output/playwright/self-serve-review. Current shared demonstration is PS.Cafe Raffles City, with Groq inference and scoped Instagram testing.
+User-provided wireframe and brief in Downloads; extracted review assets under ignored output/playwright/self-serve-review. Current shared demonstration is Sample Bistro, with Groq inference and scoped Instagram testing.
 ## Product Principles
 - Configuration is business-scoped, versioned and auditable.
 - Style cannot confer authority or establish business facts.

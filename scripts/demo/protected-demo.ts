@@ -13,7 +13,7 @@ import { assertSavedDemoWorkspaces } from "../../src/lib/demo-business-preflight
 import { demoBusinessScope, LEGACY_DEMO_SCOPE } from "../../src/lib/demo-business";
 import { chunkText } from "../../src/lib/knowledge/chunk";
 import { recordAuditLog } from "../../src/lib/audit";
-import { psCafeDemoSources } from "../demo/ps-cafe-raffles-city";
+import { sampleBistroDemoSources } from "../demo/sample-bistro";
 
 const accountSchema = z.object({ id: z.string().uuid(), email: z.string().email().regex(/\.(test|invalid)$/i),
   name: z.string().min(1).max(100), role: z.enum(["client","operator"]), password: z.string().min(16).max(256)
@@ -21,7 +21,7 @@ const accountSchema = z.object({ id: z.string().uuid(), email: z.string().email(
 
 async function bootstrap(path: string) {
   if (JSON.stringify(demoBusinessScope()) !== JSON.stringify(LEGACY_DEMO_SCOPE))
-    throw new Error("Legacy bootstrap only supports the original PS.Cafe profile; use demo:business prepare for saved businesses.");
+    throw new Error("Legacy bootstrap only supports the original Sample Bistro profile; use demo:business prepare for saved businesses.");
   const settings = protectedDemoConfiguration();
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   let accounts: z.infer<typeof accountSchema>[];
@@ -41,9 +41,9 @@ async function bootstrap(path: string) {
     const existing = await db.query<{ count: number }>("select ((select count(*) from clients)+(select count(*) from users))::int as count");
     if (existing.rows[0].count !== 0) throw new Error("Bootstrap requires a new, empty protected-demo database. Existing accounts/data will not be overwritten.");
     await db.query(`insert into clients(id,name,slug,vertical,status,brand_voice,business_profile)
-      values($1,'PS.Cafe Raffles City',$2,'fnb','pilot',$3,$4::jsonb)`,
+      values($1,'Sample Bistro',$2,'fnb','pilot',$3,$4::jsonb)`,
       [DEMO_CLIENT_ID,DEMO_SLUG,"Unofficial demonstration voice: concise, courteous, honest about uncertainty.",
-        JSON.stringify({ demoSeed: "ps-cafe-raffles-city-v1", timezone: "Asia/Singapore", approvedByRestaurant: false,
+        JSON.stringify({ demoSeed: "sample-bistro-v1", timezone: "Asia/Singapore", approvedByRestaurant: false,
           chopeAvailability: { enabled: false }, reservationPolicy: { directBooking: false, liveAvailability: false } })]);
     for (const [index,account] of accounts.entries()) {
       await db.query("insert into users(id,client_id,email,name,role,password_hash) values($1,$2,$3,$4,$5,$6)",
@@ -55,7 +55,7 @@ async function bootstrap(path: string) {
       values($1,'Unofficial synthetic POC. Answer from the supplied public outlet facts only. Do not confirm bookings, prices or allergy suitability.',0.05)`,[DEMO_CLIENT_ID]);
     await db.query(`insert into channels(id,client_id,kind,name,status,settings)
       values($1,$2,'console','Simulated Instagram DM','active','{"transport":"customer_simulator"}'::jsonb)`,[DEMO_CHANNEL_ID,DEMO_CLIENT_ID]);
-    for (const source of psCafeDemoSources) {
+    for (const source of sampleBistroDemoSources) {
       const metadata = { demoSeed: true, sourceUrl: source.url, reviewStatus: source.reviewStatus,
         approvedByRestaurant: false, bootstrapFixture: true };
       await db.query(`insert into knowledge_sources(id,client_id,title,source_type,content,metadata)
@@ -68,7 +68,7 @@ async function bootstrap(path: string) {
     }
     await recordAuditLog({clientId:DEMO_CLIENT_ID,actorUserId:accounts.find(a=>a.role==="operator")!.id,
       action:"demo.protected_bootstrapped",targetType:"client",targetId:DEMO_CLIENT_ID,
-      metadata:{databaseId:settings.databaseId,sourceCount:psCafeDemoSources.length,syntheticOnly:true}},db);
+      metadata:{databaseId:settings.databaseId,sourceCount:sampleBistroDemoSources.length,syntheticOnly:true}},db);
   });
 }
 

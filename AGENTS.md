@@ -37,7 +37,7 @@ below were moved from that README so they remain available to coding agents.
   focused cases only; no full 200-case rerun followed. Preserve that distinction.
   Genuine Groq acceptance and external-channel checks remain separate.
 - Use a separate marked disposable regression database for `pnpm eval`: its
-  PS.Cafe fixture setup removes existing conversations. Saved live evaluation
+  Sample Bistro fixture setup removes existing conversations. Saved live evaluation
   conversations use port 55433; regression used port 55434. Never infer database
   disposability from the port alone or run reset/seed commands on hosted data.
 - Stop the local worker during fixture batches. Local services were stopped at
@@ -55,7 +55,7 @@ below were moved from that README so they remain available to coding agents.
   verified database, exact channel/tester scope and all existing history/feedback.
   Link visitors can view these test conversations. The earlier separate hosted
   workspace and its receive-only probe are historical setup, not the new target.
-- The real demonstration outlet is PS.Cafe Raffles City, not Raffles Place.
+- The fixture business is the fictional Sample Bistro (Sample Mall outlet, not Example Plaza). Never put a real business's name, address, contact details or listing IDs in fixtures, evals or tests.
   Chope is read-only: never claim to create/confirm/cancel a booking or process
   a payment/refund. Live reads require the documented approval flags, exact
   approved outlet mapping and Chromium. Local Chope success does not imply the
@@ -104,7 +104,7 @@ Instagram customer profile display requires migration **064**. Names, handles an
 Saved demo businesses use `config/demo-businesses/*.json` and `pnpm demo:business`
 for offline plans, non-destructive preparation and activation plans. Migration
 062 is required for a new saved business. The active client/channel/slug/seed are
-server configuration resolved through `demoBusinessScope()`, with PS.Cafe as the
+server configuration resolved through `demoBusinessScope()`, with Sample Bistro as the
 legacy default. Apply all four settings together and restart; this is not a
 zero-downtime switch. Keep history, sessions, source approvals and credentials
 bound to their original business. Instagram does not follow a switch implicitly.

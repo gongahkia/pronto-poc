@@ -1,7 +1,7 @@
 import {z} from 'zod';
 
 export const LEGACY_DEMO_SCOPE = {clientId:'00000000-0000-4000-8000-00000000a101',
- channelId:'00000000-0000-4000-8000-00000000a106',slug:'ps-cafe-raffles-city-demo',seed:'ps-cafe-raffles-city-v1'} as const;
+ channelId:'00000000-0000-4000-8000-00000000a106',slug:'sample-bistro-demo',seed:'sample-bistro-v1'} as const;
 const identitySchema=z.object({clientId:z.uuid().transform(id=>id.toLowerCase()),channelId:z.uuid().transform(id=>id.toLowerCase()),
  slug:z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/),seed:z.string().regex(/^[a-z0-9][a-z0-9_-]{0,99}$/)})
  .refine(value=>value.clientId!==value.channelId,'Business and console channel identities must differ.');
@@ -28,7 +28,7 @@ export function businessPresentation(client:{name:string;business_profile?:Recor
  if(!configured.success)throw new Error('Business presentation settings are invalid.');
  const name=client.name.replace(/\s+\((?:unofficial )?demo\)$/,'');
  const legacy=profile.demoSeed===LEGACY_DEMO_SCOPE.seed;
- return demoPresentationSchema.parse({name,assistantLabel:legacy?'PS.Cafe assistant':`${name} assistant`,
-  description:'Business enquiries',logoPath:legacy?'/brands/ps-cafe-logo.webp':null,
+ return demoPresentationSchema.parse({name,assistantLabel:legacy?'Sample Bistro assistant':`${name} assistant`,
+  description:'Business enquiries',logoPath:null,
   ...(legacy?{description:'Restaurant enquiries'}:{}),...configured.data});
 }

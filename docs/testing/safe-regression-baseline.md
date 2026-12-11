@@ -104,7 +104,7 @@ Tranche A adds DB-backed authority, onboarding, approval, staff-notification
 and portfolio-filter tests in `tests/integration/managed-operations.test.ts`.
 Apply versioned migrations 034 and 035 to the verified disposable database
 before running these tests. The new permission grants are deliberately empty
-after migration; the local PS.Cafe email fixture and provider mocks still use
+after migration; the local Sample Bistro email fixture and provider mocks still use
 the existing worker and network guard. See [managed operations](../ops/managed-operations.md).
 
 Tranche B requires migrations `036_business_interaction.sql` and
@@ -114,7 +114,7 @@ orphaning suggestion audit history. `tests/integration/business-interaction.test
 covers tenant isolation, revision-bound correction review, private-test and
 operator publication gates, independent policy authority, command expiry,
 replay, revocation, and honest business delivery labels. The browser suite
-exercises the four client destinations and the local PS.Cafe synthetic staff
+exercises the four client destinations and the local Sample Bistro synthetic staff
 flow. `pnpm test:e2e:local-mail` also runs the browser claim/reply/release
 flow against loopback Mailpit; start the local-mail Compose profile first.
 The ordinary browser command skips only that Mailpit-dependent case.

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { getPool } from "../../src/lib/db";
-import { setupPsCafeDemo, PS_CAFE_DEMO_CLIENT_ID } from "../../scripts/demo/ps-cafe-raffles-city";
+import { setupSampleBistroDemo, SAMPLE_BISTRO_DEMO_CLIENT_ID } from "../../scripts/demo/sample-bistro";
 import { setupCustomerSimulator } from "../../src/lib/customer-demo-setup";
 
 // The existing local-mail browser profile runs Next in development mode. The
@@ -11,7 +11,7 @@ test.skip(!enabled,"Requires the opt-in, marked local customer-demo environment.
 let worker: ChildProcess | undefined;
 test.beforeAll(async()=>{
   if(!enabled)return;
-  await setupPsCafeDemo(); await setupCustomerSimulator();
+  await setupSampleBistroDemo(); await setupCustomerSimulator();
   worker=spawn("pnpm",["demo:customer:worker"],{cwd:process.cwd(),detached:true,stdio:"ignore",
     env:{...process.env,PRONTO_WORKER_OUTBOX_INTERVAL_MS:"1000"}});
 });
@@ -30,7 +30,7 @@ test.beforeEach(async({page})=>{
 });
 async function login(page:Page){
   const response=await page.request.post('/api/auth/login',{headers:{origin:new URL(process.env.PLAYWRIGHT_BASE_URL??'http://localhost:3000').origin},
-    form:{email:'responder@ps-cafe-demo.test',password:'pronto-ps-demo'},maxRedirects:0});
+    form:{email:'responder@sample-bistro-demo.test',password:'pronto-ps-demo'},maxRedirects:0});
   expect(response.status()).toBe(303);
   await page.goto('/client/inbox');
 }
@@ -56,7 +56,7 @@ test("unconfigured models stay visible and disabled with no mock or configured-p
   }
   await expect(mode.locator('option[value="mock"],option[value="configured"]')).toHaveCount(0);
   await expect(page.getByRole("button",{name:"New conversation",exact:true})).toBeDisabled();
-  await expect(page.getByLabel("Message PS.Cafe Raffles City")).toBeDisabled();
+  await expect(page.getByLabel("Message Sample Bistro")).toBeDisabled();
   expect((await page.request.post("/api/demo/customer",{headers:{origin:new URL(page.url()).origin},
     data:{action:"create",mode:"real",choice:"groq-oss"}})).status()).toBe(503);
 });
@@ -74,10 +74,10 @@ test("customer and owner share a durable conversation, independent triage, takeo
   test.setTimeout(120_000);
   await login(page); await page.goto("/demo/customer");
   await startRealConversation(page);
-  const input=page.getByLabel("Message PS.Cafe Raffles City"); await expect(input).toBeEnabled();
+  const input=page.getByLabel("Message Sample Bistro"); await expect(input).toBeEnabled();
   await input.fill("What time do you close today?"); await page.getByRole("button",{name:"Send message",exact:true}).click();
   await expect(page.getByLabel("Message history")).toContainText("10:00pm",{timeout:25000});
-  await expect(page.getByLabel("Message history").getByText("PS.Cafe assistant",{exact:true})).toBeVisible();
+  await expect(page.getByLabel("Message history").getByText("Sample Bistro assistant",{exact:true})).toBeVisible();
   const state=await(await page.request.get("/api/demo/customer")).json();
   const conversationId=state.sessions[0].conversation_id;
   const owner=await page.context().newPage(); await owner.goto("/demo");
@@ -100,10 +100,10 @@ test("customer and owner share a durable conversation, independent triage, takeo
   await expect(page.getByText(/assistant is paused/)).toHaveCount(0);
   await input.fill("Please have a team member reply."); await page.getByRole("button",{name:"Send message",exact:true}).click();
   await expect.poll(async()=>{
-    const jobs=await getPool().query("select status from inbound_jobs where client_id=$1 and conversation_id=$2 order by sequence desc limit 1",[PS_CAFE_DEMO_CLIENT_ID,conversationId]);
+    const jobs=await getPool().query("select status from inbound_jobs where client_id=$1 and conversation_id=$2 order by sequence desc limit 1",[SAMPLE_BISTRO_DEMO_CLIENT_ID,conversationId]);
     return jobs.rows[0]?.status;
   }).toBe("skipped");
-  await expect(page.getByLabel("Message history").getByText("PS.Cafe assistant",{exact:true})).toHaveCount(1);
+  await expect(page.getByLabel("Message history").getByText("Sample Bistro assistant",{exact:true})).toHaveCount(1);
   await owner.bringToFront(); await owner.reload();
   await owner.getByPlaceholder("Write the reply the customer will receive").fill("Our team will help with your request.");
   await owner.getByRole("button",{name:"Send reply and resolve",exact:true}).click();
@@ -115,7 +115,7 @@ test("customer and owner share a durable conversation, independent triage, takeo
   await page.bringToFront();
   await expect(input).toBeEnabled();
   await input.fill("What time do you close tomorrow?"); await page.getByRole("button",{name:"Send message",exact:true}).click();
-  await expect(page.getByLabel("Message history").getByText("PS.Cafe assistant",{exact:true})).toHaveCount(2,{timeout:25000});
+  await expect(page.getByLabel("Message history").getByText("Sample Bistro assistant",{exact:true})).toHaveCount(2,{timeout:25000});
   await startRealConversation(page);
   await expect(input).toBeEnabled();
   await input.fill("My order has a missing item and I want a refund."); await page.getByRole("button",{name:"Send message",exact:true}).click();

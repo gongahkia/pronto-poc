@@ -83,7 +83,7 @@ children=0&adults=2&date=2026-10-26&time=10%3A15+am
 This example describes encoding, not current inventory. Midnight/noon and minutes
 are converted to the observed lower-case 12-hour display format. Party size maps
 to adults and children is zero; explicit child-group enquiries use the existing
-human path. Validation preserves the existing 1–20 integer range and PS.Cafe's
+human path. Validation preserves the existing 1–20 integer range and Sample Bistro's
 separate large-group handoff threshold. Party sizes two/four have earlier listing
 evidence; arbitrary party-size/provider acceptance is not claimed.
 
@@ -127,7 +127,7 @@ trials on 25 October 2026, each starting with zero cookies:
 | `nondefault-url-results.json`, attempt 1 | 26 October 2026 | 10:15am | 2 | 0 |
 | `nondefault-url-results.json`, attempt 2 | 26 October 2026 | 10:15am | 4 | 0 |
 
-The visible restaurant ID was `pscaferafflescity1808psc`. The saved listing script
+The visible restaurant ID was `samplebistro0815sb`. The saved listing script
 contains `formatDateQuery`, `formatTimeQuery` and `formatPeopleQuery`, confirming
 that these query keys came from Chope's own listing code. The saved screenshots
 and JSON show visible control retention. They do not prove final booking input
@@ -208,7 +208,7 @@ demo database on 55433 is not used for fixture removal/reset.
 |---|---|
 | `pnpm test` | 387 passed, 93 skipped, zero failed; 92 files |
 | `pnpm exec vitest run tests/unit/chope-listing-links.test.ts tests/unit/chope-connector.test.ts tests/unit/chope-browser.test.ts tests/unit/chope-browser-read.test.ts` | 102 passed, zero failed/skipped |
-| `/tmp/pronto-tranche00/test-run env PRONTO_RUN_DB_TESTS=1 pnpm exec vitest run tests/integration/chope-listing-flow.test.ts tests/integration/ps-cafe-demo.test.ts tests/integration/customer-simulator.test.ts` | 27 passed, including four new connected-link scenarios |
+| `/tmp/pronto-tranche00/test-run env PRONTO_RUN_DB_TESTS=1 pnpm exec vitest run tests/integration/chope-listing-flow.test.ts tests/integration/sample-bistro-demo.test.ts tests/integration/customer-simulator.test.ts` | 27 passed, including four new connected-link scenarios |
 | `pnpm typecheck` | PASS |
 | `pnpm lint` | PASS |
 | Guarded isolated `pnpm build` | PASS |

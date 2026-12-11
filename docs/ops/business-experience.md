@@ -1,6 +1,6 @@
 # Business experience (Tranche B)
 
-Pronto's business workspace handles conversations, knowledge, reply preferences and Insights. Operator administration uses protected APIs and the authenticated CLI; the former operator frontend has been removed. Real customers do not need Pronto accounts; the synthetic customer simulator requires an invited demo account. The PS.Cafe Raffles City tenant is an internal demonstration, not an official restaurant account.
+Pronto's business workspace handles conversations, knowledge, reply preferences and Insights. Operator administration uses protected APIs and the authenticated CLI; the former operator frontend has been removed. Real customers do not need Pronto accounts; the synthetic customer simulator requires an invited demo account. The Sample Bistro tenant is an internal demonstration, not an official restaurant account.
 
 ## Business navigation
 
@@ -49,7 +49,7 @@ approval identity is no longer available and the correction fails closed. A
 current authorized reviewer must review a new proposal. Existing audit records
 follow the application's user-deletion retention rules.
 
-The PS.Cafe 5:30pm versus 6:00pm weekend reservation cutoff conflict remains unresolved. A synthetic proposal may describe the conflict, but the demo must not treat either cutoff as the restaurant's approved fact.
+The Sample Bistro 5:30pm versus 6:00pm weekend reservation cutoff conflict remains unresolved. A synthetic proposal may describe the conflict, but the demo must not treat either cutoff as the restaurant's approved fact.
 
 ## Local staff interaction
 
@@ -71,7 +71,7 @@ The existing versioned policy API and authorized operator workflow retain respon
 
 ## Local verification
 
-Follow [safe regression baseline](../testing/safe-regression-baseline.md) for the marked database and guarded environment. Then run `pnpm test:db`, `pnpm test:local-mail` (with Mailpit), `pnpm lint`, `pnpm typecheck`, guarded `pnpm build`, and `pnpm test:e2e`. The [PS.Cafe demo guide](../demos/local-mvp.md) lists synthetic staff identities and the Mailpit handoff. These checks verify local behavior only; Meta messaging and real business staff command delivery remain blocked pending provider setup and authorization.
+Follow [safe regression baseline](../testing/safe-regression-baseline.md) for the marked database and guarded environment. Then run `pnpm test:db`, `pnpm test:local-mail` (with Mailpit), `pnpm lint`, `pnpm typecheck`, guarded `pnpm build`, and `pnpm test:e2e`. The [Sample Bistro demo guide](../demos/local-mvp.md) lists synthetic staff identities and the Mailpit handoff. These checks verify local behavior only; Meta messaging and real business staff command delivery remain blocked pending provider setup and authorization.
 
 ## Reply style and team handoff
 

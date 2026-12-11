@@ -59,8 +59,8 @@ observed; unrelated builds in other projects were left alone.
 
 - Customer: <http://localhost:3000/demo/customer>.
 - Business inbox: <http://localhost:3000/client/inbox>.
-- Sign-in: <http://localhost:3000/login>; use the authorized PS.Cafe responder
-  `responder@ps-cafe-demo.test` from [the local fixture guide](../demos/ps-cafe-raffles-city.md).
+- Sign-in: <http://localhost:3000/login>; use the authorized Sample Bistro responder
+  `responder@sample-bistro-demo.test` from [the local fixture guide](../demos/sample-bistro.md).
   Passwords are not repeated here. Select **Mock** while real credentials are absent.
 - Mailpit: <http://localhost:8025>; local SMTP 1025.
 - Health: <http://localhost:3000/api/health>; readiness:
@@ -99,7 +99,7 @@ and absent from the effective running web/worker environments. The owned optiona
 `/tmp/pronto-tranche01/real-ai.env` file does not exist; neither process has
 `PRONTO_DEMO_REAL_AI_APPROVED=1`.
 
-The PS.Cafe tenant config selects OpenAI `gpt-5.5` and OpenAI
+The Sample Bistro tenant config selects OpenAI `gpt-5.5` and OpenAI
 `text-embedding-3-small`. These are configuration values, not provider/model
 entitlement evidence. Its three current nonarchived knowledge chunks have no real
 `embeddingProvider` provenance. The embedding-model column alone does not make
@@ -176,7 +176,7 @@ Automated test wrappers remain isolated, mocked and network guarded.
 
 Create **one new Real AI conversation**, then ask a substantive question such as:
 “What are your usual opening and closing times, when are last food orders, and
-where is the Raffles City outlet? Please distinguish public-holiday uncertainty.”
+where is the Sample Mall outlet? Please distinguish public-holiday uncertainty.”
 Avoid a greeting, booking request or escalation-only policy branch as inference
 proof. Verify all of:
 
@@ -202,7 +202,7 @@ Main-stack evidence: `/tmp/pronto-tranche03/runtime.json`, screenshots under
 `/tmp/pronto-tranche03/logs/evidence.json`.
 
 The synthetic session was `98f963b2-6583-4753-9d0d-556c038a19ae`, conversation
-`16a043c5-e799-4b8c-bc5f-a7ccb4fefd3b` in the PS.Cafe demo tenant.
+`16a043c5-e799-4b8c-bc5f-a7ccb4fefd3b` in the Sample Bistro demo tenant.
 
 | Scenario exercised now | Actual result |
 |---|---|
@@ -363,8 +363,8 @@ The running stack is Next 16.4.0/React 19.2.4/TypeScript on Node 24.21.0, native
 PostgreSQL 18.6 with pgvector 0.8.0, durable PostgreSQL inbox/outbox, a separate
 background worker and local Mailpit. It remains in tmux `pronto-local`, web
 localhost:3000 and Mailpit localhost:8025. Customer `/demo/customer` and business
-`/client/inbox` share persisted tenant conversation state. An authorized PS.Cafe
-Raffles City demo responder successfully sent a mock enquiry, saw the tenant RAG
+`/client/inbox` share persisted tenant conversation state. An authorized Sample Bistro
+Sample Mall demo responder successfully sent a mock enquiry, saw the tenant RAG
 answer, navigated to the real inbox, took over, replied manually, saw that reply
 on the customer tab and explicitly released to AI. Operators receive an explicit
 account-switching explanation and are denied business mutations; there is no

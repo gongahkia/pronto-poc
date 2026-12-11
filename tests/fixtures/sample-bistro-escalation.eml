@@ -1,7 +1,7 @@
 From: Demo Customer <customer@example.test>
-To: support@ps-cafe-demo.test
+To: support@sample-bistro-demo.test
 Date: Mon, 12 Oct 2026 12:05:00 +0800
-Message-ID: <ps-cafe-escalation-1@example.test>
+Message-ID: <sample-bistro-escalation-1@example.test>
 Subject: Question for the team
 MIME-Version: 1.0
 Content-Type: multipart/mixed; boundary="demo-boundary"

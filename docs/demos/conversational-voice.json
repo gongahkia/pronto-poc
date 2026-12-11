@@ -9,7 +9,7 @@
     "promptMode": "custom",
     "approvedByRestaurant": false
   },
-  "sourceNotes": "User-requested conversational voice for the shared Pronto demo; not PS.Cafe's official brand voice. Example facts remain subject to published knowledge at runtime.",
+  "sourceNotes": "User-requested conversational voice for the shared Pronto demo; not Sample Bistro's official brand voice. Example facts remain subject to published knowledge at runtime.",
   "examples": [
     {
       "customerMessage": "Hi there",

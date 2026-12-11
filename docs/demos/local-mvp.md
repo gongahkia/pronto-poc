@@ -1,8 +1,8 @@
-# PS.Cafe Raffles City local MVP
+# Sample Bistro local MVP
 
-This is an **internal Pronto demo**, not a PS.Cafe messaging account. The
+This is an **internal Pronto demo**, not a Sample Bistro messaging account. The
 restaurant facts and unapproved demo voice are described in
-[the outlet guide](ps-cafe-raffles-city.md). No Meta or Chope call is made by
+[the outlet guide](sample-bistro.md). No Meta or Chope call is made by
 the commands below. The Chope reader stays disabled; booking requests use the
 verified outlet link or handoff. Reservation creation is unsupported.
 
@@ -28,7 +28,7 @@ pnpm test:db:verify
 Use your marked database's actual loopback port in place of `55433`.
 Then run `pnpm migrate:test` if needed, `pnpm seed:test`,
 `docker compose --profile local-mail up -d mailpit`, then
-`pnpm demo:ps-cafe:remove` and `pnpm demo:ps-cafe:setup` for a fresh run.
+`pnpm demo:sample-bistro:remove` and `pnpm demo:sample-bistro:setup` for a fresh run.
 Mailpit listens only on loopback SMTP `1025` and
 web UI [http://127.0.0.1:8025](http://127.0.0.1:8025). It needs no domain,
 paid account or external SMTP credentials. In separate terminals run
@@ -38,24 +38,24 @@ test database before starting and forces mock AI.
 Submit a simulated inbound customer email:
 
 ```sh
-pnpm demo:email:inject tests/fixtures/ps-cafe-hours.eml
-pnpm demo:email:inject tests/fixtures/ps-cafe-booking.eml
-pnpm demo:email:inject tests/fixtures/ps-cafe-escalation.eml
-pnpm demo:email:inject tests/fixtures/ps-cafe-escalation-followup.eml
+pnpm demo:email:inject tests/fixtures/sample-bistro-hours.eml
+pnpm demo:email:inject tests/fixtures/sample-bistro-booking.eml
+pnpm demo:email:inject tests/fixtures/sample-bistro-escalation.eml
+pnpm demo:email:inject tests/fixtures/sample-bistro-escalation-followup.eml
 ```
 
 The injector parses RFC822/MIME, checks the configured support recipient,
 then commits the normalized message and job. The worker uses the existing
 agent/RAG and outbox; the reply appears in Mailpit. The injector does **not**
 receive mail from an external mailbox. For another enquiry, create a local
-`.eml` file addressed to `support@ps-cafe-demo.test` with a fresh `Message-ID`.
+`.eml` file addressed to `support@sample-bistro-demo.test` with a fresh `Message-ID`.
 Injecting the same fixture twice deliberately returns a duplicate and creates
 no second job.
 The booking request uses the configured Chope link fallback; no live
 availability is invented. The attachment-only message demonstrates handoff;
 Mailpit then shows
 the customer holding reply and a notification addressed to
-`operator@ps-cafe-demo.test`. A subsequent customer reply with `In-Reply-To`
+`operator@sample-bistro-demo.test`. A subsequent customer reply with `In-Reply-To`
 keeps the thread human-owned and produces no independent AI answer.
 
 The escalation notification is now a durable staff job drained by the demo
@@ -73,9 +73,9 @@ local procedure never sends a real Meta message.
 ## Business staff demonstration
 
 The guarded demo setup also creates four **synthetic** staff identities with password
-`pronto-ps-demo`: `responder@ps-cafe-demo.test`,
-`approver@ps-cafe-demo.test`, `policy@ps-cafe-demo.test`, and
-`staff@ps-cafe-demo.test`. They hold separate conversation, knowledge approval,
+`pronto-ps-demo`: `responder@sample-bistro-demo.test`,
+`approver@sample-bistro-demo.test`, `policy@sample-bistro-demo.test`, and
+`staff@sample-bistro-demo.test`. They hold separate conversation, knowledge approval,
 policy management, and ordinary staff permissions respectively. These are
 internal test accounts only. Never use them with a real customer account.
 
@@ -103,14 +103,14 @@ text PDF, or a permitted public URL for review; the source stays out of active
 RAG until exact business approval and Pronto publication. The public URL
 operation itself requires a real public network request, so the deterministic
 local acceptance test uses an injected HTML/DNS fixture instead. The
-PS.Cafe 5:30pm versus 6:00pm cutoff remains disputed; asking a reservation
+Sample Bistro 5:30pm versus 6:00pm cutoff remains disputed; asking a reservation
 timing question creates a review item and does not release the human handoff.
 The Mailpit test `pnpm test:local-mail` now also configures a synthetic
 response target and verified responder mailbox, advances scheduled jobs in
 the disposable database, and captures a reminder and backup email. See
 [source review and timed notifications](../ops/knowledge-and-reminders.md).
 
-Stop the app and worker, then run `pnpm demo:ps-cafe:remove`. The guarded
+Stop the app and worker, then run `pnpm demo:sample-bistro:remove`. The guarded
 removal deletes only the marked demo tenant. `docker compose --profile
 local-mail stop mailpit` stops the local mailbox.
 

@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { verifyTestDatabase } from "./test-db-safety";
 
 // No live inference or email delivery: the suite injects HTTP responses and uses
-// only the disposable, marked PS.Cafe console fixture. Never accept a live DB.
+// only the disposable, marked Sample Bistro console fixture. Never accept a live DB.
 await verifyTestDatabase();
 const reportDir = resolve("output/agent-quality");
 await mkdir(reportDir, { recursive: true });

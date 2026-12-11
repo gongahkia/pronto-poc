@@ -8,7 +8,7 @@ below to the hosted workspace. See [the removal record](../integrations/huddle-d
 
 Status as of 28 October 2026. The public proof of concept runs at
 `https://pronto-ai-poc.onrender.com`. It uses synthetic data only (an unofficial
-PS.Cafe Raffles City workspace); nothing it sends reaches a real customer.
+Sample Bistro workspace); nothing it sends reaches a real customer.
 
 ## What it is
 

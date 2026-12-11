@@ -16,20 +16,20 @@ import { OpenAiProvider } from "@/lib/llm/openai";
 import { shouldUseMockAi } from "@/lib/env";
 import { sendChannelText } from "@/lib/channels/dispatch";
 import type { SessionUser } from "@/lib/auth";
-import { removePsCafeDemo, setupPsCafeDemo, PS_CAFE_DEMO_RESPONDER_ID, PS_CAFE_DEMO_ORDINARY_STAFF_ID } from "../../scripts/demo/ps-cafe-raffles-city";
+import { removeSampleBistroDemo, setupSampleBistroDemo, SAMPLE_BISTRO_DEMO_RESPONDER_ID, SAMPLE_BISTRO_DEMO_ORDINARY_STAFF_ID } from "../../scripts/demo/sample-bistro";
 
 const dbDescribe = process.env.PRONTO_RUN_DB_TESTS === "1" ? describe : describe.skip;
-const actor: SessionUser = { userId: PS_CAFE_DEMO_RESPONDER_ID, role: "client", clientId: DEMO_CLIENT_ID,
-  name: "Synthetic responder", email: "responder@ps-cafe-demo.test" };
-const ordinary = { ...actor, userId: PS_CAFE_DEMO_ORDINARY_STAFF_ID };
+const actor: SessionUser = { userId: SAMPLE_BISTRO_DEMO_RESPONDER_ID, role: "client", clientId: DEMO_CLIENT_ID,
+  name: "Synthetic responder", email: "responder@sample-bistro-demo.test" };
+const ordinary = { ...actor, userId: SAMPLE_BISTRO_DEMO_ORDINARY_STAFF_ID };
 
 dbDescribe("authenticated simulator through the existing durable backend", () => {
   beforeEach(async () => {
     vi.stubEnv("PRONTO_CUSTOMER_DEMO_ENABLED", "1");
     vi.stubEnv("OPENAI_API_KEY", "");
-    await removePsCafeDemo(); await setupPsCafeDemo(); await setupCustomerSimulator();
+    await removeSampleBistroDemo(); await setupSampleBistroDemo(); await setupCustomerSimulator();
   });
-  afterEach(async () => { vi.restoreAllMocks(); vi.unstubAllEnvs(); await removePsCafeDemo(); });
+  afterEach(async () => { vi.restoreAllMocks(); vi.unstubAllEnvs(); await removeSampleBistroDemo(); });
   afterAll(async () => { await getPool().end(); });
   const send = (sessionId: string, text = "What time do you close today?", requestId = randomUUID()) =>
     sendDemoMessage(actor, { sessionId, text, requestId });
@@ -142,7 +142,7 @@ dbDescribe("authenticated simulator through the existing durable backend", () =>
     await expect(getDemoState(ordinary, session.id)).rejects.toThrow(/not found/);
     await expect(sendDemoMessage(ordinary, { sessionId: session.id, requestId: randomUUID(), text: "Steal" })).rejects.toThrow(/not found/);
     await expect(createDemoSession({ ...actor, clientId: randomUUID() }, "mock")).rejects.toThrow(/Forbidden/);
-    await getPool().query("delete from users where id=$1", [PS_CAFE_DEMO_ORDINARY_STAFF_ID]);
+    await getPool().query("delete from users where id=$1", [SAMPLE_BISTRO_DEMO_ORDINARY_STAFF_ID]);
     await expect(createDemoSession(ordinary, "mock")).rejects.toThrow(/not authorized/);
     await expect(createDemoSession(actor, "real", "configured")).rejects.toThrow(/OPENAI_API_KEY/);
     expect((await getDemoState(actor)).sessions).toHaveLength(1);

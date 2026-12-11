@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { getPool } from "../../src/lib/db";
-import { PS_CAFE_DEMO_CLIENT_ID, PS_CAFE_DEMO_EMAIL_ID,
-  setupPsCafeDemo } from "../../scripts/demo/ps-cafe-raffles-city";
+import { SAMPLE_BISTRO_DEMO_CLIENT_ID, SAMPLE_BISTRO_DEMO_EMAIL_ID,
+  setupSampleBistroDemo } from "../../scripts/demo/sample-bistro";
 
 const operatorLogin = {
   email: "operator@pronto.sg",
@@ -67,9 +67,9 @@ test("operator inspection exposes channel state without provider credentials", a
   expect(details.channels.every((channel: Record<string, unknown>) => !("credentials" in channel))).toBe(true);
 });
 
-test("an authorized PS.Cafe responder can render the inbox", async ({ page }) => {
-  await setupPsCafeDemo();
-  await login(page, "responder@ps-cafe-demo.test", "pronto-ps-demo");
+test("an authorized Sample Bistro responder can render the inbox", async ({ page }) => {
+  await setupSampleBistroDemo();
+  await login(page, "responder@sample-bistro-demo.test", "pronto-ps-demo");
 
   await expect(page).toHaveURL(/\/client\/inbox$/);
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
@@ -111,7 +111,7 @@ test("retired assistant entry opens knowledge without a private preview", async 
 });
 
 test("login and dashboards avoid obvious mobile horizontal overflow", async ({ page }) => {
-  await setupPsCafeDemo();
+  await setupSampleBistroDemo();
   await page.setViewportSize({ width: 390, height: 844 });
 
   await page.goto("/login");
@@ -124,7 +124,7 @@ test("login and dashboards avoid obvious mobile horizontal overflow", async ({ p
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL(/\/login$/);
 
-  await login(page, "responder@ps-cafe-demo.test", "pronto-ps-demo");
+  await login(page, "responder@sample-bistro-demo.test", "pronto-ps-demo");
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
@@ -150,9 +150,9 @@ test("operator account details remain usable on mobile without retired UI links"
 });
 
 test("business destinations remain usable by keyboard on mobile", async ({ page }) => {
-  await setupPsCafeDemo();
+  await setupSampleBistroDemo();
   await page.setViewportSize({ width: 390, height: 844 });
-  await login(page, "responder@ps-cafe-demo.test", "pronto-ps-demo");
+  await login(page, "responder@sample-bistro-demo.test", "pronto-ps-demo");
   for (const [route, heading] of [
     ["/client/inbox", "Inbox"], ["/client/activity", "Inbox"],
     ["/client/knowledge", "Business Knowledge"],
@@ -180,10 +180,10 @@ test("removed business pages and their navigation links are unavailable", async 
   await expect(page.getByRole("heading", {name:"This Pronto view is unavailable."})).toBeVisible();
 });
 
-test("PS.Cafe synthetic staff proposes and reviews knowledge", async ({ page }) => {
-  await setupPsCafeDemo();
+test("Sample Bistro synthetic staff proposes and reviews knowledge", async ({ page }) => {
+  await setupSampleBistroDemo();
   const suggestionTitle = `Dietary caveat demo ${Date.now()}`;
-  await login(page, "responder@ps-cafe-demo.test", "pronto-ps-demo");
+  await login(page, "responder@sample-bistro-demo.test", "pronto-ps-demo");
   await expect(page).toHaveURL(/\/client\/inbox$/);
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
   await page.goto("/client/knowledge");
@@ -196,7 +196,7 @@ test("PS.Cafe synthetic staff proposes and reviews knowledge", async ({ page }) 
   await expect(page.getByText("Saved for review. Customer answers have not changed.")).toBeVisible();
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await login(page, "approver@ps-cafe-demo.test", "pronto-ps-demo");
+  await login(page, "approver@sample-bistro-demo.test", "pronto-ps-demo");
   await page.goto("/client/knowledge");
   await expect(page.getByText(suggestionTitle)).toBeVisible();
   await page.getByRole("link").filter({ hasText: suggestionTitle }).click();
@@ -208,10 +208,10 @@ test("PS.Cafe synthetic staff proposes and reviews knowledge", async ({ page }) 
 
 });
 
-test("PS.Cafe staff submits a text source; only a delegated reviewer can approve its exact revision", async ({ page }) => {
-  await setupPsCafeDemo();
+test("Sample Bistro staff submits a text source; only a delegated reviewer can approve its exact revision", async ({ page }) => {
+  await setupSampleBistroDemo();
   const title = `Synthetic source ${randomUUID()}`;
-  await login(page, "staff@ps-cafe-demo.test", "pronto-ps-demo");
+  await login(page, "staff@sample-bistro-demo.test", "pronto-ps-demo");
   await page.goto("/client/knowledge");
   await page.getByRole("button", { name: "Add information", exact: true }).click();
   await page.getByRole("textbox", { name: "Source title" }).fill(title);
@@ -222,12 +222,12 @@ test("PS.Cafe staff submits a text source; only a delegated reviewer can approve
   await expect(page.getByText("Pending review", { exact: true }).last()).toBeVisible();
   const pending = await getPool().query<{ id: string; target_source_id: string }>(
     "select id,target_source_id from knowledge_source_submissions where client_id = $1 and status = 'pending' and id in (select submission_id from knowledge_source_submission_revisions where title = $2)",
-    [PS_CAFE_DEMO_CLIENT_ID, title]);
+    [SAMPLE_BISTRO_DEMO_CLIENT_ID, title]);
   expect(pending.rows).toHaveLength(1);
   expect((await getPool().query("select count(*)::int as n from knowledge_sources where id = $1", [pending.rows[0].target_source_id])).rows[0].n).toBe(0);
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await login(page, "approver@ps-cafe-demo.test", "pronto-ps-demo");
+  await login(page, "approver@sample-bistro-demo.test", "pronto-ps-demo");
   await page.goto("/client/knowledge");
   await page.getByRole("link").filter({ hasText: title }).click();
   await page.getByRole("textbox", { name: "Review note", exact: true }).fill("Synthetic source reviewed");
@@ -237,10 +237,10 @@ test("PS.Cafe staff submits a text source; only a delegated reviewer can approve
   expect((await getPool().query("select count(*)::int as n from knowledge_sources where id = $1", [pending.rows[0].target_source_id])).rows[0].n).toBe(0);
 });
 
-test("PS.Cafe responder claims, replies and explicitly releases a local email handoff", async ({ page }) => {
+test("Sample Bistro responder claims, replies and explicitly releases a local email handoff", async ({ page }) => {
   test.skip(process.env.PRONTO_TEST_LOCAL_MAIL !== "1", "Requires opt-in loopback Mailpit transport.");
   test.setTimeout(60_000);
-  await setupPsCafeDemo();
+  await setupSampleBistroDemo();
   const conversationId = randomUUID();
   const messageId = randomUUID();
   const inserted = await getPool().query<{ id: string }>(
@@ -253,11 +253,11 @@ test("PS.Cafe responder claims, replies and explicitly releases a local email ha
      )
      insert into escalations (client_id, conversation_id, message_id, reason_code, reason_detail)
      values ($2, $1, $5, 'other', 'Synthetic local handoff') returning id`,
-    [conversationId, PS_CAFE_DEMO_CLIENT_ID, PS_CAFE_DEMO_EMAIL_ID,
+    [conversationId, SAMPLE_BISTRO_DEMO_CLIENT_ID, SAMPLE_BISTRO_DEMO_EMAIL_ID,
       `local-${conversationId}@example.test`, messageId, `local-${messageId}`]);
   const escalationId = inserted.rows[0].id;
   try {
-    await login(page, "staff@ps-cafe-demo.test", "pronto-ps-demo");
+    await login(page, "staff@sample-bistro-demo.test", "pronto-ps-demo");
     await page.goto(`/client/conversations/${conversationId}`);
     await expect(page.getByRole("heading", { name: "Business inbox access" })).toBeVisible();
     await page.goto("/client");
@@ -267,7 +267,7 @@ test("PS.Cafe responder claims, replies and explicitly releases a local email ha
     await expect(page.getByRole("heading", { name: "Business inbox access" })).toBeVisible();
     await page.goto("/client");
     await page.getByRole("button", { name: "Log out" }).click();
-    await login(page, "responder@ps-cafe-demo.test", "pronto-ps-demo");
+    await login(page, "responder@sample-bistro-demo.test", "pronto-ps-demo");
     await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
     await page.locator(`a[href="/client/conversations/${conversationId}"]`).click();
     await expect(page).toHaveURL(new RegExp(`/client/conversations/${conversationId}`));
@@ -278,7 +278,7 @@ test("PS.Cafe responder claims, replies and explicitly releases a local email ha
     await expect(page.getByRole("button", { name: "Release conversation to AI" })).toBeVisible();
     const outbound = await getPool().query<{ status: string }>(
       "select status from outbound_messages where client_id = $1 and escalation_id = $2",
-      [PS_CAFE_DEMO_CLIENT_ID, escalationId]);
+      [SAMPLE_BISTRO_DEMO_CLIENT_ID, escalationId]);
     expect(outbound.rows[0]?.status).toBe("sent");
     const captured = await fetch("http://127.0.0.1:8025/api/v1/messages");
     expect(captured.ok).toBe(true);
@@ -287,11 +287,11 @@ test("PS.Cafe responder claims, replies and explicitly releases a local email ha
       recipient.Address === `local-${conversationId}@example.test`))).toBe(true);
     await page.getByRole("button", { name: "Release conversation to AI" }).click();
     const state = await getPool().query<{ status: string }>(
-      "select status from conversations where id = $1 and client_id = $2", [conversationId, PS_CAFE_DEMO_CLIENT_ID]);
+      "select status from conversations where id = $1 and client_id = $2", [conversationId, SAMPLE_BISTRO_DEMO_CLIENT_ID]);
     expect(state.rows[0].status).toBe("active");
   } finally {
     await getPool().query("delete from conversations where id = $1 and client_id = $2",
-      [conversationId, PS_CAFE_DEMO_CLIENT_ID]);
+      [conversationId, SAMPLE_BISTRO_DEMO_CLIENT_ID]);
   }
 });
 

@@ -115,7 +115,7 @@ pnpm eval
 ```
 
 The evaluator verifies the isolated database before touching fixtures. It
-removes/recreates the synthetic PS.Cafe tenant for each scenario, so do not use
+removes/recreates the synthetic Sample Bistro tenant for each scenario, so do not use
 an actively demonstrated test database. External sockets/fetch are blocked by
 the test harness. Fake keys and canned HTTP responses exercise the **real**
 Groq SDK adapter, execution profile, worker, retrieval, tools, checks, database

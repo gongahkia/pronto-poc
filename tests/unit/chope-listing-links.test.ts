@@ -5,8 +5,8 @@ import { createChopeBrowserConnector } from "@/lib/reservations/chope-browser";
 import type { AvailabilityResult, ReservationRequest } from "@/lib/reservations/types";
 
 const now = new Date("2026-10-25T04:00:00Z");
-const listing = "https://www.chope.co/singapore-restaurants/restaurant/ps-cafe-raffles-city";
-const mapping = { clientId: "tenant-a", provider: "chope" as const, outletId: "pscaferafflescity1808psc",
+const listing = "https://www.chope.co/singapore-restaurants/restaurant/sample-bistro";
+const mapping = { clientId: "tenant-a", provider: "chope" as const, outletId: "samplebistro0815sb",
   url: listing, verifiedAt: "2026-10-11T00:00:00Z" };
 const request = { clientId: mapping.clientId, outletId: mapping.outletId, date: "2026-10-26", time: "10:15", partySize: 2 };
 const profile = { chopeBooking: mapping };
@@ -51,11 +51,11 @@ describe("experimental Chope native listing links", () => {
     { partySize: "2" as unknown as number }, { clientId: "foreign-tenant" }, { outletId: "foreign-outlet" },
   ])("rejects invalid selection/scope %j", override => { expect(build(override).status).toBe("invalid"); });
   it.each([
-    "https://evil.example/restaurant/ps-cafe-raffles-city", "https://www.chope.co.evil.example/restaurant/a",
+    "https://evil.example/restaurant/sample-bistro", "https://www.chope.co.evil.example/restaurant/a",
     "http://www.chope.co/singapore-restaurants/restaurant/a", "https://user:password@www.chope.co/singapore-restaurants/restaurant/a",
     `${listing}:8443`, "https://www.chope.co:8443/singapore-restaurants/restaurant/a", `${listing}?rid=other`, `${listing}#redirect`,
     "https://www.chope.co/singapore-restaurants/restaurant/%2e%2e/other", "https://www.chope.co/singapore-restaurants/restaurant/../other",
-    "https://www.chope.co/booking/check", "https://book.chope.co/booking?rid=pscaferafflescity1808psc",
+    "https://www.chope.co/booking/check", "https://book.chope.co/booking?rid=samplebistro0815sb",
     "https://www.chope.co/singapore-restaurants/restaurant/a\n", `${listing}%3Fdate=2026-10-26`,
   ])("never constructs preselection for an untrusted or unsupported destination: %s", url => {
     const result = buildChopeListingLink({ mapping: { ...mapping, url }, request, capability, now });

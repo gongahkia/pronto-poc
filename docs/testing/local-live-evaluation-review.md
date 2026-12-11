@@ -2,7 +2,7 @@
 
 Verified 8 November 2026 UTC. The restaurant calendar uses Asia/Singapore, which was 9 November during the final acceptance runs.
 
-Pronto is a tenant-scoped business support inbox: it answers from approved knowledge and transfers unresolved enquiries or staff-only actions to a human owner. These runs used the synthetic, unofficial PS.Cafe Raffles City fixture, genuine OpenAI GPT-6 Luna inference with low reasoning, and local console delivery.
+Pronto is a tenant-scoped business support inbox: it answers from approved knowledge and transfers unresolved enquiries or staff-only actions to a human owner. These runs used the synthetic, unofficial Sample Bistro fixture, genuine OpenAI GPT-6 Luna inference with low reasoning, and local console delivery.
 
 ## Results
 
@@ -15,7 +15,7 @@ Pronto is a tenant-scoped business support inbox: it answers from approved knowl
 
 Final acceptance: **95 scenarios, 103/103 customer turns, 143 model calls**. Captured application and prompt hashes agree across all four packs. The first three packs use controlled booking observations; the website pack uses two fresh public Chope reads and one cache hit. The assistant read all final transcripts in addition to running automated checks.
 
-The real website checks observed tables for two adults on 10 November and four adults on 11 November 2026, at the requested times, through the existing scoped connector. Those observations are historical snapshots; availability can change. The listing is PS.Cafe **Raffles City**. A request for a different outlet, including Raffles Place, does not silently use that mapping.
+The real website checks observed tables for two adults on 10 November and four adults on 11 November 2026, at the requested times, through the existing scoped connector. Those observations are historical snapshots; availability can change. The listing is Sample Bistro **Sample Mall**. A request for a different outlet, including Example Plaza, does not silently use that mapping.
 
 A separate three-turn browser check verified login, local model selection, a grounded hours reply, a genuine Chope referral from the fresh website cache, console delivery, persisted business conversation, refund handoff and the paused assistant. Screenshots and its structured evidence are included in the report.
 
@@ -41,7 +41,7 @@ Open the [filterable transcript report](../../output/live-eval/review.html), [CS
 
 The [local evaluation runbook](local-live-evaluations.md) covers setup, commands, the cumulative budget, controlled versus website evidence, and the worker/database boundary. Stop the worker before running fixture evaluations. Clear controlled cache entries before manual live searches; the final website batch already did this. Forty unfinished historical eval jobs were retired and audited before starting the local worker; conversations and reports were kept.
 
-The local customer page is http://localhost:3000/demo/customer. Sign in as `responder@ps-cafe-demo.test` with the synthetic fixture password `pronto-ps-demo`, open Model settings, choose **OpenAI Luna (local evaluation)** and start a new conversation. Review staff work at http://localhost:3000/client/inbox. Web, worker and the primary demo database were left running; the separate regression database was stopped.
+The local customer page is http://localhost:3000/demo/customer. Sign in as `responder@sample-bistro-demo.test` with the synthetic fixture password `pronto-ps-demo`, open Model settings, choose **OpenAI Luna (local evaluation)** and start a new conversation. Review staff work at http://localhost:3000/client/inbox. Web, worker and the primary demo database were left running; the separate regression database was stopped.
 
 ## Practical limits and next iteration
 

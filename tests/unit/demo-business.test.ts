@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import original from '../../config/demo-businesses/ps-cafe.json';
+import original from '../../config/demo-businesses/sample-bistro.json';
 import example from '../../config/demo-businesses/example-business.json';
 import {demoBusinessScope,LEGACY_DEMO_SCOPE,businessPresentation} from '@/lib/demo-business';
 import {parseDemoBusinessProfile,demoBusinessEnvironment,demoBusinessProfileHash} from '@/lib/demo-business-profile';
@@ -39,6 +39,6 @@ describe('saved demo business configuration',()=>{
   expect(businessPresentation({name:profile.name,business_profile:{demoPresentation:profile.presentation}})).toEqual(profile.presentation);
   const fallback=businessPresentation({name:'Another business'});
   expect(fallback.logoPath).toBeNull();expect(fallback.assistantLabel).toBe('Another business assistant');
-  expect(JSON.stringify(fallback)).not.toContain('PS.Cafe');
+  expect(JSON.stringify(fallback)).not.toContain('Sample Bistro');
  });
 });
