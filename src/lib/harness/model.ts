@@ -10,6 +10,7 @@ import { normalizeProviderError, ProviderRequestError } from "@/lib/llm/errors";
 import { selectModel } from "@/lib/llm/catalog";
 import { recordAgentUsageEvent, estimateGenerationCost, estimateGenerationCostFromTokens } from "@/lib/costing";
 import { runTurnModelCall } from "@/lib/agent/turn-budget";
+import { withProviderRecovery } from "@/lib/llm/recovery";
 import { estimateTokens } from "@/lib/knowledge/chunk";
 import type { ModelMessage, ModelRequest, ModelResponse, ToolCallRequest } from "./types";
 
@@ -20,7 +21,15 @@ import type { ModelMessage, ModelRequest, ModelResponse, ToolCallRequest } from 
 
 type Profile = { provider: string; model: string; execution: AiExecutionProfile };
 /** Per-run cache so a multi-step run resolves the workspace's model once. */
-export type ModelSession = { profile?: Profile };
+export type ModelSession = { profile?: { provider: string; model: string; execution?: AiExecutionProfile } };
+export type CallOptions = {
+  /** Record an agent_usage_events row (default). Customer replies are recorded by their caller, with message links. */
+  recordUsage?: boolean;
+  /** Apply per-tenant provider cooldowns and record new ones, as customer replies always have. */
+  recovery?: boolean;
+  /** Validates the raw response inside the metered call, so its failures count like provider failures. */
+  accept?: (response: ModelResponse) => unknown;
+};
 
 /** Providers with OpenAI-compatible native tool calling in Pronto. Others use the structured fallback. */
 export const nativeToolProviders = new Set(["groq", "gemini", "openai", "azure"]);
@@ -53,38 +62,48 @@ const requestText = (request: ModelRequest) =>
  * runStructured open one) so the call, token and deadline budgets and the
  * private pilot allowance apply.
  */
-export async function callModel(request: ModelRequest, session: ModelSession = {}): Promise<ModelResponse> {
+export async function callModel(request: ModelRequest, session: ModelSession = {}, options: CallOptions = {}): Promise<ModelResponse> {
   const selected = session.profile ??= await resolveModelProfile(request.clientId);
   const { provider, model } = selected;
-  return withAiExecutionProfile(selected.execution, async () => {
-    const response = await runTurnModelCall(request.stage, estimateTokens(requestText(request)), request.maxOutputTokens,
-      control => transport({ ...request, signal: control.signal ?? request.signal,
-        timeoutMs: Math.min(request.timeoutMs ?? 45000, control.timeoutMs ?? Infinity) }, provider, model));
-    const costLabel = selectModel({ provider, task: "agent_answer" }).costLabel;
-    await recordAgentUsageEvent({
-      clientId: request.clientId,
-      provider,
-      model: response.model,
-      operation: "generation",
-      estimate: response.usage
-        ? estimateGenerationCostFromTokens({ ...response.usage, costLabel })
-        : estimateGenerationCost({ inputText: requestText(request),
-          outputText: JSON.stringify(response.value ?? { content: response.content, toolCalls: response.toolCalls }), costLabel }),
-      metadata: {
-        purpose: request.purpose,
-        promptVersion: request.promptVersion,
-        providerResponseId: response.responseId,
-        usageSource: response.usage ? "provider" : "estimate",
-        transport: response.transport,
-      },
-    });
+  const call = async () => {
+    const response = await runTurnModelCall(request.stage, request.inputTokenEstimate ?? estimateTokens(requestText(request)),
+      request.maxOutputTokens, control => {
+        const perform = async () => {
+          const raw = await transport({ ...request, signal: control.signal ?? request.signal,
+            timeoutMs: Math.min(request.timeoutMs ?? 45000, control.timeoutMs ?? Infinity) }, provider, model);
+          return options.accept ? { ...raw, value: await options.accept(raw) } : raw;
+        };
+        return options.recovery ? withProviderRecovery(provider, perform) : perform();
+      });
+    if (options.recordUsage !== false) {
+      const costLabel = selectModel({ provider, task: "agent_answer" }).costLabel;
+      await recordAgentUsageEvent({
+        clientId: request.clientId,
+        provider,
+        model: response.model,
+        operation: "generation",
+        estimate: response.usage
+          ? estimateGenerationCostFromTokens({ ...response.usage, costLabel })
+          : estimateGenerationCost({ inputText: requestText(request),
+            outputText: JSON.stringify(response.value ?? { content: response.content, toolCalls: response.toolCalls }), costLabel }),
+        metadata: {
+          purpose: request.purpose,
+          promptVersion: request.promptVersion,
+          providerResponseId: response.responseId,
+          usageSource: response.usage ? "provider" : "estimate",
+          transport: response.transport,
+        },
+      });
+    }
     if (response.model !== model) throw new Error("The provider returned an unexpected model.");
     return response;
-  });
+  };
+  return selected.execution ? withAiExecutionProfile(selected.execution, call) : call();
 }
 
 function transport(request: ModelRequest, provider: string, model: string): Promise<ModelResponse> {
   if (request.tools?.length && nativeToolProviders.has(provider)) return chatWithTools(request, provider, model);
+  if (!request.tools?.length && request.structuredTransport === "chat") return chatJson(request, provider, model);
   if (request.tools?.length) return structuredToolFallback(request, provider, model);
   return structuredOutput(request, provider, model);
 }
@@ -118,6 +137,34 @@ async function chatWithTools(request: ModelRequest, provider: string, model: str
     if (!toolCalls.length && !content?.trim()) throw new ProviderRequestError(provider, "malformed_response");
     return { content, toolCalls, responseId: response.id, model: response.model.replace(/^models\//, ""),
       transport: "tools", ...usageOf(response.usage) };
+  } catch (error) { throw normalizeProviderError(provider, error); }
+}
+
+/**
+ * A schema-constrained chat completion with the customer reply's checks: the
+ * provider must answer with the requested model and finish normally.
+ */
+async function chatJson(request: ModelRequest, provider: string, model: string): Promise<ModelResponse> {
+  if (!request.schema) throw new Error("A structured model call needs a schema.");
+  const timeoutMs = request.timeoutMs ?? 25000;
+  const client = openAiCompatibleClient(provider, model, request.clientId, timeoutMs);
+  try {
+    const limit = Math.min(4000, Math.max(64, request.maxOutputTokens));
+    const response = await client.chat.completions.create({
+      model,
+      messages: request.messages.map(toChatMessage),
+      ...(provider === "gemini" ? { max_tokens: limit } : { max_completion_tokens: limit }),
+      reasoning_effort: "low",
+      response_format: { type: "json_schema", json_schema: { name: request.schema.name, strict: true, schema: request.schema.schema } },
+    }, { signal: request.signal ? AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs) });
+    if (typeof response.model !== "string" || response.model.replace(/^models\//, "") !== model)
+      throw new ProviderRequestError(provider, "invalid_response");
+    const choice = response.choices[0];
+    if (choice?.finish_reason === "length") throw new ProviderRequestError(provider, "output_truncated");
+    if (!choice || choice.finish_reason !== "stop" || choice.message.refusal) throw new ProviderRequestError(provider, "invalid_response");
+    if (!choice.message.content) throw new ProviderRequestError(provider, "malformed_response");
+    return { content: choice.message.content, toolCalls: [], responseId: response.id, model: response.model.replace(/^models\//, ""),
+      transport: "structured", ...usageOf(response.usage) };
   } catch (error) { throw normalizeProviderError(provider, error); }
 }
 

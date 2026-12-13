@@ -101,6 +101,61 @@ The inbound worker also records knowledge-gap/conflict review items and the
 existing staff notification worker executes version-bound timed reminders and
 backups. See [source review and timed notifications](ops/knowledge-and-reminders.md).
 
+## Agent harness
+
+Every model call goes through one thin in-house harness in `src/lib/harness/`.
+An agent is instructions plus a tool set; the harness owns everything else.
+We chose this over the Claude Agent SDK or OpenAI Agents SDK because the
+hosted model is Groq `openai/gpt-oss-20b`, the container has 512 MB, and
+metering, tenant checks, confirm-before-write, audit and grounding checks are
+Pronto's own anyway.
+
+```text
+runAgent(agent, { clientId, user }, messages)      src/lib/harness/run.ts
+  -> withAgentTurn: deadline, call and token budget (src/lib/agent/turn-budget.ts)
+  -> per step: callModel                            src/lib/harness/model.ts
+       -> workspace model: private pilot, synthetic demo or configured
+       -> runTurnModelCall: reserves the private pilot allowance
+          (customer_reply or the owner_work share) before the call
+       -> Groq native tools / tool_calls; flat structured step for
+          providers without native tools
+       -> usage row in agent_usage_events; model identity check
+  -> tool calls: schema check, per-tool permission, tenant from the session
+       read  -> runs, result goes back to the model (bounded count)
+       write -> becomes a proposal; only confirmProposal applies it,
+                re-checking permission and leaving an audit record
+  -> result: ok | busy (rate limit) | allowance | budget | unavailable
+runStructured / runStructuredAgent: one tool-less, schema-validated step
+```
+
+One malformed response (Groq HTTP 400 `json_validate_failed` or
+`tool_use_failed`) is retried per run when the agent allows it. Structured
+logs are `harness.run`, `harness.malformed_retry`, `harness.tool_failed`,
+`harness.proposal_invalid` and `harness.write_confirmed`; they carry ids,
+counts and outcomes, never message text.
+
+| Agent | Where | Shape | Allowance |
+| --- | --- | --- | --- |
+| Pronto AI (owner chat) | `src/lib/pronto-ai/assistant.ts`, `tools.ts` | 4 read tools, 5 proposed writes; 4 steps, 2 lookups, 1 malformed retry | owner_work |
+| Self-serve triage | `src/lib/self-serve/triage-agent.ts` | structured: Do's and Don'ts line or conflict | joins the customer turn |
+| Owner configuration jobs | `selfServeModel` in `src/lib/self-serve/model.ts` | structured (rules, faithfulness, conflicts, voice) | owner_work |
+| Customer reply (flagged) | `src/lib/agent/reply-agent.ts` | structured grounded decision, same wire format as the Groq adapter | joins the customer turn |
+
+Customer replies use the harness only with `PRONTO_HARNESS_REPLIES=1`
+(default off) and only for Groq/Gemini. The harness then takes the model step
+of `getGenerationProvider().generateGroundedAnswer`: the same packed prompt,
+schema, finish-reason and model-identity checks and provider cooldowns. The
+citation gate runs inside the metered call, and every engine check after it
+(grounding, citations, factual values, handover, guardrails, self-check) runs
+unchanged on the result; none is skippable. The engine still records reply
+usage with its message links. With the flag off, replies use the adapter
+exactly as before.
+
+Not yet on the harness: analytics synthesis (`src/lib/analytics/synthesis.ts`)
+and the OpenAI, Azure and Anthropic grounded-answer adapters. Triage and the
+reply are still two separate calls in the engine rather than one orchestrated
+harness run with sub-agents.
+
 ## Implemented and externally blocked
 
 - WhatsApp, Instagram and Messenger webhook and send paths have local fixture

@@ -38,6 +38,14 @@ export type ModelRequest = {
   /** Structured output (JSON schema). Used when there are no tools. */
   schema?: { name: string; schema: Record<string, unknown> };
   maxOutputTokens: number;
+  /** Turn-budget token estimate for the input; defaults to an estimate of the serialized request. */
+  inputTokenEstimate?: number;
+  /**
+   * How a schema call reaches the provider: the shared structured adapters
+   * (default), or chat completions with response_format (the customer reply
+   * wire format, with its finish-reason and model-identity checks).
+   */
+  structuredTransport?: "adapter" | "chat";
   signal?: AbortSignal;
   timeoutMs?: number;
 };

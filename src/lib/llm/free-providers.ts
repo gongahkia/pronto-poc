@@ -53,25 +53,60 @@ export function freeProviderApiKey(provider: "gemini" | "groq", clientId?: strin
   return envApiKeyForProvider(provider)!;
 }
 
+/** Only the verified free-tier models may answer customers. */
+export function assertFreeTierModel(provider: "gemini" | "groq", model: string) {
+  if (!demoModelChoices.some(choice => choice.provider === provider && choice.model === model))
+    throw new LlmConfigurationError(provider, "The requested model is not in the verified POC allowlist.");
+}
+/** The grounded-answer request the free-tier chat providers send (shared with the harness reply agent). */
+export function groundedAnswerRequest(input: GenerateAnswerInput) {
+  return {
+    system: buildGroundedAnswerInstructions(input),
+    user: buildGroundedAnswerUserInput(input),
+    maxOutputTokens: Math.min(4000, Math.max(64, input.maxOutputTokens ?? 800)),
+    schemaName: input.reservationExtraction ? "pronto_reservation_query" : "pronto_agent_decision",
+    schema: (input.reservationExtraction ? reservationExtractionJsonSchema : input.handoffReason
+      ? { ...jsonSchema, properties: { ...jsonSchema.properties, action: { type: "string", enum: ["escalate"] } } } : jsonSchema) as Record<string, unknown>,
+  };
+}
+
+/**
+ * Turns the model's JSON content into a decision. An answer without citations
+ * (outside conversational turns) becomes an ungrounded escalation here, before
+ * the engine's grounding, citation and factual-value checks run.
+ */
+export function groundedAnswerDecision(provider: "gemini" | "groq", input: GenerateAnswerInput, content: string,
+  response: { id: string; model: string; usage?: GroundedAnswerDecision["usage"] }): GroundedAnswerDecision {
+  let decision: z.infer<typeof decisionSchema>;
+  try { decision = input.reservationExtraction ? decisionSchema.parse(parseReservationExtraction(content)) : decisionSchema.parse(JSON.parse(content)); }
+  catch { throw new ProviderRequestError(provider, "malformed_response"); }
+  if (decision.action === "answer" && (!decision.answer || (!decision.citedChunkIds.length && !input.conversationalTurn)))
+    decision = { ...decision, action: "escalate", answer: null, reasonCode: "ungrounded_answer",
+      reasonDetail: "Provider returned an answer without source citations.", confidence: Math.min(decision.confidence, 0.4) };
+  logInfo("llm.generation_completed", { clientId: input.clientId, conversationId: input.conversationId,
+    requestId: input.requestId, provider, model: input.responseModel, action: decision.action,
+    providerRequestId: response.id });
+  return { ...decision, providerResponseId: response.id, actualModel: response.model,
+    ...(response.usage ? { usage: response.usage } : {}) };
+}
+
 export class FreeTierProvider implements LlmProvider {
   constructor(private readonly provider: "gemini" | "groq") {}
   async generateGroundedAnswer(input: GenerateAnswerInput): Promise<GroundedAnswerDecision> {
-    if (!demoModelChoices.some(choice => choice.provider === this.provider && choice.model === input.responseModel))
-      throw new LlmConfigurationError(this.provider, "The requested model is not in the verified POC allowlist.");
+    assertFreeTierModel(this.provider, input.responseModel);
     const apiKey = freeProviderApiKey(this.provider, input.clientId);
     const client = new OpenAI({ apiKey, maxRetries: 0, timeout: input.timeoutMs ?? 25_000,
       baseURL: this.provider === "gemini" ? "https://generativelanguage.googleapis.com/v1beta/openai/" : "https://api.groq.com/openai/v1/" });
     try {
-      const limit = Math.min(4000, Math.max(64, input.maxOutputTokens ?? 800));
+      const request = groundedAnswerRequest(input);
+      const limit = request.maxOutputTokens;
       const response = await client.chat.completions.create({
         model: input.responseModel,
-        messages: [{ role: "system", content: buildGroundedAnswerInstructions(input) },
-          { role: "user", content: buildGroundedAnswerUserInput(input) }],
+        messages: [{ role: "system", content: request.system },
+          { role: "user", content: request.user }],
         ...(this.provider === "gemini" ? { max_tokens: limit } : { max_completion_tokens: limit }),
         reasoning_effort: "low",
-        response_format: { type: "json_schema", json_schema: { name: input.reservationExtraction ? "pronto_reservation_query" : "pronto_agent_decision", strict: true,
-          schema: input.reservationExtraction ? reservationExtractionJsonSchema : input.handoffReason
-            ? { ...jsonSchema, properties: { ...jsonSchema.properties, action: { type: "string", enum: ["escalate"] } } } : jsonSchema } },
+        response_format: { type: "json_schema", json_schema: { name: request.schemaName, strict: true, schema: request.schema } },
       }, { signal: input.signal ? AbortSignal.any([input.signal, AbortSignal.timeout(input.timeoutMs ?? 25_000)]) : AbortSignal.timeout(input.timeoutMs ?? 25_000) });
       if (typeof response.model !== "string" || response.model.replace(/^models\//, "") !== input.responseModel)
         throw new ProviderRequestError(this.provider, "invalid_response");
@@ -79,19 +114,10 @@ export class FreeTierProvider implements LlmProvider {
       if(choice?.finish_reason==='length')throw new ProviderRequestError(this.provider,'output_truncated');
       if(!choice||choice.finish_reason!=='stop'||choice.message.refusal)throw new ProviderRequestError(this.provider,'invalid_response');
       if (!choice.message.content) throw new ProviderRequestError(this.provider, "malformed_response");
-      let decision: z.infer<typeof decisionSchema>;
-      try { decision = input.reservationExtraction ? decisionSchema.parse(parseReservationExtraction(choice.message.content)) : decisionSchema.parse(JSON.parse(choice.message.content)); }
-      catch { throw new ProviderRequestError(this.provider, "malformed_response"); }
-      if (decision.action === "answer" && (!decision.answer || (!decision.citedChunkIds.length && !input.conversationalTurn)))
-        decision = { ...decision, action: "escalate", answer: null, reasonCode: "ungrounded_answer",
-          reasonDetail: "Provider returned an answer without source citations.", confidence: Math.min(decision.confidence, 0.4) };
-      logInfo("llm.generation_completed", { clientId: input.clientId, conversationId: input.conversationId,
-        requestId: input.requestId, provider: this.provider, model: input.responseModel, action: decision.action,
-        providerRequestId: response.id });
-      return { ...decision, providerResponseId: response.id, actualModel: response.model.replace(/^models\//, ""),
+      return groundedAnswerDecision(this.provider, input, choice.message.content, { id: response.id, model: response.model.replace(/^models\//, ""),
         ...(response.usage ? { usage: { inputTokens: response.usage.prompt_tokens,
         outputTokens: response.usage.completion_tokens,
-        ...(response.usage.completion_tokens_details?.reasoning_tokens !== undefined ? { reasoningTokens: response.usage.completion_tokens_details.reasoning_tokens } : {}) } } : {}) };
+        ...(response.usage.completion_tokens_details?.reasoning_tokens !== undefined ? { reasoningTokens: response.usage.completion_tokens_details.reasoning_tokens } : {}) } } : {}) });
     } catch (error) { throw normalizeProviderError(this.provider, error); }
   }
 
