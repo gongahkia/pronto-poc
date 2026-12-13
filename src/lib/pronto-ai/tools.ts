@@ -13,7 +13,7 @@ import { handoverReason } from "@/lib/escalation-reasons";
 // proposed by the model and run when the owner confirms them, through the
 // same functions (and permission checks) as the portal's own buttons.
 
-export const readTools = ["get_conversation", "search_rules", "find_gaps"] as const;
+export const readTools = ["list_waiting", "get_conversation", "search_rules", "find_gaps"] as const;
 export const writeTools = [
   "add_rule",
   "add_dos_and_donts_line",
@@ -26,6 +26,8 @@ export type WriteTool = (typeof writeTools)[number];
 
 /** What each tool does, as described to the model. */
 export const toolCatalog: Record<ReadTool | WriteTool, string> = {
+  list_waiting:
+    "List conversations currently waiting for the business team (handed over or needing a reply), newest first.",
   get_conversation:
     "Read one of this business's conversations. id: the conversation id or a link containing it.",
   search_rules: "Find live business rules by topic or words. query: words to search for.",
@@ -85,6 +87,32 @@ export async function runReadTool(user: SessionUser, call: ToolCall): Promise<un
       messages: messages.rows.map((m) => ({
         from: m.sender_role === "customer" ? "customer" : m.sender_role === "agent" ? "pronto" : "business team",
         text: m.body.slice(0, 600),
+      })),
+    };
+  }
+  if (call.name === "list_waiting") {
+    if (!(await canViewBusinessConversation(user, clientId)))
+      return { error: "This account cannot view conversations." };
+    const rows = (
+      await query<{ id: string; last_message_at: Date; body: string | null; reason_code: string | null }>(
+        `select c.id,c.last_message_at,
+            (select m.body from messages m where m.client_id=c.client_id and m.conversation_id=c.id and m.sender_role='customer'
+              order by m.created_at desc,m.id desc limit 1) body,
+            (select e.reason_code from escalations e where e.client_id=c.client_id and e.conversation_id=c.id
+              order by e.created_at desc limit 1) reason_code
+          from conversations c
+         where c.client_id=$1 and c.deleted_at is null and (c.status='escalated' or c.owner_action_required)
+         order by c.last_message_at desc limit 10`,
+        [clientId],
+      )
+    ).rows;
+    return {
+      waiting: rows.length,
+      conversations: rows.map((r) => ({
+        link: `/client/conversations/${r.id}`,
+        lastMessageAt: new Date(r.last_message_at).toISOString(),
+        latestCustomerMessage: r.body?.slice(0, 200) ?? null,
+        why: handoverReason(r.reason_code),
       })),
     };
   }

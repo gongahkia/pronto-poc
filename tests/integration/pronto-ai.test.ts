@@ -7,6 +7,7 @@ import { searchGuide, allowedPortalHref } from "@/lib/pronto-ai/guide";
 import { prontoAiTurn } from "@/lib/pronto-ai/assistant";
 import { runWriteTool } from "@/lib/pronto-ai/tools";
 import { PilotModelAllowanceError } from "@/lib/private-pilot";
+import { ProviderRequestError } from "@/lib/llm/errors";
 
 const model = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/self-serve/model", async (original) => ({
@@ -31,10 +32,7 @@ describe("Pronto AI user guide search", () => {
 
 const turn = (value: Record<string, unknown>) => ({
   model: "canned-test",
-  value: { reply: "", links: [], tool: null, ...value },
-});
-const tool = (name: string, fields: Record<string, unknown> = {}) => ({
-  name, text: null, label: null, preset_id: null, enabled: null, id: null, query: null, ...fields,
+  value: { reply: "", links: [], tool: "none", tool_text: "", tool_id: "", tool_preset: "", tool_enabled: false, ...value },
 });
 
 const dbDescribe = process.env.PRONTO_RUN_DB_TESTS === "1" ? describe : describe.skip;
@@ -79,12 +77,13 @@ dbDescribe("Pronto AI chat and actions", () => {
 
   it("reads a pasted conversation, then proposes a fix the owner confirms", async () => {
     model
-      .mockResolvedValueOnce(turn({ tool: tool("get_conversation", { id: `https://app/client/conversations/${conversation}` }) }))
+      .mockResolvedValueOnce(turn({ tool: "get_conversation", tool_id: `https://app/client/conversations/${conversation}` }))
       .mockImplementationOnce(async (_c, _p, _i, data) => {
         expect(data.toolResults[0].result.messages.map((m: { text: string }) => m.text)).toContain("Sure, refunds take 3 days.");
         return turn({
           reply: "Pronto answered a refund question. I suggest handing those to you.",
-          tool: tool("add_dos_and_donts_line", { text: "Always hand over refund requests." }),
+          tool: "add_dos_and_donts_line",
+          tool_text: "Always hand over refund requests.",
         });
       });
     const reply = await prontoAiTurn(user, {
@@ -109,6 +108,23 @@ dbDescribe("Pronto AI chat and actions", () => {
     await getPool().query("delete from staff_permission_grants where client_id=$1 and permission='escalation.policy.manage'", [client]);
     await expect(runWriteTool(user, "set_handover_emails", { enabled: true })).rejects.toThrow(/permission/);
     await expect(runWriteTool(user, "set_brand_voice", { preset_id: "nonsense" })).rejects.toThrow();
+  });
+
+  it("lists conversations waiting for the team and retries one rejected answer", async () => {
+    await getPool().query("update conversations set status='escalated',owner_action_required=true where id=$1", [conversation]);
+    model
+      .mockRejectedValueOnce(new ProviderRequestError("groq", "malformed_response", 400))
+      .mockResolvedValueOnce(turn({ tool: "list_waiting" }))
+      .mockImplementationOnce(async (_c, _p, _i, data) => {
+        expect(data.toolResults[0].result).toMatchObject({
+          waiting: 1,
+          conversations: [{ link: `/client/conversations/${conversation}`, latestCustomerMessage: "Can I get a refund?" }],
+        });
+        return turn({ reply: "**1** customer is waiting.", links: [{ href: `/client/conversations/${conversation}`, label: "Open it" }] });
+      });
+    const reply = await prontoAiTurn(user, { messages: [{ role: "user", content: "any customers to check?" }] });
+    expect(reply).toMatchObject({ mode: "ai", reply: "**1** customer is waiting.", links: [{ href: `/client/conversations/${conversation}` }] });
+    expect(model).toHaveBeenCalledTimes(3);
   });
 
   it("falls back to the guide when the AI allowance is used up", async () => {
