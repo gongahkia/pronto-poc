@@ -42,7 +42,7 @@ globalThis.fetch = async (input, init) => {
         /<source_chunk chunk_id="([^"]+)"[^>]*>\n([\s\S]*?)\n<\/source_chunk>/.exec(
           body.messages[0].content,
         );
-      const triage = body.response_format?.json_schema?.schema?.properties?.key;
+      const triage = body.response_format?.json_schema?.schema?.properties?.match;
       if (!source && !triage) {
         console.error(
           JSON.stringify({
@@ -54,7 +54,7 @@ globalThis.fetch = async (input, init) => {
         throw new Error("Offline provider requires a grounded source.");
       }
       const answer = triage
-        ? { key: null, reason: "Opening hours are informational." }
+        ? { match: null, reason: "Opening hours are informational." }
         : {
             action: "answer",
             answer: source[2],
