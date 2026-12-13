@@ -152,7 +152,7 @@
 .ss-main {
   min-width: 0;
   flex: 1;
-  padding: 32px 40px 80px;
+  padding: 32px 40px 112px; /* room for the Pronto AI bubble */
   display: flex;
   flex-direction: column;
   gap: 26px;
@@ -1076,7 +1076,7 @@
     gap: 20px;
   }
   .ss-main {
-    padding: 28px;
+    padding: 28px 28px 112px;
   }
   .ss-sidebar {
     width: 220px;
@@ -1648,6 +1648,276 @@
     display: none;
   }
   .ss-main {
-    padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 32px);
+    padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 104px);
+  }
+}
+
+/* Pronto AI chat bubble (first pass; Keith owns the final design). */
+.pai-root {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+.pai-bubble {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ss-blue);
+  color: #fff;
+  box-shadow: 0 8px 24px rgb(31 94 255 / 35%);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.pai-bubble:hover {
+  transform: scale(1.06);
+}
+.pai-bubble:focus-visible {
+  outline: 3px solid #9db8ff;
+  outline-offset: 3px;
+}
+.pai-attention {
+  animation: pai-pulse 2s ease-out infinite, pai-jiggle 6s ease-in-out infinite;
+}
+@keyframes pai-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(31 94 255 / 45%), 0 8px 24px rgb(31 94 255 / 35%); }
+  70% { box-shadow: 0 0 0 16px rgb(31 94 255 / 0%), 0 8px 24px rgb(31 94 255 / 35%); }
+  100% { box-shadow: 0 0 0 0 rgb(31 94 255 / 0%), 0 8px 24px rgb(31 94 255 / 35%); }
+}
+@keyframes pai-jiggle {
+  0%, 88%, 100% { transform: rotate(0); }
+  90% { transform: rotate(-12deg); }
+  92% { transform: rotate(10deg); }
+  94% { transform: rotate(-8deg); }
+  96% { transform: rotate(6deg); }
+}
+.pai-panel {
+  display: flex;
+  width: min(380px, calc(100vw - 32px));
+  height: min(560px, calc(100dvh - 120px));
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ss-border);
+  border-radius: 18px;
+  background: #fff;
+  color: var(--ss-ink);
+  box-shadow: 0 18px 48px rgb(19 27 46 / 18%);
+}
+.pai-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px 14px 16px;
+  border-bottom: 1px solid var(--ss-border);
+}
+.pai-header > div {
+  flex: 1;
+  min-width: 0;
+}
+.pai-header h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.pai-header p {
+  margin: 0;
+  color: var(--ss-muted);
+  font-size: 12px;
+}
+.pai-avatar {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 50%;
+  background: #eaf0ff;
+  color: var(--ss-blue);
+}
+.pai-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ss-muted);
+  cursor: pointer;
+}
+.pai-icon:hover {
+  background: #f2f5fa;
+}
+.pai-messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding: 16px;
+}
+.pai-message {
+  max-width: 88%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.pai-message p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.pai-user {
+  align-self: flex-end;
+  background: var(--ss-blue);
+  color: #fff;
+}
+.pai-assistant {
+  align-self: flex-start;
+  background: #f2f5fa;
+}
+.pai-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pai-link {
+  padding: 4px 10px;
+  border: 1px solid #c9d7ff;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ss-blue);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.pai-proposal {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--ss-border);
+  border-radius: 12px;
+  background: #fff;
+}
+.pai-proposal small {
+  display: block;
+  margin-top: 6px;
+  color: var(--ss-muted);
+}
+.pai-proposal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.pai-primary,
+.pai-secondary {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pai-primary {
+  border: 1px solid var(--ss-blue);
+  background: var(--ss-blue);
+  color: #fff;
+}
+.pai-secondary {
+  border: 1px solid var(--ss-border);
+  background: #fff;
+  color: var(--ss-ink);
+}
+.pai-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pai-suggestions button {
+  padding: 8px 12px;
+  border: 1px solid #c9d7ff;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ss-blue);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.pai-thinking,
+.pai-error {
+  margin: 0;
+  font-size: 13px;
+}
+.pai-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ss-muted);
+}
+.pai-error {
+  color: #b42318;
+}
+.pai-spin {
+  animation: pai-spin 1s linear infinite;
+}
+@keyframes pai-spin {
+  to { transform: rotate(360deg); }
+}
+.pai-input {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--ss-border);
+}
+.pai-input textarea {
+  flex: 1;
+  max-height: 120px;
+  min-height: 40px;
+  resize: none;
+  padding: 9px 12px;
+  border: 1px solid var(--ss-border);
+  border-radius: 12px;
+  font: inherit;
+  font-size: 14px;
+}
+.pai-send {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ss-blue);
+  color: #fff;
+  cursor: pointer;
+}
+.pai-send:disabled,
+.pai-primary:disabled,
+.pai-secondary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-width: 700px) {
+  .pai-root {
+    right: 16px;
+    bottom: calc(var(--bottom-nav-height, 64px) + env(safe-area-inset-bottom, 0px) + 16px);
+  }
+  .pai-panel {
+    height: min(520px, calc(100dvh - var(--bottom-nav-height, 64px) - 120px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pai-attention,
+  .pai-spin {
+    animation: none;
   }
 }

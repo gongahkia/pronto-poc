@@ -11,6 +11,7 @@ import { hasStaffCapability, canViewBusinessConversation } from "@/lib/staff-per
 import { selfServeUIEnabled } from "@/lib/self-serve/settings";
 import { snapshot } from "@/lib/self-serve/store";
 import { SelfServeWorkspace } from "@/components/self-serve/workspace";
+import { ProntoAiWidget } from "@/components/pronto-ai/pronto-ai-widget";
 export async function SelfServeFrame({
   children,
   allowReadOnly = false,
@@ -75,6 +76,7 @@ export async function SelfServeFrame({
         }
       >
         {children}
+        <ProntoAiWidget />
       </SelfServeWorkspace>
     </>
   );
