@@ -6,9 +6,8 @@ import { sourceProgress } from "./progress";
 import { ownerAlertView } from "./alerts";
 import {
   voicePresets,
-  defaultHandovers,
+  defaultDosAndDonts,
   type Voice,
-  type Handovers,
   type Alerts,
   type Industry,
 } from "./catalog";
@@ -28,7 +27,7 @@ export type Settings = {
   version: string;
   rules_revision: string;
   voice: Voice;
-  handovers: Handovers;
+  dos_and_donts: string;
   alerts: Alerts;
 };
 export type Source = {
@@ -145,12 +144,12 @@ export async function initializeSelfServe(clientId: string, actorId: string, con
         }
       : { mode: "preset", preset_id: "small", custom_notes: [] };
     await db.query(
-      `insert into selfserve_settings(client_id,industry,voice,handovers,alerts) values($1,$2,$3,$4,$5)`,
+      `insert into selfserve_settings(client_id,industry,voice,dos_and_donts,alerts) values($1,$2,$3,$4,$5)`,
       [
         clientId,
         client.business_profile.industry === "dental" ? "dental" : "restaurant",
         profile,
-        defaultHandovers(),
+        defaultDosAndDonts,
         {
           whatsapp_enabled: false,
           email_enabled: false,

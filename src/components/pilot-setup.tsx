@@ -52,9 +52,9 @@ export function PilotSetup(props: PilotSetupProps) {
           <button className="ss-secondary" disabled={busy} onClick={() => act({ action: "disconnect", channelId: channel.id })}>Disconnect Instagram</button>
         </div>}
         {channel.state === "connected" && channel.status === "draft" && <div className="mt-4 grid gap-2">
-          <p>Review your <Link href="/client/rules">business rules</Link>, <Link href="/client/voice">brand voice</Link> and <Link href="/client/handovers">handovers</Link> before approving this connection.</p>
+          <p>Review your <Link href="/client/rules">business rules and Do’s and Don’ts</Link> and <Link href="/client/voice">brand voice</Link> before approving this connection.</p>
           {channel.approved ? <p>Business approval recorded. Awaiting Pronto activation checks.</p> : <>
-            <label>Approval note<input className="mt-1 block w-full rounded border p-2" value={approval} onChange={e => setApproval(e.target.value)} maxLength={2000} placeholder="I reviewed the account, business rules, voice and handovers." /></label>
+            <label>Approval note<input className="mt-1 block w-full rounded border p-2" value={approval} onChange={e => setApproval(e.target.value)} maxLength={2000} placeholder="I reviewed the account, business rules, Do’s and Don’ts and voice." /></label>
             <button className="ss-secondary" disabled={busy || !approval.trim()} onClick={() => act({ action: "approve_channel", channelId: channel.id, revision: channel.revision, evidence: approval })}>Approve this connection</button></>}
         </div>}
       </div>)}

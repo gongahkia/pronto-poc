@@ -122,9 +122,7 @@ export async function authorized(job: Job) {
         email: user.email,
       },
       job.client_id,
-      job.kind === "handovers"
-        ? "escalation.policy.manage"
-        : "knowledge.approve",
+"knowledge.approve",
     )),
   );
 }

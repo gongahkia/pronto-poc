@@ -16,6 +16,7 @@ import {
 import { useWorkspace, api, Header, Badge, type RuleView } from "./workspace";
 import { formatDateTime } from "@/lib/date-format";
 import { useConfirmDialog } from "@/components/confirm-dialog";
+import { DosAndDonts } from "./dos-and-donts";
 export function BusinessRules() {
   const { state, busy, run } = useWorkspace();
   const [confirm, confirmDialog] = useConfirmDialog();
@@ -325,6 +326,7 @@ export function BusinessRules() {
           </div>
         )}
       </section>
+      <DosAndDonts />
     </>
   );
 }

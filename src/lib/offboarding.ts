@@ -77,7 +77,7 @@ export async function buildClientOffboardingExport(
     sources: (await query("select id,client_id,type,label,status,revision,url,raw_text,extracted_text,segments,file_meta,error,deleted_at,created_at from selfserve_sources where client_id=$1 order by created_at,id", [clientId])).rows,
     businessRules: (await query("select * from selfserve_rules where client_id=$1 order by source_id,position,id", [clientId])).rows,
     conflicts: (await query("select * from selfserve_conflicts where client_id=$1 order by id", [clientId])).rows,
-    voice: (await query("select voice,handovers from selfserve_settings where client_id=$1", [clientId])).rows[0] ?? null,
+    voice: (await query("select voice,dos_and_donts from selfserve_settings where client_id=$1", [clientId])).rows[0] ?? null,
   } : undefined;
   return {
     ...(privateData ? {privatePilot:privateData} : {}),

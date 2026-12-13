@@ -52,69 +52,16 @@ export const voicePresets = [
       "Use calm, patient and clear wording. Acknowledge concerns without guaranteeing medical, service or safety outcomes.",
   },
 ] as const;
-export const handoverPresets = [
-  {
-    key: "not_covered",
-    title: "Not covered by your rules",
-    description:
-      "Nothing in your business rules answers it, so Pronto won’t guess.",
-    locked: true,
-    enabled: true,
-    example: "Do you do full buyouts for 30 pax on NYE?",
-  },
-  {
-    key: "conflicting_rules",
-    title: "Conflicting rules",
-    description: "Two of your rules disagree and haven’t been resolved yet.",
-    locked: true,
-    enabled: true,
-    example: "Are you open on Monday?",
-  },
-  {
-    key: "complaint",
-    title: "Complaints & unhappy customers",
-    description: "The customer is upset, disappointed or complaining.",
-    enabled: true,
-    example: "We waited 40 mins for our mains, really disappointed.",
-  },
-  {
-    key: "asks_for_person",
-    title: "Customer asks for a person",
-    description: "They want to speak to the owner, manager or staff.",
-    enabled: true,
-    example: "Can I speak to the manager please?",
-  },
-  {
-    key: "money",
-    title: "Refunds, payments & deposit disputes",
-    description:
-      "Requests for money back, payment actions or disputed charges.",
-    enabled: true,
-    example: "Why wasn’t my deposit refunded?",
-  },
-  {
-    key: "allergy",
-    title: "Allergies & food safety",
-    description: "Serious allergy or dietary-safety questions need the team.",
-    enabled: true,
-    example: "Is this safe for a severe shellfish allergy?",
-  },
-  {
-    key: "large_group",
-    title: "Large group bookings",
-    description: "Bookings above a group size you set.",
-    enabled: false,
-    example: "Table for 14 this Friday?",
-  },
-  {
-    key: "events",
-    title: "Events, buyouts & partnerships",
-    description:
-      "Private events, collaborations, media or influencer requests.",
-    enabled: false,
-    example: "I run a food page and would love to collaborate!",
-  },
-] as const;
+// Starting Do's and Don'ts for a new workspace. A question the business rules
+// do not cover, or two rules that disagree, always hands over silently; these
+// lines are the deliberate extras an owner can edit or remove.
+export const defaultDosAndDonts = [
+  "- Always hand over complaints and unhappy customers.",
+  "- Always hand over when a customer asks for the owner, a manager or a staff member.",
+  "- Always hand over refund requests, payment actions and deposit disputes.",
+  "- Always hand over serious allergy or food-safety questions.",
+].join("\n");
+export const DOS_AND_DONTS_MAX = 10000;
 export type Industry = "restaurant" | "dental";
 export type PresetId = (typeof voicePresets)[number]["id"];
 export type Voice = {
@@ -122,13 +69,6 @@ export type Voice = {
   preset_id: PresetId;
   custom_notes: string[];
   custom_origin?: "conversation" | "upload" | "existing";
-};
-export type Handovers = {
-  presets: Record<
-    string,
-    { enabled: boolean; params?: { min_group_size: number } }
-  >;
-  custom: Array<{ id: string; text: string }>;
 };
 export type Alerts = {
   whatsapp_enabled: boolean;
@@ -159,22 +99,6 @@ export const scenarios = {
     preview: "Can I shift my appointment to Friday?",
   },
 } as const;
-export function defaultHandovers(): Handovers {
-  return {
-    presets: Object.fromEntries(
-      handoverPresets.map((p) => [
-        p.key,
-        {
-          enabled: p.enabled,
-          ...(p.key === "large_group"
-            ? { params: { min_group_size: 10 } }
-            : {}),
-        },
-      ]),
-    ),
-    custom: [],
-  };
-}
 export function voiceInstruction(voice: Voice) {
   return voice.mode === "preset"
     ? voicePresets.find((p) => p.id === voice.preset_id)!.instruction

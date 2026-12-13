@@ -142,9 +142,6 @@ export const conflictSchema = z
 export const notesSchema = z
   .object({ notes: z.array(z.string().min(1).max(240)).min(3).max(8) })
   .strict();
-export const situationsSchema = z
-  .object({ situations: z.array(z.string().min(1).max(500)).max(30) })
-  .strict();
 export const previewSchema = z
   .object({ reply: z.string().min(1).max(1000) })
   .strict();

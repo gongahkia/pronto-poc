@@ -25,7 +25,7 @@ import { getEscalationPolicy } from "@/lib/staff-configuration";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ConversationTabs } from "@/components/conversation-tabs";
 import { getConversationDecisionTraces } from "@/lib/conversation-decision-traces";
-import { handoverReason } from "@/lib/self-serve/handover-summary";
+import { handoverReason } from "@/lib/escalation-reasons";
 
 export default async function ClientConversationPage({
   params,

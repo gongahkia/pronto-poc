@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { getPool } from "../../src/lib/db";
 import { encodeSession } from "../../src/lib/session-token";
-import { defaultHandovers } from "../../src/lib/self-serve/catalog";
+import { defaultDosAndDonts } from "../../src/lib/self-serve/catalog";
 import { verifyTestDatabase } from "../../scripts/test-db-safety";
 test.skip(
   process.env.PRONTO_SELF_SERVE_ENABLED !== "1",
@@ -28,7 +28,7 @@ test.beforeAll(async () => {
     [client, actor],
   );
   await db.query(
-    "insert into selfserve_settings(client_id,enabled,voice,handovers,alerts) values($1,true,$2,$3,$4)",
+    "insert into selfserve_settings(client_id,enabled,voice,dos_and_donts,alerts) values($1,true,$2,$3,$4)",
     [
       client,
       {
@@ -41,7 +41,7 @@ test.beforeAll(async () => {
         ],
         custom_origin: "existing",
       },
-      defaultHandovers(),
+      defaultDosAndDonts,
       {
         whatsapp_enabled: false,
         email_enabled: false,
@@ -69,7 +69,7 @@ test.afterAll(async () => {
   await getPool().query("delete from clients where id=$1", [client]);
   await getPool().end();
 });
-test("shared persisted state, editable voice, locked handovers, source errors and mobile layout", async ({
+test("shared persisted state, editable voice, Do’s and Don’ts, source errors and mobile layout", async ({
   page,
   context,
 }) => {
@@ -155,16 +155,6 @@ test("shared persisted state, editable voice, locked handovers, source errors an
   await expect(
     page.getByText("Use concise, friendly wording.", { exact: false }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Handovers", exact: true }).click();
-  await expect(
-    page.getByRole("switch", { name: "Not covered by your rules" }),
-  ).toBeDisabled();
-  await page.getByRole("switch", { name: "Large group bookings" }).click();
-  await expect(page.getByText("11+ people will hand over.")).toBeVisible();
-  await page.screenshot({
-    path: "output/playwright/self-serve/handovers-desktop.png",
-    fullPage: true,
-  });
   await page.getByRole("link", { name: "Business rules", exact: true }).click();
   await expect(page.getByText("1 rules live")).toBeVisible();
   await page.getByRole("button", { name: "Add source", exact: true }).click();

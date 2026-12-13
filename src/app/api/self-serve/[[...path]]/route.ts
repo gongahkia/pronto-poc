@@ -22,7 +22,6 @@ import {
   selfServeUIEnabled,
   updateSettings,
   addSource,
-  addHandovers,
   retrySource,
 } from "@/lib/self-serve/settings";
 import {
@@ -63,7 +62,7 @@ async function handle(request: Request, context: Context) {
   const path = (await context.params).path ?? [];
   const [section, id, action] = path;
   const required =
-    section === "settings" || section === "handovers"
+    section === "settings"
       ? "escalation.policy.manage"
       : "knowledge.approve";
   if (!(await hasStaffCapability(actor, clientId, required)))
@@ -219,16 +218,6 @@ async function handle(request: Request, context: Context) {
       else throw new SelfServeError("Not found.", 404);
     } else if (section === "settings" && request.method === "PATCH")
       await updateSettings(clientId, actor.userId, data);
-    else if (section === "handovers" && request.method === "POST")
-      return json(
-        await addHandovers(
-          clientId,
-          actor.userId,
-          String(data.text ?? ""),
-          data.version,
-          z.uuid().parse(data.id),
-        ),
-      );
     else if (section === "voice" && request.method === "PUT")
       await saveVoice(
         clientId,

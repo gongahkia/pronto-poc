@@ -251,7 +251,7 @@ async function runAgentTurn(input: AgentRunInput): Promise<AgentRunResult> {
   const precheck = evaluatePreGenerationGuardrails(
     input.customerMessage,
     selfserve ? {disabledReasonCodes:["complaint_or_refund","transactional_action","urgent_or_negative_sentiment",
-      ...(!selfserve.settings.handovers.presets.asks_for_person.enabled?["human_handoff_requested"]:[])]} : requireModelReply ? { ...config.escalation_rules, disabledReasonCodes: [
+]} : requireModelReply ? { ...config.escalation_rules, disabledReasonCodes: [
       ...(Array.isArray(config.escalation_rules.disabledReasonCodes) ? config.escalation_rules.disabledReasonCodes : []),
       "complaint_or_refund", "transactional_action", "urgent_or_negative_sentiment",
     ] } : config.escalation_rules,
@@ -554,7 +554,7 @@ async function runAgentTurn(input: AgentRunInput): Promise<AgentRunResult> {
     timeoutMs: agentTimeoutMs(),
     maxPromptTokens: agentMaxPromptTokens(),
     conversationalTurn,
-    escalationRules: selfserve?{selfServe:true,...selfserve.settings.handovers}:config.escalation_rules,
+    escalationRules: selfserve?{selfServe:true,dosAndDonts:selfserve.settings.dos_and_donts}:config.escalation_rules,
     channelKind: input.channelKind,
     reservationContext: !!reservationContext,
   };

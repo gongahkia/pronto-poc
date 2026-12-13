@@ -1,7 +1,6 @@
 import * as email from "@/lib/channels/email";
 import * as dispatch from "@/lib/channels/dispatch";
 import { selfServeAlert } from "@/lib/self-serve/alerts";
-import { getHandoverSummary } from "@/lib/self-serve/handover-summary";
 import { encryptedChannelCredentialValues } from "@/lib/channels/credentials";
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
@@ -56,6 +55,7 @@ import {
   GET as configurationGet,
 } from "@/app/api/self-serve/[[...path]]/route";
 import { createEscalation } from "@/lib/agent/engine";
+import { selfServeTriage, dosAndDontsLines } from "@/lib/self-serve/runtime";
 import { PilotModelAllowanceError } from "@/lib/private-pilot";
 const auth = vi.hoisted(() => ({
   user: null as import("@/lib/auth").SessionUser | null,
@@ -232,18 +232,6 @@ dbDescribe("self-serve configuration on owned PostgreSQL", () => {
     expect((await current()).settings!.voice).toEqual(before);
     expect((await configurationPost(request({ id: randomUUID(), preset_id: "unknown" }), context)).status).toBe(400);
     expect((await configurationPost(request({ id: randomUUID(), preset_id: "formal", notes: ["Other"] }), context)).status).toBe(400);
-  });
-  it("returns only actionable external handovers from the selected business", async () => {
-    const conversation = randomUUID(), message = randomUUID();
-    await getPool().query("insert into conversations(id,client_id,channel_id,external_thread_id,status,ai_should_respond,owner_action_required) values($1,$2,$3,'handover-fixture','escalated',false,true)", [conversation, client, channel]);
-    await getPool().query("insert into messages(id,client_id,channel_id,conversation_id,external_message_id,sender_role,body) values($1,$2,$3,$4,'handover-summary','customer','private enquiry')", [message, client, channel, conversation]);
-    await getPool().query("insert into escalations(client_id,conversation_id,message_id,reason_code,reason_detail,confidence) values($1,$2,$3,'knowledge_conflict','private internal detail',1)", [client, conversation, message]);
-    enterTenantContext({ role: "client", clientId: client });
-    const summary = await getHandoverSummary(client);
-    expect(summary.items).toHaveLength(1);
-    expect(summary.items[0]).toMatchObject({ id: conversation, reason: "Business rules conflict", paused: true });
-    expect(JSON.stringify(summary)).not.toMatch(/private enquiry|private internal detail/);
-    enterTenantContext({ role: "operator", clientId: null });
   });
   async function pump() {
     for (let i = 0; i < 40; i++) {
@@ -457,7 +445,7 @@ dbDescribe("self-serve configuration on owned PostgreSQL", () => {
     expect(state.conflicts).toHaveLength(0);
     expect(state.rules.every((r) => r.live)).toBe(true);
   });
-  it("rejects stale settings, locked-trigger changes and unverified alert destinations", async () => {
+  it("rejects stale settings, oversized Do’s and Don’ts and unverified alert destinations", async () => {
     const initial = (await current()).settings!;
     await saveVoice(client, actor, {
       version: initial.version,
@@ -472,14 +460,28 @@ dbDescribe("self-serve configuration on owned PostgreSQL", () => {
       }),
     ).rejects.toThrow(/changed/);
     const settings = (await current()).settings!;
-    const handovers = structuredClone(settings.handovers);
-    handovers.presets.not_covered.enabled = false;
-    await expect(
-      updateSettings(client, actor, { version: settings.version, handovers }),
-    ).rejects.toThrow(/always/);
     await expect(
       updateSettings(client, actor, {
         version: settings.version,
+        dos_and_donts: "x".repeat(10001),
+      }),
+    ).rejects.toThrow();
+    await updateSettings(client, actor, {
+      version: settings.version,
+      dos_and_donts: "- Always hand over wedding enquiries.\r\n",
+    });
+    expect((await current()).settings!.dos_and_donts).toBe(
+      "- Always hand over wedding enquiries.",
+    );
+    await expect(
+      updateSettings(client, actor, {
+        version: settings.version,
+        dos_and_donts: "- Stale edit.",
+      }),
+    ).rejects.toThrow(/changed/);
+    await expect(
+      updateSettings(client, actor, {
+        version: (await current()).settings!.version,
         alerts: {
           whatsapp_enabled: true,
           whatsapp_number: "+6599999999",
@@ -488,6 +490,30 @@ dbDescribe("self-serve configuration on owned PostgreSQL", () => {
         },
       }),
     ).rejects.toThrow(/verify/);
+  });
+  it("hands over by Do’s and Don’ts line and skips the model when there is nothing to match", async () => {
+    await getPool().query("update selfserve_settings set enabled=true,dos_and_donts='' where client_id=$1", [client]);
+    expect(await selfServeTriage(client, "Do you cater weddings?", [])).toBeNull();
+    expect(model.mock.calls.filter((call) => call[1] === "triage")).toHaveLength(0);
+    await getPool().query(
+      "update selfserve_settings set dos_and_donts=$2 where client_id=$1",
+      [client, "- Never mention our sister outlet.\n- Always hand over wedding enquiries."],
+    );
+    model.mockImplementationOnce(async (_client, purpose, _instructions, data) => {
+      expect(purpose).toBe("triage");
+      expect(data.dosAndDonts).toEqual([
+        { line: 1, text: "Never mention our sister outlet." },
+        { line: 2, text: "Always hand over wedding enquiries." },
+      ]);
+      return { model: "canned-test", value: { match: 2, reason: "Wedding catering." } };
+    });
+    expect(await selfServeTriage(client, "Do you cater weddings?", [])).toMatchObject({
+      reasonCode: "selfserve_handover",
+      reasonDetail: expect.stringContaining("line 2"),
+    });
+    model.mockImplementationOnce(async () => ({ model: "canned-test", value: { match: 9, reason: "?" } }));
+    await expect(selfServeTriage(client, "Hello", [])).rejects.toThrow(/Invalid handover/);
+    expect(dosAndDontsLines("1. One\n\n* Two\n•  Three")).toEqual(["One", "Two", "Three"]);
   });
   it("keeps custom notes while switching presets and validates the private voice session", async () => {
     let state = await current();

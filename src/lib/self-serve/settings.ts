@@ -1,8 +1,7 @@
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { transaction } from "@/lib/db";
 import { recordAuditLog } from "@/lib/audit";
-import { handoverPresets, type Handovers } from "./catalog";
+import { DOS_AND_DONTS_MAX } from "./catalog";
 import {
   lockSettings,
   checkRevision,
@@ -29,54 +28,16 @@ export async function updateSettings(
   return transaction(async (db) => {
     const current = await lockSettings(db, clientId);
     checkRevision(current, input.version);
-    if (input.handovers) {
-      const handovers = z
-        .object({
-          presets: z.record(
-            z.string(),
-            z
-              .object({
-                enabled: z.boolean(),
-                params: z
-                  .object({ min_group_size: z.number().int().min(1).max(500) })
-                  .optional(),
-              })
-              .strict(),
-          ),
-          custom: z
-            .array(
-              z
-                .object({
-                  id: z.uuid(),
-                  text: z.string().trim().min(1).max(500),
-                })
-                .strict(),
-            )
-            .max(100),
-        })
-        .strict()
-        .parse(input.handovers) as Handovers;
-      if (
-        Object.keys(handovers.presets).length !== handoverPresets.length ||
-        handoverPresets.some(
-          (p) =>
-            !handovers.presets[p.key] ||
-            ("locked" in p && !handovers.presets[p.key].enabled),
-        )
-      )
-        throw new SelfServeError(
-          "Unknown and conflicting rules must always hand over.",
-        );
-      if (!handovers.presets.large_group.params)
-        throw new SelfServeError("Set the large group threshold.");
-      const existing = new Set(current.handovers.custom.map((r) => r.id));
-      if (handovers.custom.some((r) => !existing.has(r.id)))
-        throw new SelfServeError(
-          "Use Add situation to create a custom handover.",
-        );
+    if (input.dos_and_donts !== undefined) {
+      const text = z
+        .string()
+        .max(DOS_AND_DONTS_MAX)
+        .parse(input.dos_and_donts)
+        .replace(/\r\n?/g, "\n")
+        .trim();
       await db.query(
-        "update selfserve_settings set handovers=$2 where client_id=$1",
-        [clientId, handovers],
+        "update selfserve_settings set dos_and_donts=$2 where client_id=$1",
+        [clientId, text],
       );
     } else if (input.owner_email_alerts !== undefined) {
       const enabled = z.boolean().parse(input.owner_email_alerts);
@@ -134,8 +95,8 @@ export async function updateSettings(
         action: "selfserve.settings_saved",
         targetType: "client",
         targetId: clientId,
-        metadata: input.handovers
-          ? { section: "handovers" }
+        metadata: input.dos_and_donts !== undefined
+          ? { section: "dos_and_donts" }
           : input.owner_email_alerts !== undefined
             ? { section: "owner_email_alerts", enabled: input.owner_email_alerts }
             : { section: "alerts" },
@@ -201,25 +162,6 @@ export async function addSource(
       db,
     );
     return { id: input.id };
-  });
-}
-export async function addHandovers(
-  clientId: string,
-  actorId: string,
-  text: string,
-  version: unknown,
-  id: string = randomUUID(),
-) {
-  return transaction(async (db) => {
-    const s = await lockSettings(db, clientId);
-    checkRevision(s, version);
-    return {
-      id: await queueJob(db, clientId, actorId, "handovers", id, 1, {
-        text: z.string().trim().min(1).max(10000).parse(text),
-        version,
-        baseHandovers: JSON.stringify(s.handovers),
-      }),
-    };
   });
 }
 export async function retrySource(

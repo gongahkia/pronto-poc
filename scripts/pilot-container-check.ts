@@ -431,7 +431,7 @@ try {
   const { encryptedChannelCredentialValues } = await import(
     "../src/lib/channels/credentials"
   );
-  const { defaultHandovers } = await import("../src/lib/self-serve/catalog");
+  const { defaultDosAndDonts } = await import("../src/lib/self-serve/catalog");
   const clients: Array<{
     client: string;
     channel: string;
@@ -460,8 +460,8 @@ try {
       [client],
     );
     await fixture.pool.query(
-      "insert into selfserve_settings(client_id,enabled,handovers) values($1,true,$2)",
-      [client, defaultHandovers()],
+      "insert into selfserve_settings(client_id,enabled,dos_and_donts) values($1,true,$2)",
+      [client, defaultDosAndDonts],
     );
     await fixture.pool.query(
       "insert into selfserve_sources(id,client_id,type,label,status,raw_text) values($1,$2,'text','Opening hours','ready',$3)",

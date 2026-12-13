@@ -11,7 +11,6 @@ import {
 } from "react";
 import {
   House,
-  Inbox,
   Layers,
   MessageCircle,
   ArrowRight,
@@ -189,7 +188,6 @@ export function SelfServeWorkspace({
   }, [refresh, hasPending, canManageKnowledge]);
   const nav = [
     { href: "/client/home", label: "Home", Icon: House },
-    { href: "/client/handovers", label: "Handovers", Icon: Inbox },
     { href: "/client/rules", label: "Business rules", Icon: Layers },
     { href: "/client/voice", label: "Brand voice", Icon: MessageCircle },
     {
@@ -213,7 +211,7 @@ export function SelfServeWorkspace({
       ),
   );
   // Phones: the daily destinations first, as tabs; the rest go under "More".
-  const mobileOrder = ["/client/home", "/client/handovers", "/client/conversations", "/client/rules"];
+  const mobileOrder = ["/client/home", "/client/conversations", "/client/rules", "/client/voice"];
   const mobileNav = [
     ...mobileOrder.flatMap((href) => visibleNav.filter((item) => item.href === href)),
     ...visibleNav.filter((item) => !mobileOrder.includes(item.href)),
