@@ -5,8 +5,9 @@ import { PilotModelAllowanceError } from "@/lib/private-pilot";
 import { ProviderRequestError } from "@/lib/llm/errors";
 import { TurnBudgetExceededError, withAgentTurn } from "@/lib/agent/turn-budget";
 import { callModel, type ModelSession } from "./model";
+import { runStructured } from "./structured";
 import type {
-  Agent, HarnessContext, HarnessTool, ModelMessage, Proposal, RunFailure, RunResult, ToolSpec, ToolTrace,
+  Agent, HarnessContext, HarnessTool, ModelMessage, Proposal, RunFailure, RunResult, StructuredAgent, ToolSpec, ToolTrace,
 } from "./types";
 
 /** A tool-level refusal the caller can show as-is (permission, stale data). */
@@ -166,4 +167,23 @@ export async function confirmProposal(agent: Agent, ctx: HarnessContext, name: s
       targetType: "client", targetId: ctx.clientId, metadata: { tool: tool.name } });
   logInfo("harness.write_confirmed", { agent: agent.name, clientId: ctx.clientId, tool: tool.name });
   return message;
+}
+
+/**
+ * Runs a structured agent once. Inside a customer turn it joins that turn's
+ * budget and allowance; its result is still checked by the caller.
+ */
+export async function runStructuredAgent<T>(agent: StructuredAgent<T>, ctx: HarnessContext, data: unknown): Promise<{ value: T; model: string }> {
+  assertTenant(ctx);
+  const started = Date.now();
+  try {
+    const result = await runStructured(ctx.clientId, agent.name, agent.instructions, data, agent.schema,
+      { usagePurpose: agent.purpose, promptVersion: agent.promptVersion, allowance: agent.allowance });
+    logInfo("harness.run", { agent: agent.name, clientId: ctx.clientId, requestId: ctx.requestId, status: "ok", steps: 1, ms: Date.now() - started });
+    return result;
+  } catch (error) {
+    logWarn("harness.run", { agent: agent.name, clientId: ctx.clientId, requestId: ctx.requestId, status: classifyFailure(error),
+      steps: 1, ms: Date.now() - started, error });
+    throw error;
+  }
 }

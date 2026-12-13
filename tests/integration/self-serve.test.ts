@@ -65,9 +65,11 @@ vi.mock("@/lib/auth", async (original) => ({
   getSessionUser: async () => auth.user,
 }));
 const model = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/self-serve/model", async (original) => ({
-  ...(await original<typeof import("@/lib/self-serve/model")>()),
-  selfServeModel: model,
+// Every self-serve model call (owner jobs and triage) goes through the
+// harness's structured path; the canned answers keep their old shape.
+vi.mock("@/lib/harness/structured", async (original) => ({
+  ...(await original<typeof import("@/lib/harness/structured")>()),
+  runStructured: model,
 }));
 const dbDescribe =
   process.env.PRONTO_RUN_DB_TESTS === "1" ? describe : describe.skip;

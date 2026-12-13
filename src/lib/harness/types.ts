@@ -124,3 +124,13 @@ export type RunFailure = "busy" | "allowance" | "unavailable" | "budget";
 export type RunResult =
   | { status: "ok"; text: string; proposal: Proposal | null; steps: number; calls: number; tools: ToolTrace[] }
   | { status: RunFailure; error: unknown; steps: number; calls: number; tools: ToolTrace[] };
+
+/** A single-step agent with no tools that returns one schema-validated value (classification, extraction). */
+export type StructuredAgent<T> = {
+  name: string;
+  purpose: string;
+  promptVersion: string;
+  instructions: string;
+  schema: z.ZodType<T>;
+  allowance: PilotModelPurpose;
+};
