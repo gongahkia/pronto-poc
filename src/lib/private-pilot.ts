@@ -6,6 +6,7 @@ import { privatePilotEnabled, requirePrivatePilot } from "@/lib/pilot-policy";
 import type { AiExecutionProfile } from "@/lib/llm/execution-mode";
 import { LlmConfigurationError } from "@/lib/llm/errors";
 import { requireStaffCapability } from "@/lib/staff-permissions";
+import { logWarn } from "@/lib/logger";
 
 export type PilotSettings = { client_id: string; paused: boolean; version: string;
   response_provider: "groq"; response_model: string; daily_call_limit: number; daily_token_limit: string };
@@ -71,8 +72,11 @@ export async function reservePilotModelCall(clientId: string, tokens: number, pu
     const reserved = Math.max(1, Math.ceil(tokens));
     if (!Number.isSafeInteger(reserved)) throw new LlmConfigurationError("groq", "Invalid pilot token reservation.");
     const owner = pilotAllowanceLimits(settings, "owner_work");
-    if (reserved > Number(settings.daily_token_limit) || (purpose === "owner_work" && reserved > owner.tokens))
+    if (reserved > Number(settings.daily_token_limit) || (purpose === "owner_work" && reserved > owner.tokens)) {
+      logWarn("pilot.allowance_request_too_large", { clientId, purpose, reservedTokens: reserved,
+        dailyTokenLimit: Number(settings.daily_token_limit), ownerTokenLimit: owner.tokens });
       throw new PilotModelAllowanceError(null, purpose);
+    }
     const day = "(now() at time zone 'UTC')::date";
     await db.query(`insert into private_pilot_usage(client_id,day) values($1,${day}) on conflict do nothing`, [clientId]);
     // Totals include both purposes. Owner work is additionally bounded by its
@@ -85,6 +89,16 @@ export async function reservePilotModelCall(clientId: string, tokens: number, pu
         and (not $5 or (owner_calls<$6 and owner_reserved_tokens+$2<=$7)) returning calls`,
       [clientId, reserved, settings.daily_call_limit, settings.daily_token_limit, ownerWork, owner.calls, owner.tokens]);
     if (!updated.rowCount) {
+      // Say which limit ran out, so an operator can tell whether to raise the
+      // workspace allowance (Businesses > workspace > usage) or wait for reset.
+      const used = (await db.query<{ calls: number; reserved_tokens: string; owner_calls: number; owner_reserved_tokens: string }>(
+        `select calls,reserved_tokens,owner_calls,owner_reserved_tokens from private_pilot_usage where client_id=$1 and day=${day}`,
+        [clientId])).rows[0];
+      logWarn("pilot.allowance_reached", { clientId, purpose, reservedTokens: reserved,
+        calls: used?.calls ?? null, dailyCallLimit: settings.daily_call_limit,
+        tokens: used ? Number(used.reserved_tokens) : null, dailyTokenLimit: Number(settings.daily_token_limit),
+        ownerCalls: used?.owner_calls ?? null, ownerCallLimit: owner.calls,
+        ownerTokens: used ? Number(used.owner_reserved_tokens) : null, ownerTokenLimit: owner.tokens });
       const { rows: [{ reset_at }] } = await db.query<{ reset_at: Date }>(
         `select ((${day} + 1)::timestamp at time zone 'UTC') as reset_at`,
       );

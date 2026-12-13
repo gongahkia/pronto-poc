@@ -30,6 +30,7 @@ import {
   claimJob,
   updateJob,
   validateExtractedRules,
+  partitionExtractedRules,
 } from "@/lib/self-serve/jobs";
 import { runtimeConfig, selfServeKnowledge } from "@/lib/self-serve/runtime";
 import {
@@ -920,6 +921,18 @@ describe("self-serve extraction and echo boundaries", () => {
         [{ ref: "p. 1", text: "Corkage costs S$30." }],
       ),
     ).toThrow(/factual value/);
+  });
+  it("keeps well-quoted rules when another rule from the same source fails its check", () => {
+    const segment = { ref: "Sheet1, row 2", text: "Corkage costs S$30. Closed Mondays." };
+    const result = partitionExtractedRules(
+      [
+        { text: "Corkage costs S$30.", evidence: "Corkage costs S$30.", ref: "Sheet1, row 2", topic: "corkage" },
+        { text: "Closed Mondays.", evidence: "Closed on Mondays", ref: "Sheet 1 row 2", topic: "opening_days" },
+      ],
+      [segment],
+    );
+    expect(result.kept.map((rule) => rule.text)).toEqual(["Corkage costs S$30."]);
+    expect(result.dropped).toEqual([expect.objectContaining({ ref: "Sheet 1 row 2" })]);
   });
   it("ignores automation, receipts, edits and mismatched account events", () => {
     const event = {

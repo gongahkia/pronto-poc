@@ -1,5 +1,5 @@
 import { trySelfServeWork } from "./resources";
-import { logWarn } from "@/lib/logger";
+import { logInfo, logWarn } from "@/lib/logger";
 import { unsupportedGroundedValue } from "@/lib/agent/grounded-values";
 import { randomUUID } from "node:crypto";
 import { query, transaction, type Queryable } from "@/lib/db";
@@ -131,6 +131,14 @@ export async function authorized(job: Job) {
 async function processOne(clientId: string) {
   const job = await claimJob(clientId);
   if (!job) return { busy: false, processed: false };
+  const started = Date.now();
+  logInfo("selfserve.job_claimed", {
+    clientId,
+    jobId: job.id,
+    kind: job.kind,
+    attempt: job.attempts,
+    phase: job.result?.phase ?? "start",
+  });
   try {
     if (!(await authorized(job))) {
       await cancel(job);
@@ -141,12 +149,22 @@ async function processOne(clientId: string) {
       const { processVoiceJob } = await import("./voice");
       await processVoiceJob(job);
     }
+    logInfo("selfserve.job_step_finished", {
+      clientId,
+      jobId: job.id,
+      kind: job.kind,
+      ms: Date.now() - started,
+    });
   } catch (error) {
     const resetAt = error instanceof PilotModelAllowanceError ? error.resetAt : null;
     logWarn(resetAt ? "selfserve.allowance_deferred" : "selfserve.processing_failed", {
       clientId,
       jobId: job.id,
       kind: job.kind,
+      attempt: job.attempts,
+      phase: job.result?.phase ?? "start",
+      errorType: error instanceof Error ? error.constructor.name : typeof error,
+      ms: Date.now() - started,
       error,
     });
     const retry = resetAt !== null || (
@@ -269,6 +287,28 @@ export function validateExtractedRules(
   }
   return rules;
 }
+// Keeps the rules whose evidence checks out and reports the rest, so one
+// loosely quoted rule (common with spreadsheet rows) no longer fails a whole
+// source. A source still fails when none of its rules survive.
+export function partitionExtractedRules(
+  rules: Array<{ text: string; ref: string; topic: string; evidence: string }>,
+  segments: Segment[],
+) {
+  const kept: typeof rules = [];
+  const dropped: Array<{ ref: string; reason: string }> = [];
+  for (const rule of rules) {
+    try {
+      validateExtractedRules([rule], segments);
+      kept.push(rule);
+    } catch (error) {
+      dropped.push({
+        ref: rule.ref.slice(0, 160),
+        reason: error instanceof Error ? error.message : "invalid",
+      });
+    }
+  }
+  return { kept, dropped };
+}
 async function processRules(job: Job) {
   const source =
     job.kind === "source"
@@ -307,6 +347,24 @@ async function processRules(job: Job) {
         if (!source.transient_file) throw new Error("Temporary file expired.");
         segments = await extractFile(openFile(source.transient_file));
       } else segments = [{ ref: "your text", text: source.raw_text ?? "" }];
+      logInfo("selfserve.source_extracted", {
+        clientId: job.client_id,
+        jobId: job.id,
+        sourceType: source.type,
+        fileExtension:
+          source.type === "file"
+            ? (String((source.file_meta as { name?: string } | null)?.name ?? "")
+                .split(".")
+                .pop()
+                ?.toLowerCase() ?? null)
+            : null,
+        segmentCount: segments.length,
+        characters: segments.reduce((n, s) => n + s.text.length, 0),
+      });
+      if (!segments.some((segment) => segment.text.trim()))
+        throw new SelfServeError(
+          "Pronto could not find any readable text in this source. Try a text, CSV or XLSX version.",
+        );
       const packed = segments.flatMap((segment) =>
         chunkText(segment.text, { maxCharacters: 6000, overlap: 200 }).map(
           (chunk) => ({ ref: segment.ref, text: chunk.content }),
@@ -351,7 +409,23 @@ async function processRules(job: Job) {
         { segments: [segment] },
         extractedRulesSchema,
       );
-      const extracted = validateExtractedRules(output.value.rules, [segment]);
+      const { kept: extracted, dropped } = partitionExtractedRules(
+        output.value.rules,
+        [segment],
+      );
+      logInfo("selfserve.rules_extracted", {
+        clientId: job.client_id,
+        jobId: job.id,
+        segment: state.cursor ?? 0,
+        segments: state.segments!.length,
+        proposed: output.value.rules.length,
+        kept: extracted.length,
+        dropped,
+      });
+      if (edited && dropped.length)
+        throw new SelfServeError(
+          "Pronto could not match the edited rule to its own wording. Rephrase it and save again.",
+        );
       const rules = [...(state.rules ?? [])];
       for (const r of extracted)
         if (!rules.some((old) => normalized(old.text) === normalized(r.text)))
@@ -406,13 +480,28 @@ async function processRules(job: Job) {
         output.value.rules.some((r) => !batch.some((b) => b.id === r.id))
       )
         throw new Error("Incomplete source verification.");
-      if (output.value.rules.some((r) => !r.supported))
+      const rejected = new Set(
+        output.value.rules.filter((r) => !r.supported).map((r) => r.id),
+      );
+      logInfo("selfserve.rules_verified", {
+        clientId: job.client_id,
+        jobId: job.id,
+        checked: batch.length,
+        rejected: output.value.rules
+          .filter((r) => !r.supported)
+          .map((r) => r.reason.slice(0, 240)),
+      });
+      const cursor = (state.verifyCursor ?? 0) + batch.length - rejected.size;
+      const rules = (state.rules ?? [])
+        .filter((r) => !rejected.has(r.id))
+        .map((r, position) => ({ ...r, position }));
+      if (!rules.length)
         throw new SelfServeError(
-          "An extracted rule did not preserve its source meaning. Retry or provide clearer, smaller text.",
+          "None of the rules Pronto found matched the source closely enough to use. Retry or provide clearer, smaller text.",
         );
       await updateJob(
         job,
-        { ...state, verifyCursor: (state.verifyCursor ?? 0) + batch.length },
+        { ...state, rules, verifyCursor: cursor },
         "pending",
         undefined,
         output.model,

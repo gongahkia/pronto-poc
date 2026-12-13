@@ -6,7 +6,7 @@ import { enterTenantContext } from "@/lib/tenant-context";
 import { hasStaffCapability } from "@/lib/staff-permissions";
 import { assertSameOrigin } from "@/lib/http/csrf";
 import { query, transaction } from "@/lib/db";
-import { logWarn } from "@/lib/logger";
+import { logInfo, logWarn } from "@/lib/logger";
 import { voicePresets } from "@/lib/self-serve/catalog";
 import {
   initializeSelfServe,
@@ -137,6 +137,17 @@ async function handle(request: Request, context: Context) {
         ? JSON.parse(body.toString())
         : {};
     if (section === "sources" && !id && request.method === "POST") {
+      const upload = form?.get("file");
+      logInfo("selfserve.source_received", {
+        clientId,
+        sourceType: String(data.type ?? ""),
+        bytes: size,
+        fileExtension:
+          upload instanceof File
+            ? (upload.name.split(".").pop()?.toLowerCase() ?? null)
+            : null,
+        mime: upload instanceof File ? upload.type : null,
+      });
       const type = z.enum(["text", "file", "url"]).parse(data.type),
         sourceId = z.uuid().parse(data.id),
         label = z.string().trim().min(1).max(160).parse(data.label);
@@ -339,10 +350,30 @@ async function handle(request: Request, context: Context) {
     } else throw new SelfServeError("Not found.", 404);
     return json(await snapshot(clientId));
   } catch (error) {
-    if (error instanceof SelfServeError)
+    // Rejected requests were silent before, which hid upload problems such as
+    // an unsupported file type; log what was rejected without its content.
+    if (error instanceof SelfServeError) {
+      logInfo("selfserve.request_rejected", {
+        clientId,
+        method: request.method,
+        section: section ?? "snapshot",
+        status: error.status,
+        reason: error.message,
+      });
       return json({ error: error.message }, error.status);
-    if (error instanceof z.ZodError || error instanceof SyntaxError)
+    }
+    if (error instanceof z.ZodError || error instanceof SyntaxError) {
+      logInfo("selfserve.request_invalid", {
+        clientId,
+        method: request.method,
+        section: section ?? "snapshot",
+        fields:
+          error instanceof z.ZodError
+            ? error.issues.map((issue) => issue.path.join(".") || "(root)")
+            : ["(body)"],
+      });
       return json({ error: "Check the submitted fields and try again." }, 400);
+    }
     logWarn("selfserve.request_failed", { clientId, error });
     return json(
       { error: "This change could not be saved. Reload and try again." },
