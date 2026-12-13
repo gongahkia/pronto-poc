@@ -144,6 +144,42 @@ export default async function BusinessPage({
         </Panel>
       </section>
       <Panel
+        id="conversation-log"
+        title="Export conversation log"
+        description="Downloads this business’s conversations as anonymised Markdown to paste into ChatGPT, Codex or Claude for analysis. Customer names, handles, emails and phone numbers are replaced. The reason is audited."
+      >
+        <form
+          method="post"
+          action={`/api/operator/clients/${clientId}/conversation-log`}
+          className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end"
+        >
+          <label className="text-sm">
+            Reason
+            <input
+              name="reason"
+              required
+              minLength={10}
+              maxLength={500}
+              placeholder="e.g. Monthly outcome and pricing review"
+              className="mt-1 block w-full rounded border border-line p-2"
+            />
+          </label>
+          <label className="text-sm">
+            Period
+            <select
+              name="days"
+              defaultValue="30"
+              className="mt-1 block rounded border border-line p-2"
+            >
+              <option value="7">Last 7 days</option>
+              <option value="30">Last 30 days</option>
+              <option value="90">Last 90 days</option>
+            </select>
+          </label>
+          <button className="ui-button px-4 py-2 text-sm">Download .md</button>
+        </form>
+      </Panel>
+      <Panel
         id="support" title="Conversation support"
         description="Latest 50 conversations. Transcript access requires an audited support reason."
       >
