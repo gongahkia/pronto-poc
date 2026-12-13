@@ -1772,6 +1772,38 @@
   margin: 0;
   white-space: pre-wrap;
 }
+.pai-md p {
+  white-space: normal;
+}
+.pai-md > * + * {
+  margin-top: 8px;
+}
+.pai-md ul,
+.pai-md ol {
+  margin: 0;
+  padding-left: 20px;
+}
+.pai-md ul {
+  list-style: disc;
+}
+.pai-md ol {
+  list-style: decimal;
+}
+.pai-md li + li {
+  margin-top: 3px;
+}
+.pai-md code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgb(15 23 42 / 6%);
+  font-size: 13px;
+}
+.pai-inline-link {
+  color: var(--ss-blue);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .pai-user {
   align-self: flex-end;
   background: var(--ss-blue);

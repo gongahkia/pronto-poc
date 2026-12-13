@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Sparkles, X, Send, LoaderCircle, Check, RotateCcw } from "lucide-react";
 import { useWorkspace } from "@/components/self-serve/workspace";
+import { ChatMarkdown } from "./chat-markdown";
 
 type Proposal = { tool: string; args: Record<string, unknown>; summary: string };
 type Message = {
@@ -183,7 +184,7 @@ export function ProntoAiWidget() {
           <div className="pai-messages" ref={list} aria-live="polite">
             {messages.map((message, index) => (
               <div key={index} className={`pai-message pai-${message.role}`}>
-                <p>{message.content}</p>
+                {message.role === "assistant" ? <ChatMarkdown text={message.content} /> : <p>{message.content}</p>}
                 {message.links && message.links.length > 0 && (
                   <div className="pai-links">
                     {message.links.map((link) => (
