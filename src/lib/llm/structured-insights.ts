@@ -6,6 +6,19 @@ import { LlmConfigurationError, normalizeProviderError } from './errors';
 import type { LlmTokenUsage } from './types';
 
 type Input = { signal?: AbortSignal; clientId: string; provider: string; model: string; instructions: string; data: string; schema: Record<string,unknown> };
+/** An OpenAI-compatible client for a structured/tool-calling provider, with the same key and model checks as analytics. */
+export function openAiCompatibleClient(provider: string, model: string, clientId: string, timeout = 45000): OpenAI {
+  const free = provider==='groq' || provider==='gemini';
+  if(!['openai','azure','groq','gemini'].includes(provider))throw new LlmConfigurationError(provider,'This provider has no OpenAI-compatible endpoint in Pronto.');
+  if(free&&!demoModelChoices.some(choice=>choice.provider===provider&&choice.model===model))throw new Error('Unsupported analytics model.');
+  const key = free ? freeProviderApiKey(provider as 'groq'|'gemini',clientId) : envApiKeyForProvider(provider);
+  if(!key)throw new LlmConfigurationError(provider,'The analytics model has no configured API key.');
+  const azure=process.env.AZURE_OPENAI_ENDPOINT?.trim().replace(/\/+$/,'');
+  if(provider==='azure'&&!azure)throw new LlmConfigurationError('azure','Azure endpoint is missing.');
+  const baseURL=provider==='groq'?'https://api.groq.com/openai/v1/' : provider==='gemini'?'https://generativelanguage.googleapis.com/v1beta/openai/'
+    :provider==='azure'?`${azure}${azure?.endsWith('/openai/v1')?'':'/openai/v1'}/`:process.env.OPENAI_BASE_URL;
+  return new OpenAI({apiKey:key,baseURL,maxRetries:0,timeout});
+}
 export async function generateStructuredInsights(input: Input): Promise<{ value: unknown; usage?: LlmTokenUsage; responseId: string; actualModel: string }> {
   const free = input.provider==='groq' || input.provider==='gemini';
   if(!['openai','azure','anthropic','groq','gemini'].includes(input.provider))throw new LlmConfigurationError(input.provider,'Analytics requires a real model.');

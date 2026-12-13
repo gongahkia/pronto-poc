@@ -35,7 +35,8 @@ export function normalizeProviderError(provider: string, error: unknown): Provid
   const headers = info.headers;
   const retryAfter = headers && typeof headers === "object" && "get" in headers && typeof headers.get === "function"
     ? headers.get("retry-after") : headers && typeof headers === "object" ? (headers as Record<string,unknown>)["retry-after"] : undefined;
-  const generatedJsonFailure = provider === 'groq' && /\bjson_validate_failed\b/.test(code);
+  // Groq rejects a generated JSON answer or native tool call that fails validation; both are one-off model slips.
+  const generatedJsonFailure = provider === 'groq' && /\b(?:json_validate_failed|tool_use_failed)\b/.test(code);
   const failure: ProviderFailure = quota ? "quota_exhausted" : generatedJsonFailure ? 'malformed_response' : status === 429 ? "rate_limited" :
     status === 401 || status === 403 ? "authentication" : /Abort|Timeout/.test(name) || status === 408 ? "timeout" :
     /SyntaxError|ZodError/.test(name) || status && status >= 400 && status < 500 ? "invalid_response" : "unavailable";

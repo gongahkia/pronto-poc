@@ -1,0 +1,169 @@
+import { z } from "zod";
+import { logInfo, logWarn } from "@/lib/logger";
+import { recordAuditLog } from "@/lib/audit";
+import { PilotModelAllowanceError } from "@/lib/private-pilot";
+import { ProviderRequestError } from "@/lib/llm/errors";
+import { TurnBudgetExceededError, withAgentTurn } from "@/lib/agent/turn-budget";
+import { callModel, type ModelSession } from "./model";
+import type {
+  Agent, HarnessContext, HarnessTool, ModelMessage, Proposal, RunFailure, RunResult, ToolSpec, ToolTrace,
+} from "./types";
+
+/** A tool-level refusal the caller can show as-is (permission, stale data). */
+export class HarnessToolError extends Error {
+  constructor(message: string, public readonly status = 400) { super(message); this.name = "HarnessToolError"; }
+}
+
+export const toolSpecs = (tools: HarnessTool[]): ToolSpec[] => tools.map(tool => ({
+  name: tool.name, description: tool.description,
+  parameters: z.toJSONSchema(tool.parameters, { io: "input" }) as Record<string, unknown>,
+}));
+
+/** The tenant is fixed by the session, never by the model: a mismatched user is refused before any call. */
+function assertTenant(ctx: HarnessContext) {
+  if (!ctx.clientId) throw new HarnessToolError("A business is required.", 403);
+  if (ctx.user && (ctx.user.role !== "client" || ctx.user.clientId !== ctx.clientId))
+    throw new HarnessToolError("This account cannot act for that business.", 403);
+}
+
+export function classifyFailure(error: unknown): RunFailure {
+  if (error instanceof PilotModelAllowanceError) return "allowance";
+  if (error instanceof ProviderRequestError && error.code === "rate_limited") return "busy";
+  if (error instanceof TurnBudgetExceededError) return "budget";
+  return "unavailable";
+}
+
+const PROPOSAL_NOTE = "The owner now sees a confirmation card for this change and decides. Reply briefly saying what you suggest and that they can confirm it below; never claim it is done. Do not call more tools.";
+
+/**
+ * Runs one agent turn: model steps with native tool calls until the model
+ * answers, within step, tool-call, token and deadline budgets. Read tools run
+ * with tenant and permission checks; write tools become a proposal that only
+ * confirmProposal can apply. Failures come back classified, never thrown,
+ * except a tenant mismatch.
+ */
+export async function runAgent(agent: Agent, ctx: HarnessContext, conversation: ModelMessage[],
+  options: { context?: string } = {}): Promise<RunResult> {
+  assertTenant(ctx);
+  const started = Date.now();
+  const tools: ToolTrace[] = [];
+  let steps = 0, calls = 0;
+  const finish = (result: RunResult): RunResult => {
+    (result.status === "ok" ? logInfo : logWarn)("harness.run", {
+      agent: agent.name, clientId: ctx.clientId, requestId: ctx.requestId, status: result.status, steps, calls,
+      tools: tools.map(t => `${t.tool}:${t.outcome}`), proposed: result.status === "ok" ? result.proposal?.tool ?? null : null,
+      ms: Date.now() - started,
+      ...(result.status !== "ok" ? { error: result.error } : {}),
+    });
+    return result;
+  };
+  try {
+    return finish(await withAgentTurn(async () => {
+      const session: ModelSession = {};
+      const specs = toolSpecs(agent.tools);
+      const messages: ModelMessage[] = [
+        { role: "system", content: options.context ? `${agent.instructions}\n\n${options.context}` : agent.instructions },
+        ...conversation,
+      ];
+      let reads = 0, retries = 0;
+      let proposal: Proposal | null = null;
+      while (steps < agent.budget.maxSteps) {
+        const last = steps === agent.budget.maxSteps - 1;
+        let response;
+        try {
+          calls++;
+          response = await callModel({
+            clientId: ctx.clientId, purpose: agent.purpose, stage: agent.name, promptVersion: agent.promptVersion, messages,
+            ...(specs.length ? { tools: specs, toolChoice: last || proposal ? "none" as const : "auto" as const } : {}),
+            maxOutputTokens: agent.budget.maxOutputTokens,
+          }, session);
+        } catch (error) {
+          if (error instanceof ProviderRequestError && error.code === "malformed_response" && retries < agent.retryMalformed) {
+            retries++;
+            logWarn("harness.malformed_retry", { agent: agent.name, clientId: ctx.clientId, step: steps, retries });
+            continue;
+          }
+          throw error;
+        }
+        steps++;
+        // A tool call after we asked for none (or on the last step) is ignored: answer with what we have.
+        const toolCalls = last || proposal ? [] : response.toolCalls;
+        if (!toolCalls.length) return { status: "ok" as const, text: response.content ?? "", proposal, steps, calls, tools };
+        messages.push({ role: "assistant", content: response.content, tool_calls: toolCalls });
+        for (const call of toolCalls) {
+          const t0 = Date.now();
+          const { result, outcome, kind, made } = await executeToolCall(agent, ctx, call.name, call.arguments,
+            { readsLeft: agent.budget.maxToolCalls - reads, proposalTaken: Boolean(proposal) });
+          if (outcome === "ok" && kind === "read") reads++;
+          if (made) proposal = made;
+          tools.push({ tool: call.name, kind, outcome, ms: Date.now() - t0 });
+          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+        }
+        // The model wrote its reply alongside the proposal: no extra step needed.
+        if (proposal && response.content?.trim())
+          return { status: "ok" as const, text: response.content, proposal, steps, calls, tools };
+      }
+      if (proposal) return { status: "ok" as const, text: "", proposal, steps, calls, tools };
+      return { status: "budget" as const, error: new TurnBudgetExceededError("calls"), steps, calls, tools };
+    }, { clientId: ctx.clientId, timeoutMs: agent.budget.timeoutMs, maxCalls: agent.budget.maxSteps + agent.retryMalformed,
+      maxTokens: agent.budget.maxTokens, purpose: agent.allowance }));
+  } catch (error) {
+    if (error instanceof HarnessToolError) throw error;
+    return finish({ status: classifyFailure(error), error, steps, calls, tools });
+  }
+}
+
+async function executeToolCall(agent: Agent, ctx: HarnessContext, name: string, rawArgs: string,
+  state: { readsLeft: number; proposalTaken: boolean },
+): Promise<{ result: unknown; outcome: ToolTrace["outcome"]; kind: "read" | "write"; made?: Proposal }> {
+  const tool = agent.tools.find(t => t.name === name);
+  if (!tool) return { result: { error: `There is no tool called ${name.slice(0, 60)}.` }, outcome: "invalid", kind: "read" };
+  let args: unknown;
+  try { args = rawArgs.trim() ? JSON.parse(rawArgs) : {}; } catch {
+    return { result: { error: "The tool arguments were not valid JSON." }, outcome: "invalid", kind: tool.kind };
+  }
+  const parsed = tool.parameters.safeParse(args);
+  if (!parsed.success)
+    return { result: { error: `Invalid arguments: ${parsed.error.issues.map(i => `${i.path.join(".") || "input"} ${i.message}`).join("; ").slice(0, 300)}` },
+      outcome: "invalid", kind: tool.kind };
+  if (!await tool.permission(ctx))
+    return { result: { error: tool.deniedMessage ?? "This account does not have permission for that." }, outcome: "denied", kind: tool.kind };
+  if (tool.kind === "read") {
+    if (state.readsLeft <= 0) return { result: { error: "No more lookups this turn. Answer with what you have." }, outcome: "over_budget", kind: "read" };
+    try { return { result: await tool.run(ctx, parsed.data), outcome: "ok", kind: "read" }; }
+    catch (error) {
+      logWarn("harness.tool_failed", { agent: agent.name, clientId: ctx.clientId, tool: tool.name, error });
+      return { result: { error: "That lookup failed." }, outcome: "failed", kind: "read" };
+    }
+  }
+  if (state.proposalTaken) return { result: { error: "Only one change can be proposed per turn." }, outcome: "over_budget", kind: "write" };
+  try {
+    const summary = await tool.describe(ctx, parsed.data);
+    const made = { tool: tool.name, args: parsed.data as Record<string, unknown>, summary };
+    return { result: { proposed: true, summary, note: PROPOSAL_NOTE }, outcome: "proposed", kind: "write", made };
+  } catch (error) {
+    logInfo("harness.proposal_invalid", { agent: agent.name, clientId: ctx.clientId, tool: tool.name, error });
+    return { result: { error: error instanceof HarnessToolError ? error.message : "That change is not possible." }, outcome: "invalid", kind: "write" };
+  }
+}
+
+/**
+ * Applies a write the person confirmed: re-validates the arguments, re-checks
+ * permission against current data, runs the tool and records an audit entry.
+ */
+export async function confirmProposal(agent: Agent, ctx: HarnessContext, name: string, rawArgs: Record<string, unknown>): Promise<string> {
+  assertTenant(ctx);
+  if (!ctx.user) throw new HarnessToolError("Sign in to confirm changes.", 401);
+  const tool = agent.tools.find(t => t.name === name);
+  if (!tool || tool.kind !== "write") throw new HarnessToolError("That change is not available.", 400);
+  if (!await tool.permission(ctx))
+    throw new HarnessToolError("Your account does not have permission to make this change.", 403);
+  const args = tool.parameters.parse(rawArgs);
+  await tool.describe(ctx, args);
+  const message = await tool.apply(ctx, args);
+  if (agent.auditAction)
+    await recordAuditLog({ clientId: ctx.clientId, actorUserId: ctx.user.userId, action: agent.auditAction,
+      targetType: "client", targetId: ctx.clientId, metadata: { tool: tool.name } });
+  logInfo("harness.write_confirmed", { agent: agent.name, clientId: ctx.clientId, tool: tool.name });
+  return message;
+}
