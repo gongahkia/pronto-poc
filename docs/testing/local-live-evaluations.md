@@ -204,3 +204,12 @@ evaluation jobs; otherwise they may be retried and cause extra inference.
 Do not remove review conversations or change unrelated customer jobs. Manual
 browser chat is included when using `local:worker:bounded`. Stop the worker
 before starting a fixture evaluation batch.
+
+## Quick live check of the harness on Groq
+
+`pnpm test:live` sends four synthetic customer questions through the customer
+reply agent (the harness) to the real Groq model: a covered question, an
+uncovered one that must hand over, one that tempts it to invent facts, and a
+prompt injection. It needs only `GROQ_API_KEY` in `.env.local` (nothing else
+from that file is loaded), no database and no running app. Each run makes
+four real Groq calls. Without a key the checks are skipped.
