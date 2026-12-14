@@ -28,7 +28,6 @@ export default async function BusinessSettings({
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Panel
           title="Reply controls"
-          description="Owners enable replies after activation. Pausing also stops queued replies."
         >
           {settings && (
             <p className="text-sm">
@@ -50,12 +49,6 @@ export default async function BusinessSettings({
               <p className="text-sm font-medium">
                 Owner chat first: {settings.owner_chat_first ? "On" : "Off"}
               </p>
-              <p className="text-xs text-muted">
-                While the owner is chatting with Pronto AI, this business&rsquo;s
-                customer replies wait (up to three minutes), so the owner gets the
-                shared model rate limit first. Customers can&rsquo;t see when a DM
-                was read.
-              </p>
               <ActionForm
                 endpoint="/api/operator/console"
                 json
@@ -68,10 +61,6 @@ export default async function BusinessSettings({
             <summary className="cursor-pointer text-sm text-accent">
               {settings ? "Edit daily allowances" : "Configure private pilot"}
             </summary>
-            <p className="my-3 text-xs text-muted">
-              Configuration requires inactive channels. Reservations include
-              failed calls and are separate from provider usage.
-            </p>
             <ActionForm
               endpoint="/api/operator/private-pilot"
               json
@@ -99,7 +88,6 @@ export default async function BusinessSettings({
         </Panel>
         <Panel
           id="invitations" title="Owner invitations"
-          description="Private setup links. Email is not sent automatically."
         >
           <ActionForm
             endpoint="/api/operator/workspace-invitations"
@@ -142,7 +130,6 @@ export default async function BusinessSettings({
       </div>
       <Panel
         title="Staff permissions"
-        description="Business accounts and their explicit grants. Manage changes through the authenticated operator CLI."
       >
         {data.staff.length === 0 && (
           <p className="text-sm text-muted">No business accounts yet.</p>

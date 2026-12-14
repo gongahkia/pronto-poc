@@ -271,9 +271,6 @@ export function TeamBoard(props: { me: string; initialCards: BoardCard[]; people
             <label className="block text-sm">
               <span className="mb-1 block text-muted">Description</span>
               <textarea rows={6} maxLength={5000} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className="w-full rounded-lg border border-line bg-input px-3 py-2" />
-              <span className="mt-1 block text-xs text-muted">
-                Links become clickable. Put an image, GIF, video, YouTube or Loom link on its own line to show it. **bold**, *italic* and - lists work too.
-              </span>
             </label>
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block text-sm">

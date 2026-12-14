@@ -32,9 +32,6 @@ export function BoardAccess(props: { me: string; people: Person[]; initialTokens
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-3 text-sm">
           <h3 className="font-semibold">Telegram</h3>
-          <p className="text-muted">
-            The bot answers slash commands (/task, /mine, /board, /assign, /due, /move, /done) in your group, acting as whoever sent them. Link your Telegram username so it knows you.
-          </p>
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void run(async () => { await act({ action: "set_telegram", username: username || null }); setMessage("Telegram username saved."); }); }}>
             <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="@yourname" aria-label="Your Telegram username" className="min-w-0 flex-1 rounded-lg border border-line bg-input px-3 py-2" />
             <button type="submit" className="ui-button px-3 py-2">Save</button>
@@ -44,21 +41,20 @@ export function BoardAccess(props: { me: string; people: Person[]; initialTokens
               <Send size={15} aria-hidden="true" /> Connect bot
             </button>
           ) : (
-            <p className="rounded-lg border border-line bg-surface p-3 text-xs text-muted">
-              To turn the bot on, set TELEGRAM_BOARD_BOT_TOKEN and TELEGRAM_BOARD_WEBHOOK_SECRET on the server, then press Connect bot here.
-            </p>
+            <p className="text-xs text-muted">Bot not configured on the server.</p>
           )}
           {props.telegramReady && !props.telegramChatSet && (
-            <p className="text-xs text-muted">Chat not set yet: after connecting, send /chatid in your group and set TELEGRAM_BOARD_CHAT_ID to the number it replies with.</p>
+            <p className="text-xs text-muted">Group chat not set.</p>
           )}
         </div>
         <div className="space-y-3 text-sm">
           <h3 className="font-semibold">Agent access (MCP and API)</h3>
-          <p className="text-muted">
-            Give Claude, Codex or another agent a personal access token. It acts as you. MCP endpoint: <code className="break-all">{mcpUrl}</code>. JSON API: <code>{props.baseUrl}/api/board/cards</code>.
-          </p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+            <dt className="text-muted">MCP</dt><dd><code className="break-all">{mcpUrl}</code></dd>
+            <dt className="text-muted">API</dt><dd><code className="break-all">{props.baseUrl}/api/board/cards</code></dd>
+          </dl>
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void run(async () => { const r = await act({ action: "create_token", name: tokenName }); setNewToken(String(r.token)); setTokens((t) => [{ id: String(r.id), name: tokenName, createdAt: new Date().toISOString(), lastUsedAt: null }, ...t]); setTokenName(""); }); }}>
-            <input required maxLength={60} value={tokenName} onChange={(e) => setTokenName(e.target.value)} placeholder="Token name, e.g. Claude Code laptop" aria-label="Token name" className="min-w-0 flex-1 rounded-lg border border-line bg-input px-3 py-2" />
+            <input required maxLength={60} value={tokenName} onChange={(e) => setTokenName(e.target.value)} placeholder="Token name" aria-label="Token name" className="min-w-0 flex-1 rounded-lg border border-line bg-input px-3 py-2" />
             <button type="submit" className="ui-button inline-flex items-center gap-1 px-3 py-2"><KeyRound size={15} aria-hidden="true" /> Create</button>
           </form>
           {newToken && (

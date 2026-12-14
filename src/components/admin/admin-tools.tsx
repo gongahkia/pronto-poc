@@ -410,9 +410,6 @@ export function AdminTools() {
         </header>
         {!result ? (
           <form onSubmit={submit} className="space-y-4 p-5">
-            <p className="text-sm text-muted">
-              Create a paused workspace and its owner’s invitation.
-            </p>
             <fieldset disabled={busy} className="space-y-4">
               {[
                 ["name", "Business name", "text"],

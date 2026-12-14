@@ -146,7 +146,6 @@ export default async function BusinessPage({
       <Panel
         id="conversation-log"
         title="Export conversation log"
-        description="Downloads this business’s conversations as anonymised Markdown to paste into ChatGPT, Codex or Claude for analysis. Customer names, handles, emails and phone numbers are replaced. The reason is audited."
       >
         <form
           method="post"
@@ -181,7 +180,6 @@ export default async function BusinessPage({
       </Panel>
       <Panel
         id="support" title="Conversation support"
-        description="Latest 50 conversations. Transcript access requires an audited support reason."
       >
         {data.conversations.length === 0 && (
           <p className="text-sm text-muted">No conversations recorded.</p>

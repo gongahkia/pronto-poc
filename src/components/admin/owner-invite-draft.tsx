@@ -43,7 +43,6 @@ export function OwnerInviteDraft({
           Message
           <textarea className="mt-1 block w-full rounded-lg border border-line bg-input p-2" value={message} rows={6} maxLength={1200} onChange={(event) => setMessage(event.target.value)} />
         </label>
-        <p className="mt-2 text-muted">The draft includes the private link and a sign-off from Keith and Gabriel at AdPronto.</p>
       </details>
     </div>
   );

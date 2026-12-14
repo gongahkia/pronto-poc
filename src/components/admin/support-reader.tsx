@@ -198,9 +198,6 @@ export function SupportReader({
                   <StickyNote size={16} aria-hidden="true" />
                   Owner notes
                 </h3>
-                <p className="mb-5 text-xs text-muted">
-                  Private notes shared with Pronto support.
-                </p>
                 <div className="max-h-[65dvh] space-y-3 overflow-y-auto">
                   {!result.notes?.length && (
                     <p className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">

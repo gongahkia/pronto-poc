@@ -85,9 +85,7 @@ export function ServicesTable({ rows, checkedAt }: { rows: ServiceRow[]; checked
   const sorted = [...businesses.values()].sort((a, b) => a.name.localeCompare(b.name));
   return (
     <div className="space-y-5">
-      <p className="text-xs text-muted">
-        Measured when this page loaded ({relativeAge(checkedAt, new Date())}); refreshes every 20 seconds.
-      </p>
+      <p className="text-xs text-muted">Checked {relativeAge(checkedAt, new Date())}</p>
       <section aria-label="General services" className="space-y-2">
         <h3 className={sectionHeading}>General</h3>
         <ServiceList rows={general} />

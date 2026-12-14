@@ -54,7 +54,6 @@ export default async function AdminSecurity({
         </Panel>
         <Panel
           title="Sign another user out"
-          description="Ends every session of a business staff member or operator, for example after a lost device. Audited."
         >
           <ActionForm
             endpoint="/api/operator/console"
@@ -72,7 +71,6 @@ export default async function AdminSecurity({
         <div className="lg:col-span-2">
           <Panel
             title="Telegram bot and agent access"
-            description="For the team board: link your Telegram account and give agents a token that acts as you."
           >
             <BoardAccess
               me={actor.userId}

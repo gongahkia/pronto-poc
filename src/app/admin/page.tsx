@@ -264,11 +264,6 @@ export default async function AdminPage({
           {!work.length && (
             <p className="text-sm text-muted">No queued or stopped work.</p>
           )}
-          {work.length === 100 && (
-            <p className="text-xs text-muted">
-              Latest 100 jobs. Open a business for its work.
-            </p>
-          )}
         </Panel>
       </section>
       {operations.errors.length > 0 && (
