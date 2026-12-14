@@ -173,17 +173,17 @@ export function TeamBoard(props: { me: string; initialCards: BoardCard[]; people
                     onDragStart={() => setDragging(card.id)}
                     onDragEnd={() => setDragging(null)}
                     onClick={() => setViewing(card.id)}
-                    className={`w-full rounded-lg border border-line bg-panel p-3 text-left shadow-sm hover:border-line-strong ${dragging === card.id ? "opacity-50" : ""}`}
+                    className={`flex h-36 w-full flex-col overflow-hidden rounded-lg border border-line bg-panel p-3 text-left shadow-sm hover:border-line-strong ${dragging === card.id ? "opacity-50" : ""}`}
                   >
                     <span className="block text-xs text-muted">#{card.number}</span>
-                    <span className={`block text-sm font-medium ${card.status === "done" ? "text-muted line-through" : ""}`}>{card.title}</span>
+                    <span className={`line-clamp-1 break-words text-sm font-medium ${card.status === "done" ? "text-muted line-through" : ""}`}>{card.title}</span>
                     {card.description && (
-                      <span className="mt-1 line-clamp-2 block break-words text-xs text-muted">
+                      <span className="mt-1 line-clamp-2 break-words text-xs text-muted">
                         {card.description.replace(/!?\[([^\]]*)\]\((https?:[^)\s]+)\)/g, "$1").replace(/https?:\/\/\S+/g, "").replace(/[*`]/g, "").trim()}
                       </span>
                     )}
-                    <span className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      <span className="rounded-full bg-surface px-2 py-0.5">{card.assignee?.name ?? "Unassigned"}</span>
+                    <span className="mt-auto flex flex-nowrap items-center gap-2 overflow-hidden pt-2 text-xs">
+                      <span className="truncate rounded-full bg-surface px-2 py-0.5">{card.assignee?.name ?? "Unassigned"}</span>
                       {(() => {
                         const hints = descriptionHints(card.description);
                         return (
