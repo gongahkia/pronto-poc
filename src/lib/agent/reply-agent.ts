@@ -33,7 +33,8 @@ export async function harnessGroundedAnswer(provider: "groq" | "gemini", input: 
     }, { profile: { provider, model: input.responseModel } }, {
       // The engine records reply usage with its conversation and message.
       recordUsage: false,
-      recovery: true,
+      // Provider cooldowns are applied by getGenerationProvider around the whole reply.
+      recovery: false,
       // Mandatory citation gate, inside the metered call like the adapter's.
       accept: raw => groundedAnswerDecision(provider, input, raw.content ?? "", { id: raw.responseId, model: raw.model,
         ...(raw.usage ? { usage: raw.usage } : {}) }),

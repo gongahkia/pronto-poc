@@ -98,9 +98,10 @@ export function getGenerationProvider(provider: string | null | undefined): LlmP
     const stage = input.reservationExtraction ? "reservation_extract" : input.handoffReason ? "handoff_intake" : "answer";
     const clientId = input.clientId;
     const decision = harness
-      // The harness meters, budgets and applies provider cooldowns itself.
-      ? await selected.generateGroundedAnswer({ ...prepared.input, clientId, signal: input.signal, timeoutMs: input.timeoutMs },
-        { stage, inputTokenEstimate: prepared.tokenEstimate, reservedOutputTokens: input.maxOutputTokens ?? 800 })
+      // The harness meters and budgets the call; per-tenant provider cooldowns wrap the whole reply, as before.
+      ? await withProviderRecovery(normalized, () => selected.generateGroundedAnswer(
+        { ...prepared.input, clientId, signal: input.signal, timeoutMs: input.timeoutMs },
+        { stage, inputTokenEstimate: prepared.tokenEstimate, reservedOutputTokens: input.maxOutputTokens ?? 800 }))
       : await runTurnModelCall(stage,
       prepared.tokenEstimate, input.maxOutputTokens ?? 800, control => withProviderRecovery(shouldUseMockAi() ? "mock" : normalized, () => selected.generateGroundedAnswer({ ...prepared.input,
         signal: control.signal ?? input.signal, timeoutMs: Math.min(input.timeoutMs ?? 25000, control.timeoutMs ?? Infinity) })));
