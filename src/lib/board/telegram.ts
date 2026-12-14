@@ -17,7 +17,7 @@ import {
 // The team board's Telegram bot. It answers slash commands in one group chat
 // (TELEGRAM_BOARD_CHAT_ID) and acts as the operator whose Telegram username
 // sent the command. Configure TELEGRAM_BOARD_BOT_TOKEN and
-// TELEGRAM_BOARD_WEBHOOK_SECRET, then press "Connect bot" on /admin/board.
+// TELEGRAM_BOARD_WEBHOOK_SECRET, then press "Connect bot" on /admin/security.
 
 export const TELEGRAM_COMMANDS = [
   { command: "task", description: "Add a card: /task Title @who due 2026-12-20 | details" },
@@ -119,7 +119,7 @@ export async function boardCommand(message: TelegramMessage): Promise<string | n
   if (!TELEGRAM_COMMANDS.some((c) => c.command === command)) return null;
   const actor = await operatorForTelegram(message.from?.username);
   if (!actor)
-    return `I don't know @${message.from?.username ?? "you"} yet. Add your Telegram username on ${boardLink()} first.`;
+    return `I don't know @${message.from?.username ?? "you"} yet. Add your Telegram username under Security in the admin first.`;
   const [first, ...more] = args.split(/\s+/);
   const ref = first?.replace(/^#/, "");
   try {

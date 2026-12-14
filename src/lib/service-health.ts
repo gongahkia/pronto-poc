@@ -16,6 +16,8 @@ export type ServiceRow = {
   status: string;
   details: string[];
   observedAt: Date | null;
+  /** Set for per-business rows; the Services card groups by it. */
+  business?: { id: string; name: string };
 };
 
 type QueueRow = { status: string; count: string; oldest_at: Date | null };
@@ -158,7 +160,8 @@ export function buildServiceRows(input: ServiceHealthInput): ServiceRow[] {
     const successRate = a.replies_24h ? Math.round(((a.replies_24h - a.failed_24h) / a.replies_24h) * 100) : null;
     rows.push({
       key: `ai-${a.client_id}`,
-      label: `AI · ${a.client_name}`,
+      label: "AI replies",
+      business: { id: a.client_id, name: a.client_name },
       href: `/admin/businesses/${a.client_id}#usage`,
       tone: lastFailed ? "fail" : a.failed_24h > 0 ? "warn" : a.replies_24h === 0 ? "idle" : "ok",
       status: lastFailed ? "Last reply failed" : a.replies_24h === 0 ? "No replies in 24h" : `${successRate}% succeeded`,
@@ -184,7 +187,8 @@ export function buildServiceRows(input: ServiceHealthInput): ServiceRow[] {
     const quiet = c.last_inbound_at !== null && now.getTime() - new Date(c.last_inbound_at).getTime() > INSTAGRAM_QUIET_MS;
     rows.push({
       key: `instagram-${c.id}`,
-      label: `Instagram · ${c.client_name}`,
+      label: "Instagram",
+      business: { id: c.client_id, name: c.client_name },
       href: `/admin/businesses/${c.client_id}#channel-${c.id}`,
       tone: broken ? "fail" : warned ? "warn" : quiet || c.last_health_status === null ? "idle" : "ok",
       status: `${state} · ${c.last_health_status ?? "not checked"}`,

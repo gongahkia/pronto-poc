@@ -6,6 +6,9 @@ import { getMfaState } from "@/lib/mfa";
 import { operatorMfaRequired } from "@/lib/mfa-policy";
 import { requireConsoleOperator } from "@/lib/operator-console-auth";
 import { sessionTtlSeconds } from "@/lib/session-token";
+import { BoardAccess } from "@/components/admin/board-access";
+import { listBoardTokens, listPeople } from "@/lib/board/store";
+import { appBaseUrl } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -19,13 +22,14 @@ export default async function AdminSecurity({
 }) {
   const actor = await requireConsoleOperator();
   const params = await searchParams;
-  const state = await getMfaState(actor.userId);
+  const [state, people, tokens] = await Promise.all([
+    getMfaState(actor.userId),
+    listPeople(),
+    listBoardTokens(actor.userId),
+  ]);
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-semibold">Security</h1>
-        <p className="mt-1 text-sm text-muted lg:hidden">Signed in as {actor.name}</p>
-      </div>
+      <h1 className="sr-only">Security</h1>
       {params.recovery === "1" && (
         <p role="status" className="rounded-lg border border-warning bg-warning-bg p-3 text-sm">
           You signed in with a recovery code ({state.recoveryCodesRemaining} left). Replace your authenticator below.
@@ -65,6 +69,26 @@ export default async function AdminSecurity({
             <Field name="mfaCode" label="Your current authenticator code" required={state.enabled} />
           </ActionForm>
         </Panel>
+        <div className="lg:col-span-2">
+          <Panel
+            title="Telegram bot and agent access"
+            description="For the team board: link your Telegram account and give agents a token that acts as you."
+          >
+            <BoardAccess
+              me={actor.userId}
+              people={people.map(({ id, name, telegramUsername }) => ({ id, name, telegramUsername }))}
+              initialTokens={tokens.map((t) => ({
+                id: t.id,
+                name: t.name,
+                createdAt: new Date(t.created_at).toISOString(),
+                lastUsedAt: t.last_used_at ? new Date(t.last_used_at).toISOString() : null,
+              }))}
+              baseUrl={appBaseUrl().replace(/\/$/, "")}
+              telegramReady={Boolean(process.env.TELEGRAM_BOARD_BOT_TOKEN && process.env.TELEGRAM_BOARD_WEBHOOK_SECRET)}
+              telegramChatSet={Boolean(process.env.TELEGRAM_BOARD_CHAT_ID)}
+            />
+          </Panel>
+        </div>
       </div>
     </>
   );

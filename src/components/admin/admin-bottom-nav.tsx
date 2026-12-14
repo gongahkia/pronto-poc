@@ -6,11 +6,9 @@ import {
   LayoutDashboard,
   Kanban,
   ListChecks,
-  Search,
   ShieldCheck,
 } from "lucide-react";
 import { BottomNav } from "@/components/bottom-nav";
-import { OPEN_ADMIN_SEARCH } from "./admin-tools";
 
 type Section = "overview" | "businesses" | "work" | "board" | "security";
 
@@ -76,13 +74,6 @@ export function AdminBottomNav() {
             label: "Board",
             icon: <Kanban size={22} />,
             active: active === "board",
-          },
-          {
-            key: "search",
-            label: "Search",
-            ariaLabel: "Search commands and businesses",
-            icon: <Search size={22} />,
-            onSelect: () => window.dispatchEvent(new Event(OPEN_ADMIN_SEARCH)),
           },
           {
             key: "security",

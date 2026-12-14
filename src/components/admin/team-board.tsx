@@ -1,13 +1,12 @@
 "use client";
 import { useMemo, useState, type FormEvent } from "react";
-import { CalendarDays, Copy, KeyRound, Plus, Send, Trash2, X } from "lucide-react";
+import { CalendarDays, Plus, Trash2, X } from "lucide-react";
 import type { BoardCard, BoardStatus } from "@/lib/board/store";
 
 // The team board: three columns, drag a card to move it, click it to edit.
-// Settings below cover the Telegram bot and agent (MCP/API) access tokens.
+// Telegram and agent (MCP/API) access settings live on /admin/security.
 
-type Person = { id: string; name: string; telegramUsername: string | null };
-type Token = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
+export type Person = { id: string; name: string; telegramUsername: string | null };
 const COLUMNS: { status: BoardStatus; label: string }[] = [
   { status: "todo", label: "To do" },
   { status: "doing", label: "Doing" },
@@ -15,7 +14,7 @@ const COLUMNS: { status: BoardStatus; label: string }[] = [
 ];
 type Draft = { id?: string; title: string; description: string; status: BoardStatus; assignee: string; dueDate: string };
 
-async function call<T>(url: string, method: string, body?: unknown): Promise<T> {
+export async function call<T>(url: string, method: string, body?: unknown): Promise<T> {
   const response = await fetch(url, {
     method,
     headers: body ? { "content-type": "application/json" } : undefined,
@@ -30,15 +29,7 @@ const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Sin
 const dueLabel = (date: string) =>
   new Date(`${date}T00:00:00`).toLocaleDateString("en-SG", { day: "numeric", month: "short" });
 
-export function TeamBoard(props: {
-  me: string;
-  initialCards: BoardCard[];
-  people: Person[];
-  initialTokens: Token[];
-  baseUrl: string;
-  telegramReady: boolean;
-  telegramChatSet: boolean;
-}) {
+export function TeamBoard(props: { me: string; initialCards: BoardCard[]; people: Person[] }) {
   const [cards, setCards] = useState(props.initialCards);
   const [filter, setFilter] = useState("all");
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -113,30 +104,22 @@ export function TeamBoard(props: {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Team board</h1>
-          <p className="text-sm text-muted">Drag cards between columns. Click a card to edit it.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <label className="text-sm text-muted" htmlFor="board-filter">Show</label>
-          <select
-            id="board-filter"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            className="rounded-lg border border-line bg-input px-3 py-2 text-sm"
-          >
-            <option value="all">Everyone</option>
-            <option value={props.me}>Me</option>
-            {props.people.filter((p) => p.id !== props.me).map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-            <option value="none">Unassigned</option>
-          </select>
-          <button type="button" className="ui-button inline-flex items-center gap-1 px-3 py-2 text-sm" onClick={() => open()}>
-            <Plus size={16} aria-hidden="true" /> Add card
-          </button>
-        </div>
+      <h1 className="sr-only">Team board</h1>
+      <div className="flex items-center justify-end gap-2">
+        <label className="text-sm text-muted" htmlFor="board-filter">Show</label>
+        <select
+          id="board-filter"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          className="rounded-lg border border-line bg-input px-3 py-2 text-sm"
+        >
+          <option value="all">Everyone</option>
+          <option value={props.me}>Me</option>
+          {props.people.filter((p) => p.id !== props.me).map((p) => (
+            <option key={p.id} value={p.id}>{p.name}</option>
+          ))}
+          <option value="none">Unassigned</option>
+        </select>
       </div>
       {error && (
         <p role="alert" className="rounded-lg border border-danger bg-danger-bg px-3 py-2 text-sm">
@@ -260,93 +243,6 @@ export function TeamBoard(props: {
           </form>
         </div>
       )}
-
-      <BoardSettings {...props} />
     </>
-  );
-}
-
-function BoardSettings(props: { me: string; people: Person[]; initialTokens: Token[]; baseUrl: string; telegramReady: boolean; telegramChatSet: boolean }) {
-  const mine = props.people.find((p) => p.id === props.me);
-  const [username, setUsername] = useState(mine?.telegramUsername ?? "");
-  const [tokens, setTokens] = useState(props.initialTokens);
-  const [tokenName, setTokenName] = useState("");
-  const [newToken, setNewToken] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const act = async (body: Record<string, unknown>) => call<Record<string, unknown>>("/api/board/me", "POST", body);
-  const run = async (work: () => Promise<void>) => {
-    setMessage(null);
-    try {
-      await work();
-    } catch (e) {
-      setMessage((e as Error).message);
-    }
-  };
-  const mcpUrl = `${props.baseUrl}/api/board/mcp`;
-  const claudeCommand = `claude mcp add --transport http pronto-board ${mcpUrl} --header "Authorization: Bearer ${newToken ?? "<token>"}"`;
-
-  return (
-    <details className="ui-panel p-4 sm:p-6">
-      <summary className="cursor-pointer text-sm font-semibold">Telegram bot and agent access</summary>
-      <div className="mt-4 grid gap-6 lg:grid-cols-2">
-        <div className="space-y-3 text-sm">
-          <h3 className="font-semibold">Telegram</h3>
-          <p className="text-muted">
-            The bot answers slash commands (/task, /mine, /board, /assign, /due, /move, /done) in your group, acting as whoever sent them. Link your Telegram username so it knows you.
-          </p>
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void run(async () => { await act({ action: "set_telegram", username: username || null }); setMessage("Telegram username saved."); }); }}>
-            <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="@yourname" aria-label="Your Telegram username" className="min-w-0 flex-1 rounded-lg border border-line bg-input px-3 py-2" />
-            <button type="submit" className="ui-button px-3 py-2">Save</button>
-          </form>
-          {props.telegramReady ? (
-            <button type="button" className="ui-button inline-flex items-center gap-1 px-3 py-2" onClick={() => void run(async () => { const r = await act({ action: "register_bot" }); setMessage(`Bot connected to ${r.webhookUrl}${r.chatConfigured ? "." : ". Now send /chatid in your group and set TELEGRAM_BOARD_CHAT_ID."}`); })}>
-              <Send size={15} aria-hidden="true" /> Connect bot
-            </button>
-          ) : (
-            <p className="rounded-lg border border-line bg-surface p-3 text-xs text-muted">
-              To turn the bot on, set TELEGRAM_BOARD_BOT_TOKEN and TELEGRAM_BOARD_WEBHOOK_SECRET on the server, then press Connect bot here.
-            </p>
-          )}
-          {props.telegramReady && !props.telegramChatSet && (
-            <p className="text-xs text-muted">Chat not set yet: after connecting, send /chatid in your group and set TELEGRAM_BOARD_CHAT_ID to the number it replies with.</p>
-          )}
-        </div>
-        <div className="space-y-3 text-sm">
-          <h3 className="font-semibold">Agent access (MCP and API)</h3>
-          <p className="text-muted">
-            Give Claude, Codex or another agent a personal access token. It acts as you. MCP endpoint: <code className="break-all">{mcpUrl}</code>. JSON API: <code>{props.baseUrl}/api/board/cards</code>.
-          </p>
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void run(async () => { const r = await act({ action: "create_token", name: tokenName }); setNewToken(String(r.token)); setTokens((t) => [{ id: String(r.id), name: tokenName, createdAt: new Date().toISOString(), lastUsedAt: null }, ...t]); setTokenName(""); }); }}>
-            <input required maxLength={60} value={tokenName} onChange={(e) => setTokenName(e.target.value)} placeholder="Token name, e.g. Claude Code laptop" aria-label="Token name" className="min-w-0 flex-1 rounded-lg border border-line bg-input px-3 py-2" />
-            <button type="submit" className="ui-button inline-flex items-center gap-1 px-3 py-2"><KeyRound size={15} aria-hidden="true" /> Create</button>
-          </form>
-          {newToken && (
-            <div className="space-y-2 rounded-lg border border-warning bg-warning-bg p-3">
-              <p className="text-xs">Copy this token now; it won&rsquo;t be shown again.</p>
-              <code className="block break-all text-xs">{newToken}</code>
-              <p className="text-xs">Claude Code:</p>
-              <code className="block break-all text-xs">{claudeCommand}</code>
-              <button type="button" className="inline-flex items-center gap-1 text-xs underline" onClick={() => void navigator.clipboard.writeText(newToken)}>
-                <Copy size={12} aria-hidden="true" /> Copy token
-              </button>
-            </div>
-          )}
-          <ul className="divide-y divide-line">
-            {tokens.map((t) => (
-              <li key={t.id} className="flex items-center justify-between gap-2 py-2">
-                <span>
-                  {t.name}
-                  <span className="block text-xs text-muted">{t.lastUsedAt ? `Last used ${new Date(t.lastUsedAt).toLocaleString("en-SG")}` : "Never used"}</span>
-                </span>
-                <button type="button" className="text-xs text-danger underline" onClick={() => void run(async () => { await act({ action: "revoke_token", id: t.id }); setTokens((all) => all.filter((x) => x.id !== t.id)); })}>
-                  Revoke
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-      {message && <p role="status" className="mt-4 text-sm">{message}</p>}
-    </details>
   );
 }

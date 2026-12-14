@@ -17,7 +17,7 @@ You can edit it from four places. All four go through `src/lib/board/store.ts`:
 
 ## Agent access
 
-On the board page, open **Telegram bot and agent access** and create a
+On **Security** (`/admin/security`), under **Telegram bot and agent access**, create a
 personal access token. The token is shown once, and the database stores only
 its SHA-256 hash. An agent using it acts as you. Revoke a token there when
 you're done with it. Then connect your agent, for example Claude Code:
@@ -36,13 +36,13 @@ implement yet.
 2. Set these on the server (Render environment):
    - `TELEGRAM_BOARD_BOT_TOKEN`: the bot token.
    - `TELEGRAM_BOARD_WEBHOOK_SECRET`: 16 or more letters, numbers, `_` or `-`.
-3. Redeploy. On `/admin/board`, press **Connect bot**. This registers the
+3. Redeploy. On `/admin/security`, press **Connect bot**. This registers the
    webhook (`/api/telegram/board`) and the slash-command menu.
 4. Add the bot to the group and send `/chatid`. Set
    `TELEGRAM_BOARD_CHAT_ID` to the number it replies with, then redeploy.
    Until that's set, the bot answers only `/chatid`. After that, it answers
    only in that chat.
-5. Each operator saves their Telegram username on the board page. The bot
+5. Each operator saves their Telegram username on the Security page. The bot
    acts as whoever sends a command.
 
 The commands are:
