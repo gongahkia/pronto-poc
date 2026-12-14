@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { SessionUser } from "@/lib/auth";
 import { logInfo, logWarn } from "@/lib/logger";
 import { runAgent, confirmProposal } from "@/lib/harness/run";
+import { holdCustomerReplies, releaseCustomerReplies } from "@/lib/private-pilot";
 import type { Agent, Proposal } from "@/lib/harness/types";
 import { allowedPortalHref, portalLinks, searchGuide, type GuideSection } from "./guide";
 import { prontoAiTools, type WriteToolName } from "./tools";
@@ -43,6 +44,8 @@ export const prontoAiAgent: Agent = {
   // Two lookups, an answer, and one more step to word a proposal if needed.
   budget: { maxSteps: 4, maxToolCalls: 2, maxTokens: 48000, maxOutputTokens: 4000, timeoutMs: 90000 },
   retryMalformed: 1,
+  // Wait in line on Groq rate limits rather than answering "busy" straight away.
+  rateLimitWaitMs: 20000,
   allowance: "owner_work",
   auditAction: "pronto_ai.action_confirmed",
 };
@@ -116,7 +119,10 @@ export async function prontoAiTurn(user: SessionUser, raw: unknown): Promise<Cha
       .map((s) => s.title),
     allowedLinks: portalLinks,
   })}`;
-  const result = await runAgent(prontoAiAgent, { clientId, user }, input.messages.slice(-12), { context });
+  // Owner chat first: this business's customer replies wait while the owner chats.
+  await holdCustomerReplies(clientId);
+  const result = await runAgent(prontoAiAgent, { clientId, user }, input.messages.slice(-12), { context })
+    .finally(() => releaseCustomerReplies(clientId));
   if (result.status !== "ok") {
     logWarn("pronto_ai.model_failed", { clientId, status: result.status, steps: result.steps, error: result.error });
     return guideFallback(latest, result.status === "busy" || result.status === "allowance" ? result.status : "unavailable");

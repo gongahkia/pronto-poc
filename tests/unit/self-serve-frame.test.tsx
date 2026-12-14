@@ -25,6 +25,7 @@ describe("workspace setup link", () => {
     vi.mocked(pilotSettings).mockResolvedValue({
       client_id: "business", paused: true, version: "1", response_provider: "groq",
       response_model: "test-model", daily_call_limit: 10, daily_token_limit: "1000",
+      owner_chat_first: true, owner_chat_until: null,
     });
   });
   afterEach(cleanup);

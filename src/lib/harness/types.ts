@@ -117,6 +117,11 @@ export type Agent = {
   budget: AgentBudget;
   /** Retries of a malformed provider response (Groq HTTP 400 json_validate_failed / tool_use_failed). */
   retryMalformed: number;
+  /**
+   * Total time a run may wait in line when the provider rate-limits it (HTTP 429),
+   * retrying after the provider's retry-after. 0 or unset: report "busy" at once.
+   */
+  rateLimitWaitMs?: number;
   /** Which private pilot allowance share the run draws on. */
   allowance: PilotModelPurpose;
   /** Audit action for confirmed writes, e.g. pronto_ai.action_confirmed. */

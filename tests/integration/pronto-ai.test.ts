@@ -161,7 +161,7 @@ dbDescribe("Pronto AI chat and actions", () => {
     expect(model).toHaveBeenCalledTimes(3);
   });
 
-  it("refuses a third lookup and an invalid change, and says busy on a rate limit", async () => {
+  it("refuses a third lookup and an invalid change, and waits in line on a rate limit", async () => {
     model
       .mockResolvedValueOnce(turn(null, ["search_rules", { query: "a" }], ["search_rules", { query: "b" }], ["list_waiting", {}]))
       .mockImplementationOnce(async (request: ModelRequest) => {
@@ -176,9 +176,12 @@ dbDescribe("Pronto AI chat and actions", () => {
       });
     expect(await prontoAiTurn(user, { messages: [{ role: "user", content: "remove the corkage rule" }] }))
       .toMatchObject({ mode: "ai", proposal: null, reply: "I couldn't find that rule." });
-    model.mockRejectedValueOnce(new ProviderRequestError("groq", "rate_limited", 429));
-    const busy = await prontoAiTurn(user, { messages: [{ role: "user", content: "How do I change my brand voice tone?" }] });
-    expect(busy).toMatchObject({ mode: "guide", reply: expect.stringMatching(/busy/) });
+    // A rate limit waits in line (retry-after) and then answers, instead of "busy".
+    model
+      .mockRejectedValueOnce(new ProviderRequestError("groq", "rate_limited", 429, 1))
+      .mockResolvedValueOnce(turn("Open Brand voice and pick a tone."));
+    const queued = await prontoAiTurn(user, { messages: [{ role: "user", content: "How do I change my brand voice tone?" }] });
+    expect(queued).toMatchObject({ mode: "ai", reply: "Open Brand voice and pick a tone." });
   });
 
   it("falls back to the guide when the AI allowance is used up", async () => {

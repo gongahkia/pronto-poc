@@ -34,6 +34,8 @@ export function classifyFailure(error: unknown): RunFailure {
   return "unavailable";
 }
 
+const MAX_RATE_LIMIT_WAITS = 4;
+
 const PROPOSAL_NOTE = "The owner now sees a confirmation card for this change and decides. Reply briefly saying what you suggest and that they can confirm it below; never claim it is done. Do not call more tools.";
 
 /**
@@ -66,7 +68,7 @@ export async function runAgent(agent: Agent, ctx: HarnessContext, conversation: 
         { role: "system", content: options.context ? `${agent.instructions}\n\n${options.context}` : agent.instructions },
         ...conversation,
       ];
-      let reads = 0, retries = 0;
+      let reads = 0, retries = 0, waits = 0, waitedMs = 0;
       let proposal: Proposal | null = null;
       while (steps < agent.budget.maxSteps) {
         const last = steps === agent.budget.maxSteps - 1;
@@ -83,6 +85,17 @@ export async function runAgent(agent: Agent, ctx: HarnessContext, conversation: 
             retries++;
             logWarn("harness.malformed_retry", { agent: agent.name, clientId: ctx.clientId, step: steps, retries });
             continue;
+          }
+          // Rate-limited: wait our turn (the provider's retry-after) instead of giving up.
+          if (error instanceof ProviderRequestError && error.code === "rate_limited" && waits < MAX_RATE_LIMIT_WAITS) {
+            const delayMs = Math.min(Math.max((error.retryAfterSeconds ?? 2) * 1000, 1000), 10000);
+            if (waitedMs + delayMs <= (agent.rateLimitWaitMs ?? 0)) {
+              waits++;
+              waitedMs += delayMs;
+              logInfo("harness.rate_limit_wait", { agent: agent.name, clientId: ctx.clientId, step: steps, waits, delayMs });
+              await new Promise((done) => setTimeout(done, delayMs));
+              continue;
+            }
           }
           throw error;
         }
@@ -106,7 +119,7 @@ export async function runAgent(agent: Agent, ctx: HarnessContext, conversation: 
       }
       if (proposal) return { status: "ok" as const, text: "", proposal, steps, calls, tools };
       return { status: "budget" as const, error: new TurnBudgetExceededError("calls"), steps, calls, tools };
-    }, { clientId: ctx.clientId, timeoutMs: agent.budget.timeoutMs, maxCalls: agent.budget.maxSteps + agent.retryMalformed,
+    }, { clientId: ctx.clientId, timeoutMs: agent.budget.timeoutMs, maxCalls: agent.budget.maxSteps + agent.retryMalformed + (agent.rateLimitWaitMs ? MAX_RATE_LIMIT_WAITS : 0),
       maxTokens: agent.budget.maxTokens, purpose: agent.allowance }));
   } catch (error) {
     if (error instanceof HarnessToolError) throw error;

@@ -9,7 +9,8 @@ import { requireStaffCapability } from "@/lib/staff-permissions";
 import { logWarn } from "@/lib/logger";
 
 export type PilotSettings = { client_id: string; paused: boolean; version: string;
-  response_provider: "groq"; response_model: string; daily_call_limit: number; daily_token_limit: string };
+  response_provider: "groq"; response_model: string; daily_call_limit: number; daily_token_limit: string;
+  owner_chat_first: boolean; owner_chat_until: Date | null };
 
 /** Who a model call serves. Owner work may only use a share of the daily allowance. */
 export type PilotModelPurpose = "customer_reply" | "owner_work";
@@ -123,6 +124,33 @@ export async function setPilotPaused(actor: SessionUser, clientId: string, pause
     await db.query("update inbound_jobs set status='skipped',updated_at=now() where client_id=$1 and status in ('pending','failed')", [clientId]);
     await db.query("update outbound_messages set status='suppressed',last_error='Workspace reply state changed',updated_at=now() where client_id=$1 and status in ('pending','failed')", [clientId]);
     await recordAuditLog({ clientId, actorUserId: actor.userId, action: paused ? "pilot.paused" : "pilot.resumed", targetType: "client", targetId: clientId }, db);
+  });
+}
+
+// Owner chat first. While an owner is in a Pronto AI turn, that business's
+// customer reply jobs are not claimed (see claimInboundJob), so the owner gets
+// the shared model rate limit first. The hold is a short lease, renewed per
+// turn; jobs older than three minutes ignore it. Best-effort: a failure here
+// never blocks the owner's chat.
+export async function holdCustomerReplies(clientId: string, seconds = 60) {
+  if (!privatePilotEnabled()) return;
+  await query(`update private_pilot_settings set owner_chat_until=greatest(coalesce(owner_chat_until,now()),now()+make_interval(secs => $2::int))
+    where client_id=$1 and owner_chat_first`, [clientId, seconds]).catch(error => logWarn("pilot.owner_hold_failed", { clientId, error }));
+}
+export async function releaseCustomerReplies(clientId: string, graceSeconds = 5) {
+  if (!privatePilotEnabled()) return;
+  await query(`update private_pilot_settings set owner_chat_until=least(owner_chat_until,now()+make_interval(secs => $2::int))
+    where client_id=$1 and owner_chat_until is not null`, [clientId, graceSeconds]).catch(error => logWarn("pilot.owner_release_failed", { clientId, error }));
+}
+export async function setOwnerChatFirst(actor: SessionUser, clientId: string, enabled: boolean) {
+  requirePrivatePilot();
+  if (actor.role !== "operator") throw new Error("Operator access is required.");
+  z.uuid().parse(clientId);
+  await transaction(async db => {
+    const updated = await db.query(`update private_pilot_settings set owner_chat_first=$2,
+      owner_chat_until=case when $2 then owner_chat_until end,updated_at=now() where client_id=$1 and owner_chat_first<>$2`, [clientId, enabled]);
+    if (updated.rowCount) await recordAuditLog({ clientId, actorUserId: actor.userId,
+      action: enabled ? "pilot.owner_chat_first_enabled" : "pilot.owner_chat_first_disabled", targetType: "client", targetId: clientId }, db);
   });
 }
 

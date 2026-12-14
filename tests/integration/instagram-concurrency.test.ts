@@ -43,6 +43,26 @@ dbDescribe("Unified Login queue concurrency", () => {
       externalThreadId: thread, body: id, idempotencyKey: id, metadata: { purpose: "agent_answer" } });
   }
 
+  it("holds a business's recent customer jobs while its owner chats with Pronto AI, unless turned off", async () => {
+    vi.stubEnv("PRONTO_PRIVATE_PILOT_ENABLED", "1");
+    const { holdCustomerReplies, releaseCustomerReplies } = await import("@/lib/private-pilot");
+    const db = getPool();
+    await db.query("insert into private_pilot_settings(client_id,daily_call_limit,daily_token_limit) values($1,100,100000)", [clientId]);
+    const job = await ingestInboundMessage(incoming("mid.held"));
+    await holdCustomerReplies(clientId);
+    expect(await claimInboundJob({ clientId })).toBeNull();
+    // A customer never waits more than three minutes.
+    await db.query("update inbound_jobs set created_at=now()-interval '4 minutes' where id=$1", [job.jobId]);
+    expect((await claimInboundJob({ clientId }))?.id).toBe(job.jobId);
+    await db.query("update inbound_jobs set status='pending',lease_expires_at=null,created_at=now() where id=$1", [job.jobId]);
+    await releaseCustomerReplies(clientId, 0);
+    expect((await claimInboundJob({ clientId }))?.id).toBe(job.jobId);
+    await db.query("update inbound_jobs set status='pending',lease_expires_at=null where id=$1", [job.jobId]);
+    await db.query("update private_pilot_settings set owner_chat_first=false where client_id=$1", [clientId]);
+    await holdCustomerReplies(clientId);
+    expect((await claimInboundJob({ clientId }))?.id).toBe(job.jobId);
+  });
+
   it("acknowledges eight simultaneous copies of one signed webhook with one message and one job", async () => {
     const raw = JSON.stringify({ object: "instagram", entry: [{ id: "ig-business", messaging: [{
       sender: { id: "customer-a" }, recipient: { id: "ig-business" }, timestamp: Date.now(),

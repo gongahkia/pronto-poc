@@ -105,6 +105,22 @@ describe("agent harness", () => {
       .rejects.toThrow(/cannot act/);
   });
 
+  it("waits in line on a rate limit when the agent allows it, then answers", async () => {
+    vi.useFakeTimers();
+    try {
+      let n = 0;
+      vi.stubGlobal("fetch", vi.fn(async () => (n++ === 0
+        ? new Response(JSON.stringify({ error: { message: "slow down" } }),
+          { status: 429, headers: { "content-type": "application/json", "retry-after": "3" } })
+        : completion({ content: "Here you go." }))));
+      const run = runAgent({ ...agent, rateLimitWaitMs: 5000 }, { clientId, user }, [{ role: "user", content: "hi" }]);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await run).toMatchObject({ status: "ok", text: "Here you go.", calls: 2 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("falls back to a flat structured step for providers without native tools", async () => {
     provider = "anthropic";
     mocks.structured

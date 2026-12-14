@@ -110,7 +110,8 @@ export async function ingestInboundMessages(messages: NormalizedInboundMessage[]
 // recently (inbound_client_turns), then the oldest eligible job. Per-conversation
 // order is preserved: a job waits for every earlier job in its conversation to
 // finish. A dead job is finished for ordering because it has been handed to a
-// person; it no longer blocks later messages.
+// person; it no longer blocks later messages. A business with owner chat first
+// on holds its recent jobs while its owner is chatting with Pronto AI.
 export async function claimInboundJob(input: { jobId?: string; leaseSeconds?: number; clientId?: string; channelId?: string } = {}): Promise<InboundJob | null> {
   const leaseSeconds = Math.min(Math.max(input.leaseSeconds ?? 120, 10), 900);
   const result = await query<InboundJob>(
@@ -123,6 +124,12 @@ export async function claimInboundJob(input: { jobId?: string; leaseSeconds?: nu
          and j.attempt_count < $2
          and ((j.status in ('pending', 'failed') and j.available_at <= now())
               or (j.status = 'processing' and j.lease_expires_at <= now()))
+         -- Owner chat first: hold this business's recent jobs while its owner is mid-chat.
+         and not exists (
+           select 1 from private_pilot_settings owner_hold
+           where owner_hold.client_id = j.client_id and owner_hold.owner_chat_first
+             and owner_hold.owner_chat_until > now() and j.created_at > now() - interval '3 minutes'
+         )
          and not exists (
            select 1 from inbound_jobs earlier
            where earlier.conversation_id = j.conversation_id
