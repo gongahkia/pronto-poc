@@ -56,4 +56,4 @@ CHOPE_LIVE_READ_APPROVED=1 PRONTO_CHOPE_LIVE_READS=1 \
   2026-10-31 19:00 4
 ```
 
-Use a future date. Automated tests mock the browser/provider transport and do not contact Chope or an inference provider. Dated observations in prior [POC reports](../poc/chope-listing-links.md) remain historical evidence and must never be presented as current inventory.
+Use a future date. Automated tests mock the browser/provider transport and do not contact Chope or an inference provider. Dated observations in prior POC reports remain historical evidence and must never be presented as current inventory.

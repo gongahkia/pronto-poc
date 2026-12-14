@@ -7,7 +7,7 @@ worker, agent/RAG and outbox. It never uses Sample Bistro's Instagram account.
 ## Local setup
 
 Follow [the database identity safeguards](../testing/safe-regression-baseline.md)
-and [the Sample Bistro fixture guide](sample-bistro.md) first. The simulator
+and the Sample Bistro fixture guide first. The simulator
 requires the explicitly marked loopback `pronto_test` database, matching
 `DATABASE_URL` and `PRONTO_TEST_DATABASE_URL`, and the existing demo tenant.
 Neither a familiar port nor a database name alone establishes disposal safety.
@@ -202,7 +202,7 @@ database for `pnpm test:db` and `pnpm test:local-mail`. The new browser scenario
 are opt-in with `PRONTO_CUSTOMER_DEMO_ENABLED=1 PRONTO_DEMO_ONLY_DELIVERY=1 pnpm
 test:e2e:local-mail`; they launch an owned worker and check configuration failure, disabled choices and mock-request rejection. The real conversation workflow additionally requires `PRONTO_RUN_REAL_DEMO_E2E=1` and an approved configured provider. Stubbed tests do not establish genuine LLM or live Instagram acceptance. Ordinary production still disables the simulator. The separate, fail-closed
 `protected-demo` profile now supports invited synthetic users and a uniquely marked
-non-test database. See [Vercel setup](../setup/vercel-demo.md); no hosted resources
+non-test database. See Vercel setup; no hosted resources
 have been provisioned. Hosted delivery excludes even local SMTP. Local demo
 databases must never be used as hosted regression targets.
 

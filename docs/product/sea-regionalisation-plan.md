@@ -105,7 +105,7 @@ validation layer is absent. See
 OCR currently selects `eng+chi_sim+tam` in
 [files.ts](../../src/lib/self-serve/files.ts); the Render image installs those
 language packs. Existing local language evaluation is uneven and predominantly
-English. See the [hardening evidence](../testing/200-scenario-hardening.md).
+English. See the hardening evidence.
 It is not broad SEA acceptance for the current hosted Groq workflow. No new
 language benchmark was run for this planning document.
 

@@ -45,7 +45,7 @@ by the container's local acceptance results.
 
 See [the private pilot runbook](private-instagram-pilot.md),
 [the sleeping runtime](private-pilot-free-runtime.md) and
-[the container verification record](../testing/private-pilot-container.md).
+the container verification record.
 
 ## URL layout and Vercel clarification
 

@@ -66,7 +66,7 @@ The ordinary `local:worker` command does not apply this shared evaluation cap.
 
 The expanded campaign now covers **200 scenarios / 231 customer turns**, plus
 repeated trials and offline negative controls. See the
-[200-scenario hardening guide](200-scenario-hardening.md) for criteria, coverage,
+200-scenario hardening guide for criteria, coverage,
 commands and the aggregate acceptance gate. The 95-scenario breakdown below
 describes the earlier baseline and remains useful as historical context.
 

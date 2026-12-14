@@ -2,7 +2,7 @@
 
 This is an **internal Pronto demo**, not a Sample Bistro messaging account. The
 restaurant facts and unapproved demo voice are described in
-[the outlet guide](sample-bistro.md). No Meta or Chope call is made by
+the outlet guide. No Meta or Chope call is made by
 the commands below. The Chope reader stays disabled; booking requests use the
 verified outlet link or handoff. Reservation creation is unsupported.
 

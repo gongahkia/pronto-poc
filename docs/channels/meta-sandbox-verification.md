@@ -19,8 +19,8 @@ was performed. The October WhatsApp evidence above remains historical.
 
 ## Account prerequisites
 
-For the separate deployed test service, use the [hosted Instagram test
-guide](instagram-hosted-test.md). Local Docker and HTTPS tunnels below are
+For the separate deployed test service, use the hosted Instagram test
+guide. Local Docker and HTTPS tunnels below are
 optional local workflows, not prerequisites for its hosted callback.
 
 ### Instagram Unified Login credential smoke check
@@ -219,7 +219,7 @@ The GET callback accepts the correct verification token for an encrypted,
 configured Unified Login channel whose status is draft or active. Disabled
 channels remain closed. POST notifications still require an active channel;
 verification does not queue a customer message, run the agent, or enable replies.
-The separate [hosted receive-only probe](instagram-hosted-test.md#receive-only-transport-probe)
+The separate hosted receive-only probe
 can acknowledge one explicitly configured nonce while draft, without ordinary
 ingestion or any outbound send.
 Credentials stored only in an unpublished `channel_drafts` row do not configure
@@ -414,7 +414,7 @@ account-specific version check.
 ## Isolated read-only checks
 
 Prepare the marked test database and Sample Bistro fixture as documented in the
-[demo guide](../demos/sample-bistro.md). Add only test-account credentials
+demo guide. Add only test-account credentials
 through the operator channel form. Save the Page ID as `pageId`, IG account ID
 as `igUserId`, Page token as `pageAccessToken`, app secret as `appSecret`, and
 verify token in settings. The channel form encrypts these values. Activate

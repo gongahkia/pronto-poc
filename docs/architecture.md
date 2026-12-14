@@ -46,7 +46,7 @@ job resolves only that unclaimed operational handover before running.
 Customer-simulator (`console`) sessions keep their explicit retry controls and
 get no staff handover.
 
-The turn shares one deadline/call/token budget across extraction, answer and handoff. Retrieval history is bounded by the current job sequence. Factual values and links must match cited evidence included in the packed prompt. Provider outages retry as processing errors and preserve AI ownership; once a job is dead (including exhausted quota/configuration and budget failures) a silent operational handover flags staff. See [agent behavior and quality checks](poc/agent-engineering.md) for limits, recovery and the synthetic evaluation runner.
+The turn shares one deadline/call/token budget across extraction, answer and handoff. Retrieval history is bounded by the current job sequence. Factual values and links must match cited evidence included in the packed prompt. Provider outages retry as processing errors and preserve AI ownership; once a job is dead (including exhausted quota/configuration and budget failures) a silent operational handover flags staff. See [agent behavior and quality checks](testing/agent-engineering.md) for limits, recovery and the synthetic evaluation runner.
 
 The outbox is persistent but external providers cannot generally promise
 exactly-once delivery. A stale `sending` row becomes `uncertain` and is never

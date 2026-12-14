@@ -255,7 +255,7 @@ enabled. The default preview without this flag retains its invitation-only flow.
 Stop with Ctrl+C to stop the server and remove the owned fixture. Never supply an
 existing database URL to the preview.
 
-See [the verification record](../testing/pilot-admin-console.md) for tested
+See the verification record for tested
 boundaries and remaining acceptance work.
 
 ## Lean dashboard verification (29 November)

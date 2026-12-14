@@ -171,7 +171,7 @@ outbound jobs per batch. Do not increase concurrency before measuring memory.
 The supervisor/web/worker V8 heap ceilings are 48/240/112 MiB. These are **heap
 limits, not total RSS limits**. OCR subprocesses, native buffers, module loading
 and model prompts consume additional memory. The combined image now passes the bounded local 512 MiB / 0.1 CPU acceptance
-workload described in [the container record](../testing/private-pilot-container.md).
+workload described in the container record.
 That establishes capacity for those synthetic fixtures, not arbitrary upload
 sizes, concurrency or live-provider traffic.
 
@@ -227,7 +227,7 @@ Private logs are under ignored `output/isolated-db/<fixture-id>/database.log`.
 Initial verification could not access the Docker daemon. The subsequent local
 Docker work repaired group access, built the image and ran the actual production
 runtime at the resource cap with database TLS and a restricted role. See the
-[container verification record](../testing/private-pilot-container.md) for the
+container verification record for the
 new evidence, browser checks and remaining hosted acceptance gates.
 
 Before hosted activation:

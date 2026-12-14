@@ -97,8 +97,6 @@ account access.
 | Prompt, structured decision and agent answer | Prompt/provider unit tests; `tests/integration/escalation-baseline.test.ts` runs the real agent with mock AI and a retrieved source | No paid model or live integration response verified |
 | Escalation, brand voice and retries | Real DB escalation and scoped prompt-voice reads; inbound lease and outbox uncertainty tests | No live provider reconciliation proof |
 
-See `docs/sprint1/technical-readiness.md` for Sprint 1 demonstrations and
-remaining external access gates.
 
 Tranche A adds DB-backed authority, onboarding, approval, staff-notification
 and portfolio-filter tests in `tests/integration/managed-operations.test.ts`.

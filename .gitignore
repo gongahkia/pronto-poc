@@ -49,5 +49,4 @@ next-env.d.ts
 # local artifacts
 /output
 /.playwright-cli
-CLAUDE.md
 /.claude
