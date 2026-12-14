@@ -151,6 +151,12 @@ dbDescribe('separate saved demo businesses',()=>{
    await db.query("delete from clients where id='00000000-0000-4000-8000-000000000001'");
    await db.query("update users set email='seed-operator@demo.invalid' where id='00000000-0000-4000-8000-000000000101'");
    const allowed=[operator,'00000000-0000-4000-8000-000000000101'];
+   // Other test files share this database and may leave businesses and
+   // operators behind; clear them here too (rolled back) so the result does
+   // not depend on which files ran first.
+   const keep=[first.identity.clientId,second.identity.clientId];
+   await db.query('delete from clients where not (id=any($1::uuid[]))',[keep]);
+   await db.query("delete from users where role<>'client' and not (id=any($1::uuid[]))",[allowed]);
    expect(await assertSavedDemoWorkspaces(allowed,db)).toMatchObject({businesses:2,activeClientId:first.identity.clientId});
    select(second);
    expect(await assertSavedDemoWorkspaces(allowed,db)).toMatchObject({businesses:2,activeClientId:second.identity.clientId});
