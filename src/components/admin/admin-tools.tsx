@@ -104,7 +104,7 @@ export function AdminTools() {
     };
   }, []);
   useEffect(() => {
-    if (!open) return;
+    if (!open || !query.trim()) return;
     const abort = new AbortController();
     const timer = setTimeout(async () => {
       setLoading(true);
@@ -189,7 +189,8 @@ export function AdminTools() {
         ]
       : []),
   ];
-  const commands: Command[] = [
+  // Nothing is suggested until something is typed, and only what matches.
+  const commands: Command[] = !query.trim() ? [] : [
     ...actions.filter((a) =>
       `${a.label} ${a.keywords ?? ""}`
         .toLowerCase()
@@ -282,12 +283,12 @@ export function AdminTools() {
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close();
         }}
-        className="fixed inset-x-0 top-[12dvh] mx-auto max-h-[75dvh] w-[calc(100%_-_2rem)] max-w-xl overflow-hidden rounded-xl border border-line bg-panel p-0 text-foreground shadow-2xl backdrop:bg-black/35"
+        className="fixed inset-0 m-auto h-fit max-h-[75dvh] w-[calc(100%_-_2rem)] max-w-xl overflow-hidden rounded-xl border border-line bg-panel p-0 text-foreground shadow-2xl backdrop:bg-black/35"
       >
         <h2 id={paletteTitle} className="sr-only">
           Admin commands
         </h2>
-        <div className="flex items-center gap-3 border-b border-line px-4">
+        <div className={`flex items-center gap-3 px-4 ${commands.length ? "border-b border-line" : ""}`}>
           <Search size={19} className="text-muted" aria-hidden="true" />
           <input
             autoFocus
@@ -323,7 +324,7 @@ export function AdminTools() {
               }
             }}
             placeholder="Search commands or businesses…"
-            className="min-w-0 flex-1 border-0 bg-transparent py-4 text-sm outline-none focus-visible:outline-none"
+            className="min-w-0 flex-1 border-0 bg-transparent py-4 text-sm outline-none! focus-visible:outline-none!"
           />
           <button
             aria-label="Close command palette"
@@ -333,6 +334,7 @@ export function AdminTools() {
             <X size={17} aria-hidden="true" />
           </button>
         </div>
+        {commands.length > 0 && (
         <div
           role="listbox"
           id={listId}
@@ -373,23 +375,19 @@ export function AdminTools() {
               )}
             </button>
           ))}
-          {!commands.length && !loading && (
-            <p className="p-4 text-sm text-muted">
-              No matching commands or businesses.
-            </p>
-          )}
         </div>
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 text-xs text-muted">
-          <span role="status">
-            {loading
-              ? "Searching businesses…"
-              : searchError || "Jump to a page or start setup"}
-          </span>
-          <span className="hidden items-center gap-1 sm:inline-flex">
-            <ArrowUp size={12} />
-            <ArrowDown size={12} /> Navigate · Enter select · Esc close
-          </span>
-        </footer>
+        )}
+        {(commands.length > 0 || (query.trim() && (loading || searchError))) && (
+          <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 text-xs text-muted">
+            <span role="status">{loading ? "Searching businesses…" : searchError}</span>
+            {commands.length > 0 && (
+              <span className="hidden items-center gap-1 sm:inline-flex">
+                <ArrowUp size={12} />
+                <ArrowDown size={12} /> Navigate · Enter select · Esc close
+              </span>
+            )}
+          </footer>
+        )}
       </dialog>
       <dialog
         ref={onboard}

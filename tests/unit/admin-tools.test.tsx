@@ -63,6 +63,22 @@ it("searches businesses and navigates with the keyboard", async () => {
   expect(nav.push).toHaveBeenCalledWith(`/admin/businesses/${id}/settings`);
   expect(screen.queryByRole("dialog", { name: "Admin commands" })).toBeNull();
 });
+it("suggests nothing until matching text is typed", async () => {
+  const fetcher = vi.fn(async () => Response.json({ businesses: [] }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<AdminTools />);
+  fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+  const input = screen.getByRole("combobox");
+  expect(screen.queryAllByRole("option")).toHaveLength(0);
+  fireEvent.change(input, { target: { value: "dash" } });
+  expect(screen.getByRole("option", { name: "Dashboard" })).toBeTruthy();
+  fireEvent.change(input, { target: { value: "cladue" } });
+  await waitFor(() => expect(fetcher).toHaveBeenCalled());
+  expect(screen.queryAllByRole("option")).toHaveLength(0);
+  expect(screen.queryByText(/No matching/)).toBeNull();
+  fireEvent.change(input, { target: { value: "" } });
+  expect(screen.queryAllByRole("option")).toHaveLength(0);
+});
 it("offers settings and limits for the current business", async () => {
   nav.pathname = `/admin/businesses/${id}`;
   vi.stubGlobal(
