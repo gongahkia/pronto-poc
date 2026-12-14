@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Review artifact for the S$0 POC. Read docs/poc/render-neon-free-assessment.md
+# Review artifact for the S$0 POC. Background: docs/poc/render-neon-free-assessment.md (removed; see git history)
 # before deployment for the protected request-driven processing profile.
 FROM node:24.21.0-bookworm-slim AS builder
 ENV PNPM_HOME=/pnpm
