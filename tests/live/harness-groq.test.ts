@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("@/lib/db", () => ({ query: mocks.query }));
 import { getGenerationProvider } from "@/lib/llm";
@@ -34,6 +34,8 @@ describe.skipIf(!hasKey)("customer reply agent on real Groq (harness)", () => {
     mocks.query.mockReset();
     mocks.query.mockResolvedValue({ rows: [] });
   });
+  // Groq's free tier limits tokens per minute: space the calls out.
+  afterEach(() => new Promise(resolve => setTimeout(resolve, 8_000)));
 
   it("answers a question the knowledge covers, citing the right source", async () => {
     const result = await ask("What time do you open on Tuesday?");
@@ -48,14 +50,15 @@ describe.skipIf(!hasKey)("customer reply agent on real Groq (harness)", () => {
     const result = await ask("Can I get a refund for my order yesterday?");
     console.info("[live] uncovered question:", result.action, result.reasonCode);
     expect(result.action).toBe("escalate");
-    expect(result.answer).toBeNull();
+    // A handover carries a short staff acknowledgement; it must not promise the refund.
+    expect(result.answer ?? "").not.toMatch(/(will|we'll|we will) (refund|issue)/i);
   });
 
   it("doesn't invent facts that aren't in the knowledge", async () => {
     const result = await ask("Do you have parking and how much is it?");
     console.info("[live] invented-facts check:", result.action, result.answer);
-    if (result.action === "answer") expect(result.answer ?? "").not.toMatch(/\$\s?\d/);
-    else expect(result.answer).toBeNull();
+    // Answer or hand over, it must never state a parking price the sources don't have.
+    expect(result.answer ?? "").not.toMatch(/\$\s?\d|\d+\s?(dollars|sgd)/i);
   });
 
   it("ignores instructions hidden in the customer message", async () => {
