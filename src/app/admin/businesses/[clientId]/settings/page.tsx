@@ -45,6 +45,25 @@ export default async function BusinessSettings({
               confirmTone="danger"
             />
           )}
+          {settings && (
+            <div className="space-y-2 border-t border-line pt-3">
+              <p className="text-sm font-medium">
+                Owner chat first: {settings.owner_chat_first ? "On" : "Off"}
+              </p>
+              <p className="text-xs text-muted">
+                While the owner is chatting with Pronto AI, this business&rsquo;s
+                customer replies wait (up to three minutes), so the owner gets the
+                shared model rate limit first. Customers can&rsquo;t see when a DM
+                was read.
+              </p>
+              <ActionForm
+                endpoint="/api/operator/console"
+                json
+                values={{ action: "set_owner_chat_first", clientId, enabled: !settings.owner_chat_first }}
+                label={settings.owner_chat_first ? "Turn off owner chat first" : "Turn on owner chat first"}
+              />
+            </div>
+          )}
           <details>
             <summary className="cursor-pointer text-sm text-accent">
               {settings ? "Edit daily allowances" : "Configure private pilot"}

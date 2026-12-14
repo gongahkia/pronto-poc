@@ -8,7 +8,7 @@ import { hashPassword } from "@/lib/password";
 import { requireRecentOperatorMfa } from "@/lib/mfa";
 import { getOperationsReport } from "@/lib/operations-report";
 import { getWorkspaceUsage } from "@/lib/analytics/usage";
-import { pilotSettings, setPilotPaused } from "@/lib/private-pilot";
+import { pilotSettings, setOwnerChatFirst, setPilotPaused } from "@/lib/private-pilot";
 import { listOnboardingStages } from "@/lib/onboarding";
 import { getChannelActivationSummary } from "@/lib/managed-approvals";
 import { retrySource } from "@/lib/self-serve/settings";
@@ -342,14 +342,20 @@ export async function consoleAction(actor: SessionUser, input: unknown) {
   assertConsoleOperator(actor);
   const data = z
     .object({
-      action: z.enum(["pause", "retry_source", "retry_outbound", "resolve_uncertain"]),
+      action: z.enum(["pause", "set_owner_chat_first", "retry_source", "retry_outbound", "resolve_uncertain"]),
       clientId: z.uuid(),
+      enabled: z.boolean().optional(),
       id: z.uuid().optional(),
       resolution: z.enum(["sent", "dead"]).optional(),
     })
     .parse(input);
   if (data.action === "pause") {
     await setPilotPaused(actor, data.clientId, true);
+    return;
+  }
+  if (data.action === "set_owner_chat_first") {
+    if (data.enabled === undefined) throw new Error("Choose on or off.");
+    await setOwnerChatFirst(actor, data.clientId, data.enabled);
     return;
   }
   if (!data.id) throw new Error("A scoped item is required.");
