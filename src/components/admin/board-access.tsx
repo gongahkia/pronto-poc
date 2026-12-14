@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Check, Copy, ExternalLink, KeyRound, Send, Users } from "lucide-react";
 import { call } from "./team-board";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 
 // Team board access on /admin/security: connect the Telegram bot, link your
 // Telegram account (one-time code), and connect agents (MCP/API tokens).
@@ -43,6 +44,7 @@ export function BoardAccess(props: {
   const [tokenName, setTokenName] = useState("");
   const [newToken, setNewToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirm, confirmDialog] = useConfirmDialog();
   const [message, setMessage] = useState<string | null>(null);
   const act = async <T = Record<string, unknown>,>(body: Record<string, unknown>) => call<T>("/api/board/me", "POST", body);
   const run = async (work: () => Promise<void>) => {
@@ -89,6 +91,7 @@ export function BoardAccess(props: {
 
   return (
     <div>
+      {confirmDialog}
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-3 text-sm" aria-label="Telegram">
           <h3 className="font-semibold">Telegram</h3>
@@ -130,7 +133,7 @@ export function BoardAccess(props: {
                 <a href={`https://t.me/${telegram.botUsername}`} target="_blank" rel="noopener noreferrer" className="text-accent">@{telegram.botUsername}</a>
               </dd>
               <dd>
-                <button type="button" disabled={busy} className="text-xs text-danger underline" onClick={() => { if (confirm("Disconnect the bot? It stops answering until it's connected again.")) void run(async () => { await act({ action: "disconnect_bot" }); setTelegram(null); setLinkCode(null); }); }}>
+                <button type="button" disabled={busy} className="text-xs text-danger underline" onClick={async () => { if (await confirm({ title: "Disconnect bot", message: "The bot stops answering until it's connected again.", confirmLabel: "Disconnect", tone: "danger" })) void run(async () => { await act({ action: "disconnect_bot" }); setTelegram(null); setLinkCode(null); }); }}>
                   Disconnect
                 </button>
               </dd>

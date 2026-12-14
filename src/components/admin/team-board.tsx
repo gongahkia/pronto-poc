@@ -3,6 +3,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { CalendarDays, ImageIcon, Link2, Pencil, Plus, Trash2, X } from "lucide-react";
 import type { BoardCard, BoardStatus } from "@/lib/board/store";
 import { BoardMarkdown, descriptionHints } from "./board-markdown";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 
 // The team board: three columns, drag a card to move it, click it to edit.
 // Telegram and agent (MCP/API) access settings live on /admin/security.
@@ -39,6 +40,7 @@ export function TeamBoard(props: { me: string; initialCards: BoardCard[]; people
   const [over, setOver] = useState<BoardStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirm, confirmDialog] = useConfirmDialog();
 
   const visible = useMemo(
     () => cards.filter((c) => filter === "all" || (filter === "none" ? !c.assignee : c.assignee?.id === filter)),
@@ -84,7 +86,8 @@ export function TeamBoard(props: { me: string; initialCards: BoardCard[]; people
   }
 
   async function remove() {
-    if (!draft?.id || !window.confirm("Delete this card?")) return;
+    if (!draft?.id) return;
+    if (!(await confirm({ title: "Delete card", message: `Delete "${draft.title}"? This can't be undone.`, confirmLabel: "Delete", tone: "danger" }))) return;
     setBusy(true);
     try {
       await call(`/api/board/cards/${draft.id}`, "DELETE");
@@ -106,6 +109,7 @@ export function TeamBoard(props: { me: string; initialCards: BoardCard[]; people
 
   return (
     <>
+      {confirmDialog}
       <h1 className="sr-only">Team board</h1>
       <div className="flex items-center justify-end gap-2">
         <label className="text-sm text-muted" htmlFor="board-filter">Show</label>
