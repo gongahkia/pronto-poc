@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { logInfo, logWarn } from "@/lib/logger";
 import { recordAuditLog } from "@/lib/audit";
+import { query } from "@/lib/db";
 import { PilotModelAllowanceError } from "@/lib/private-pilot";
 import { ProviderRequestError } from "@/lib/llm/errors";
 import { TurnBudgetExceededError, withAgentTurn } from "@/lib/agent/turn-budget";
 import { callModel, type ModelSession } from "./model";
 import { runStructured } from "./structured";
 import type {
-  Agent, HarnessContext, HarnessTool, ModelMessage, Proposal, RunFailure, RunResult, StructuredAgent, ToolSpec, ToolTrace,
+  Agent, AgentChange, HarnessContext, HarnessTool, ModelMessage, Proposal, RunFailure, RunResult, StructuredAgent, ToolSpec, ToolTrace,
 } from "./types";
 
 /** A tool-level refusal the caller can show as-is (permission, stale data). */
@@ -176,7 +177,8 @@ async function executeToolCall(agent: Agent, ctx: HarnessContext, name: string, 
  * Applies a write the person confirmed: re-validates the arguments, re-checks
  * permission against current data, runs the tool and records an audit entry.
  */
-export async function confirmProposal(agent: Agent, ctx: HarnessContext, name: string, rawArgs: Record<string, unknown>): Promise<string> {
+export async function confirmProposal(agent: Agent, ctx: HarnessContext, name: string, rawArgs: Record<string, unknown>,
+  options: { undoOf?: string } = {}): Promise<string> {
   assertTenant(ctx);
   if (!ctx.user) throw new HarnessToolError("Sign in to confirm changes.", 401);
   const tool = agent.tools.find(t => t.name === name);
@@ -184,13 +186,52 @@ export async function confirmProposal(agent: Agent, ctx: HarnessContext, name: s
   if (!await tool.permission(ctx))
     throw new HarnessToolError("Your account does not have permission to make this change.", 403);
   const args = tool.parameters.parse(rawArgs);
-  await tool.describe(ctx, args);
-  const message = await tool.apply(ctx, args);
+  const summary = await tool.describe(ctx, args);
+  const applied = await tool.apply(ctx, args);
+  const result = typeof applied === "string" ? { message: applied } : applied;
   if (agent.auditAction)
     await recordAuditLog({ clientId: ctx.clientId, actorUserId: ctx.user.userId, action: agent.auditAction,
-      targetType: "client", targetId: ctx.clientId, metadata: { tool: tool.name } });
+      targetType: "client", targetId: ctx.clientId,
+      metadata: { tool: tool.name, summary, ...(result.undo ? { undo: result.undo } : {}), ...(options.undoOf ? { undoOf: options.undoOf } : {}) } });
   logInfo("harness.write_confirmed", { agent: agent.name, clientId: ctx.clientId, tool: tool.name });
-  return message;
+  return result.message;
+}
+
+/** The agent's confirmed changes for this business, newest first, with any undo still available. */
+export async function listAgentChanges(agent: Pick<Agent, "auditAction">, ctx: HarnessContext, limit = 30): Promise<AgentChange[]> {
+  assertTenant(ctx);
+  if (!agent.auditAction) return [];
+  const rows = (await query<{ id: string; metadata: { tool: string; summary?: string; undo?: { summary: string } };
+    created_at: Date; by: string | null; undone_at: Date | null }>(
+    `select a.id,a.metadata,a.created_at,u.name by,
+        (select min(b.created_at) from audit_logs b where b.client_id=a.client_id and b.action=$2
+          and b.metadata->>'undoOf'=a.id::text) undone_at
+       from audit_logs a left join users u on u.id=a.actor_user_id
+      where a.client_id=$1 and a.action=$2 order by a.created_at desc limit $3`,
+    [ctx.clientId, agent.auditAction, Math.min(Math.max(limit, 1), 100)])).rows;
+  return rows.map(row => ({
+    id: row.id, tool: row.metadata.tool, summary: row.metadata.summary ?? row.metadata.tool, at: row.created_at, by: row.by,
+    undo: row.metadata.undo && !row.undone_at ? { summary: row.metadata.undo.summary } : null, undoneAt: row.undone_at,
+  }));
+}
+
+/**
+ * Undoes one confirmed change by running its recorded inverse through
+ * confirmProposal, so permission and current data are checked again, and
+ * links the new audit entry to the original. Each change undoes once.
+ */
+export async function undoAgentChange(agent: Agent, ctx: HarnessContext, changeId: string): Promise<string> {
+  assertTenant(ctx);
+  if (!agent.auditAction) throw new HarnessToolError("This agent's changes cannot be undone.", 400);
+  const row = (await query<{ metadata: { undo?: { tool: string; args: Record<string, unknown> } }; undone: boolean }>(
+    `select a.metadata, exists(select 1 from audit_logs b where b.client_id=a.client_id and b.action=a.action
+        and b.metadata->>'undoOf'=a.id::text) undone
+       from audit_logs a where a.client_id=$1 and a.action=$2 and a.id=$3`,
+    [ctx.clientId, agent.auditAction, changeId])).rows[0];
+  if (!row) throw new HarnessToolError("That change was not found.", 404);
+  if (row.undone) throw new HarnessToolError("That change was already undone.", 409);
+  if (!row.metadata.undo) throw new HarnessToolError("That change can’t be undone here.", 400);
+  return confirmProposal(agent, ctx, row.metadata.undo.tool, row.metadata.undo.args, { undoOf: changeId });
 }
 
 /**

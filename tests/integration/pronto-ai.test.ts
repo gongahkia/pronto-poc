@@ -4,8 +4,9 @@ import { getPool } from "@/lib/db";
 import { enterTenantContext } from "@/lib/tenant-context";
 import { initializeSelfServe, getSettings } from "@/lib/self-serve/store";
 import { searchGuide, allowedPortalHref } from "@/lib/pronto-ai/guide";
-import { prontoAiTurn, runWriteTool, splitReplyLinks } from "@/lib/pronto-ai/assistant";
-import type { ModelRequest } from "@/lib/harness/types";
+import { listProntoAiChanges, prontoAiTurn, runWriteTool, splitReplyLinks, undoProntoAiChange } from "@/lib/pronto-ai/assistant";
+import { prontoAiTools } from "@/lib/pronto-ai/tools";
+import type { ModelRequest, ReadTool } from "@/lib/harness/types";
 import { PilotModelAllowanceError } from "@/lib/private-pilot";
 import { ProviderRequestError } from "@/lib/llm/errors";
 
@@ -110,7 +111,9 @@ dbDescribe("Pronto AI chat and actions", () => {
     expect(await runWriteTool(user, reply.proposal!.tool, reply.proposal!.args)).toMatch(/Added/);
     expect((await getSettings(client))!.dos_and_donts.split("\n").at(-1)).toBe("- Always hand over refund requests.");
     const audit = await getPool().query("select metadata from audit_logs where client_id=$1 and action='pronto_ai.action_confirmed'", [client]);
-    expect(audit.rows).toEqual([{ metadata: { tool: "add_dos_and_donts_line" } }]);
+    expect(audit.rows).toEqual([{ metadata: { tool: "add_dos_and_donts_line",
+      summary: "Add to Do’s and Don’ts: “Always hand over refund requests.”",
+      undo: { tool: "remove_dos_and_donts_line", args: { text: "Always hand over refund requests." }, summary: "Remove this line again" } } }]);
   });
 
   it("queues a confirmed rule through the normal source pipeline and checks permissions", async () => {
@@ -120,6 +123,46 @@ dbDescribe("Pronto AI chat and actions", () => {
     await getPool().query("delete from staff_permission_grants where client_id=$1 and permission='escalation.policy.manage'", [client]);
     await expect(runWriteTool(user, "set_handover_emails", { enabled: true })).rejects.toThrow(/permission/);
     await expect(runWriteTool(user, "set_brand_voice", { preset_id: "nonsense" })).rejects.toThrow();
+  });
+
+  it("manages knowledge sources and lists its changes, each undoable once", async () => {
+    const tool = (name: string) => prontoAiTools.find((t) => t.name === name)!;
+    const ctx = { clientId: client, user };
+    await runWriteTool(user, "add_rule", { text: "Corkage is S$30 per bottle.", label: "corkage" });
+    await runWriteTool(user, "add_dos_and_donts_line", { text: "Always hand over wedding enquiries." });
+    await runWriteTool(user, "add_source_url", { url: "https://menu.example.test/menu", label: "Menu page" });
+    await expect(runWriteTool(user, "add_source_url", { url: "ftp://menu.example.test", label: "Bad" })).rejects.toThrow();
+    const sources = (await (tool("list_sources") as ReadTool).run(ctx, {}) as { sources: { id: string; label: string; status: string }[] }).sources;
+    expect(sources.map((x) => x.label)).toEqual(expect.arrayContaining(["Menu page", "Pronto AI: corkage"]));
+    const menu = sources.find((x) => x.label === "Menu page")!;
+    await expect(runWriteTool(user, "retry_source", { id: menu.id })).rejects.toThrow(/Only a failed source/);
+    await getPool().query("update selfserve_sources set status='failed',error='Page not reachable' where id=$1", [menu.id]);
+    const failed = (await (tool("list_sources") as ReadTool).run(ctx, {}) as { sources: { id: string; problem?: string }[] }).sources;
+    expect(failed.find((x) => x.id === menu.id)?.problem).toBe("Page not reachable");
+    expect(await runWriteTool(user, "retry_source", { id: menu.id })).toMatch(/again/);
+
+    const changes = await listProntoAiChanges(user);
+    expect(changes.map((c) => c.tool)).toEqual(["retry_source", "add_source_url", "add_dos_and_donts_line", "add_rule"]);
+    expect(changes[0].undo).toBeNull();
+    const line = changes.find((c) => c.tool === "add_dos_and_donts_line")!;
+    expect(line.undo?.summary).toMatch(/Remove/);
+    await undoProntoAiChange(user, line.id);
+    expect((await getSettings(client))!.dos_and_donts).not.toContain("wedding");
+    await expect(undoProntoAiChange(user, line.id)).rejects.toThrow(/already undone/);
+    await undoProntoAiChange(user, changes.find((c) => c.tool === "add_rule")!.id);
+    expect((await getPool().query("select deleted_at from selfserve_sources where client_id=$1 and label='Pronto AI: corkage'", [client])).rows[0].deleted_at).not.toBeNull();
+    const after = await listProntoAiChanges(user);
+    expect(after.find((c) => c.id === line.id)?.undoneAt).toBeTruthy();
+    await expect(undoProntoAiChange({ ...user, clientId: randomUUID() }, line.id)).rejects.toThrow();
+  });
+
+  it("reports the Instagram connection and keeps pausing to workspaces with reply controls", async () => {
+    const status = await (prontoAiTools.find((t) => t.name === "connection_status") as ReadTool).run({ clientId: client, user }, {});
+    expect(status).toMatchObject({ instagram: [{ account: "IG", active: true }], replies: "not set up" });
+    await getPool().query("insert into staff_permission_grants(client_id,user_id,permission,granted_by) values($1,$2,'channel.activate',$2)", [client, owner]);
+    await expect(runWriteTool(user, "set_replies_paused", { paused: true })).rejects.toThrow(/Pronto contact/);
+    vi.stubEnv("PRONTO_OWNER_EXTERNAL_ALERTS", "");
+    await expect(runWriteTool(user, "set_handover_emails", { enabled: true })).rejects.toThrow(/permission/);
   });
 
   it("lists conversations waiting for the team and retries one rejected answer", async () => {

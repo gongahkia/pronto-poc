@@ -67,7 +67,7 @@ export const userGuide: GuideSection[] = [
     href: "/client/conversations?status=needs_reply",
     linkLabel: "See conversations waiting for you",
     keywords: ["reply", "respond", "waiting", "needs reply", "handed", "paused", "resume", "take over", "customer waiting", "inbox"],
-    body: `When Pronto hands over, it stops replying in that conversation and lists it in Conversations as needing a reply. Reply to the customer in Instagram as you normally would. Pronto notices your reply and can help with that customer's future messages again; messages that arrived while it was paused are not replayed. Turn on "Email me when Pronto hands over" under Do's and Don'ts to get an email, and a reminder if it's still waiting after an hour.`,
+    body: `When Pronto hands over, it stops replying in that conversation and lists it in Conversations as needing a reply. Reply to the customer in Instagram as you normally would. Pronto notices your reply and can help with that customer's future messages again; messages that arrived while it was paused are not replayed. For now Pronto doesn't send handover emails or messages: check Conversations in Pronto to see who is waiting.`,
   },
   {
     id: "conversations",

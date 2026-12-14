@@ -89,7 +89,19 @@ export type WriteTool<A = Record<string, unknown>> = ToolBase<A> & {
   kind: "write";
   /** Validate against current data and describe exactly what confirming will do. */
   describe(ctx: HarnessContext, args: A): Promise<string>;
-  apply(ctx: HarnessContext, args: A): Promise<string>;
+  /**
+   * Makes the change. May return how to undo it: another write tool of the
+   * same agent and its arguments, offered in the agent's change list.
+   */
+  apply(ctx: HarnessContext, args: A): Promise<string | WriteResult>;
+};
+
+export type WriteResult = { message: string; undo?: { tool: string; args: Record<string, unknown>; summary: string } };
+
+/** One confirmed change, for the agent's change list. */
+export type AgentChange = {
+  id: string; tool: string; summary: string; at: Date; by: string | null;
+  undo: { summary: string } | null; undoneAt: Date | null;
 };
 
 // Tools are heterogeneous; argument types are enforced by each tool's schema.

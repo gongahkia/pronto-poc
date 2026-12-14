@@ -4,8 +4,11 @@ import type { SessionUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { hasStaffCapability, canViewBusinessConversation, type StaffCapability } from "@/lib/staff-permissions";
 import { voicePresets, DOS_AND_DONTS_MAX } from "@/lib/self-serve/catalog";
-import { getSettings, saveVoice, removeRule, SelfServeError } from "@/lib/self-serve/store";
-import { addSource, updateSettings } from "@/lib/self-serve/settings";
+import { getSettings, saveVoice, removeRule, removeSource, SelfServeError } from "@/lib/self-serve/store";
+import { addSource, retrySource, updateSettings } from "@/lib/self-serve/settings";
+import { ownerExternalAlertsEnabled } from "@/lib/self-serve/alerts";
+import { pilotSettings, setPilotPaused } from "@/lib/private-pilot";
+import { listAgentChanges } from "@/lib/harness/run";
 import { handoverReason, handoverWhy } from "@/lib/escalation-reasons";
 import { HarnessToolError } from "@/lib/harness/run";
 import type { HarnessContext, HarnessTool, ReadTool, ToolPermission, WriteTool } from "@/lib/harness/types";
@@ -15,13 +18,18 @@ import type { HarnessContext, HarnessTool, ReadTool, ToolPermission, WriteTool }
 // them, through the same functions (and permission checks) as the portal's
 // own buttons. Every query is scoped to the session's business.
 
-export const readTools = ["list_waiting", "get_conversation", "search_rules", "find_gaps"] as const;
+export const readTools = ["list_waiting", "get_conversation", "search_rules", "find_gaps", "list_sources", "connection_status", "recent_changes"] as const;
 export const writeTools = [
   "add_rule",
   "add_dos_and_donts_line",
+  "remove_dos_and_donts_line",
   "remove_rule",
   "set_brand_voice",
   "set_handover_emails",
+  "add_source_url",
+  "remove_source",
+  "retry_source",
+  "set_replies_paused",
 ] as const;
 export type ReadToolName = (typeof readTools)[number];
 export type WriteToolName = (typeof writeTools)[number];
@@ -173,12 +181,14 @@ const addRule: WriteTool<{ text: string; label?: string | null }> = {
   describe: async (_ctx, args) => `Add a business rule: “${args.text}”. Pronto will check it before it goes live.`,
   async apply(ctx, args) {
     await workspace(ctx.clientId);
+    const sourceId = randomUUID();
     await addSource(ctx.clientId, user(ctx).userId, {
-      id: randomUUID(), type: "text",
+      id: sourceId, type: "text",
       label: `Pronto AI: ${String(args.label ?? "added rule").slice(0, 120)}`,
       text: args.text,
     });
-    return "Rule added. Pronto is checking it now; it will show as live in Business rules shortly.";
+    return { message: "Rule added. Pronto is checking it now; it will show as live in Business rules shortly.",
+      undo: { tool: "remove_source", args: { id: sourceId }, summary: "Remove this added rule" } };
   },
 };
 
@@ -197,7 +207,8 @@ const addDosAndDontsLine: WriteTool<{ text: string }> = {
     if (next.length > DOS_AND_DONTS_MAX)
       throw new SelfServeError("Your Do’s and Don’ts list is full. Remove a line first.");
     await updateSettings(ctx.clientId, user(ctx).userId, { version: settings.version, dos_and_donts: next });
-    return "Added to your Do’s and Don’ts.";
+    return { message: "Added to your Do’s and Don’ts.",
+      undo: { tool: "remove_dos_and_donts_line", args: { text: bullet(args.text) }, summary: "Remove this line again" } };
   },
 };
 
@@ -233,8 +244,10 @@ const setBrandVoice: WriteTool<{ preset_id: string }> = {
   describe: async (_ctx, args) => `Switch your brand voice to ${voicePresets.find((p) => p.id === args.preset_id)!.name}.`,
   async apply(ctx, args) {
     const settings = await workspace(ctx.clientId);
+    const previous = settings.voice.mode === "preset" && settings.voice.preset_id !== args.preset_id ? settings.voice.preset_id : null;
     await saveVoice(ctx.clientId, user(ctx).userId, { version: settings.version, mode: "preset", preset_id: args.preset_id });
-    return "Brand voice updated.";
+    return { message: "Brand voice updated.", ...(previous ? { undo: { tool: "set_brand_voice", args: { preset_id: previous },
+      summary: `Switch back to ${voicePresets.find((p) => p.id === previous)?.name ?? "the previous voice"}` } } : {}) };
   },
 };
 
@@ -242,7 +255,9 @@ const setHandoverEmails: WriteTool<{ enabled: boolean }> = {
   name: "set_handover_emails", kind: "write",
   description: "Propose turning handover emails on or off (the owner confirms).",
   parameters: z.object({ enabled: z.boolean() }),
-  permission: capability("escalation.policy.manage"),
+  // While owner alerts are dashboard-only, emails would not be sent, so the tool is unavailable.
+  permission: async ctx => ownerExternalAlertsEnabled() && await capability("escalation.policy.manage")(ctx),
+  deniedMessage: "Handover emails are off for every business for now: handovers wait in the dashboard's Conversations list.",
   describe: async (_ctx, args) => `Turn handover emails ${args.enabled ? "on" : "off"}.`,
   async apply(ctx, args) {
     const settings = await workspace(ctx.clientId);
@@ -251,7 +266,161 @@ const setHandoverEmails: WriteTool<{ enabled: boolean }> = {
   },
 };
 
+const removeDosAndDontsLine: WriteTool<{ text: string }> = {
+  name: "remove_dos_and_donts_line", kind: "write",
+  description: "Propose removing one Do's and Don'ts line, quoted exactly as it appears (the owner confirms).",
+  parameters: z.object({ text: z.string().trim().min(3).max(300).describe("The line's text, without the leading dash.") }),
+  permission: capability("escalation.policy.manage"),
+  async describe(ctx, args) {
+    const lines = (await workspace(ctx.clientId)).dos_and_donts.split("\n").map(line => bullet(line.trim()));
+    if (!lines.includes(bullet(args.text))) throw new HarnessToolError("That line is not in your Do’s and Don’ts.");
+    return `Remove from Do’s and Don’ts: “${bullet(args.text)}”`;
+  },
+  async apply(ctx, args) {
+    const settings = await workspace(ctx.clientId);
+    const lines = settings.dos_and_donts.split("\n");
+    const index = lines.findIndex(line => bullet(line.trim()) === bullet(args.text));
+    if (index < 0) throw new HarnessToolError("That line is not in your Do’s and Don’ts.");
+    lines.splice(index, 1);
+    await updateSettings(ctx.clientId, user(ctx).userId, { version: settings.version, dos_and_donts: lines.join("\n") });
+    return { message: "Removed from your Do’s and Don’ts.",
+      undo: { tool: "add_dos_and_donts_line", args: { text: bullet(args.text) }, summary: "Add this line back" } };
+  },
+};
+
+type SourceRow = { id: string; type: string; label: string; status: string; error: string | null; url: string | null };
+async function source(clientId: string, id: string) {
+  const row = (await query<SourceRow>(
+    "select id,type,label,status,error,url from selfserve_sources where client_id=$1 and id=$2 and deleted_at is null", [clientId, id])).rows[0];
+  if (!row) throw new HarnessToolError("That source was not found. Use list_sources for its id.");
+  return row;
+}
+
+const listSources: ReadTool<Record<string, never>> = {
+  name: "list_sources", kind: "read",
+  description: "List the business's knowledge sources (text, pages and files Pronto learns rules from), with their status and why any failed.",
+  parameters: z.object({}), permission: member,
+  async run(ctx) {
+    const rows = (await query<SourceRow & { created_at: Date }>(
+      `select id,type,label,status,error,url,created_at from selfserve_sources
+        where client_id=$1 and deleted_at is null order by created_at desc limit 30`, [ctx.clientId])).rows;
+    return { sources: rows.map(r => ({ id: r.id, type: r.type, label: r.label, status: r.status,
+      ...(r.status === "failed" ? { problem: (r.error ?? "Processing failed.").slice(0, 200) } : {}),
+      ...(r.url ? { url: r.url } : {}), added: r.created_at.toISOString().slice(0, 10) })) };
+  },
+};
+
+const addSourceUrl: WriteTool<{ url: string; label: string }> = {
+  name: "add_source_url", kind: "write",
+  description: "Propose adding a public web page (menu, FAQ, about page) as a knowledge source; Pronto reads it and suggests rules (the owner confirms).",
+  parameters: z.object({
+    url: z.url().max(2000).describe("A public http or https page."),
+    label: z.string().trim().min(1).max(120).describe("A short name, such as 'Menu page'."),
+  }),
+  permission: capability("knowledge.approve"),
+  async describe(_ctx, args) {
+    const parsed = new URL(args.url);
+    if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password)
+      throw new HarnessToolError("Use a public http or https page address.");
+    return `Add the page ${parsed.host}${parsed.pathname === "/" ? "" : parsed.pathname} as a knowledge source (“${args.label}”). Pronto reads it and checks the rules before they go live.`;
+  },
+  async apply(ctx, args) {
+    await workspace(ctx.clientId);
+    const id = randomUUID();
+    await addSource(ctx.clientId, user(ctx).userId, { id, type: "url", label: args.label, url: args.url });
+    return { message: "Page added. Pronto is reading it; its rules show in Business rules when they're checked.",
+      undo: { tool: "remove_source", args: { id }, summary: "Remove this page" } };
+  },
+};
+
+const removeSourceTool: WriteTool<{ id: string }> = {
+  name: "remove_source", kind: "write",
+  description: "Propose removing one knowledge source and the rules that came from it (the owner confirms).",
+  parameters: z.object({ id: z.uuid().describe("The source id from list_sources.") }),
+  permission: capability("knowledge.approve"),
+  describe: async (ctx, args) => `Remove the source “${(await source(ctx.clientId, args.id)).label}” and the rules that came from it.`,
+  async apply(ctx, args) {
+    const settings = await workspace(ctx.clientId);
+    await source(ctx.clientId, args.id);
+    await removeSource(ctx.clientId, user(ctx).userId, args.id, settings.version);
+    return "Source removed.";
+  },
+};
+
+const retrySourceTool: WriteTool<{ id: string }> = {
+  name: "retry_source", kind: "write",
+  description: "Propose processing a failed knowledge source again (the owner confirms).",
+  parameters: z.object({ id: z.uuid().describe("A failed source's id from list_sources.") }),
+  permission: capability("knowledge.approve"),
+  async describe(ctx, args) {
+    const row = await source(ctx.clientId, args.id);
+    if (row.status !== "failed") throw new HarnessToolError("Only a failed source can be retried.");
+    return `Try processing “${row.label}” again.`;
+  },
+  async apply(ctx, args) {
+    await retrySource(ctx.clientId, user(ctx).userId, args.id);
+    return "Pronto is processing it again.";
+  },
+};
+
+const connectionStatus: ReadTool<Record<string, never>> = {
+  name: "connection_status", kind: "read",
+  description: "Check whether the business's Instagram is connected and whether Pronto's customer replies are on or paused.",
+  parameters: z.object({}), permission: member,
+  async run(ctx) {
+    const [channels, pilot] = await Promise.all([
+      query<{ name: string; status: string; last_health_status: string | null; last_health_check_at: Date | null; connection_state: string | null }>(
+        `select name,status,last_health_status,last_health_check_at,settings->>'connectionState' connection_state
+           from channels where client_id=$1 and kind='instagram' order by updated_at desc limit 3`, [ctx.clientId]),
+      pilotSettings(ctx.clientId),
+    ]);
+    return {
+      instagram: channels.rows.map(c => ({ account: c.name, active: c.status === "active",
+        health: c.last_health_status ?? "not checked yet", connection: c.connection_state ?? null,
+        lastChecked: c.last_health_check_at?.toISOString() ?? null })),
+      replies: pilot ? (pilot.paused ? "paused" : "on") : "not set up",
+      howToReconnect: "If Instagram is not connected or unhealthy, open Set up (/client/setup) and connect Instagram again with the professional account; then check Settings.",
+    };
+  },
+};
+
+const setRepliesPaused: WriteTool<{ paused: boolean }> = {
+  name: "set_replies_paused", kind: "write",
+  description: "Propose pausing or resuming all of Pronto's automatic customer replies for this business (the owner confirms).",
+  parameters: z.object({ paused: z.boolean().describe("true to pause replies, false to resume.") }),
+  permission: capability("channel.activate"),
+  async describe(ctx, args) {
+    const pilot = await pilotSettings(ctx.clientId);
+    if (!pilot) throw new HarnessToolError("Replies for this business are managed by your Pronto contact.");
+    if (pilot.paused === args.paused) throw new HarnessToolError(`Replies are already ${args.paused ? "paused" : "on"}.`);
+    return args.paused
+      ? "Pause all of Pronto’s customer replies. Messages waiting for a reply right now are skipped, so reply to those yourself."
+      : "Turn Pronto’s customer replies back on for new messages.";
+  },
+  async apply(ctx, args) {
+    try { await setPilotPaused(user(ctx), ctx.clientId, args.paused); }
+    catch (error) { throw new HarnessToolError(error instanceof Error ? error.message : "Replies could not be changed."); }
+    return { message: args.paused ? "Replies are paused." : "Replies are on again.",
+      undo: { tool: "set_replies_paused", args: { paused: !args.paused }, summary: args.paused ? "Turn replies back on" : "Pause replies again" } };
+  },
+};
+
+/** The audit action Pronto AI's confirmed changes are recorded under. */
+export const PRONTO_AI_AUDIT_ACTION = "pronto_ai.action_confirmed";
+const recentChanges: ReadTool<Record<string, never>> = {
+  name: "recent_changes", kind: "read",
+  description: "List the changes Pronto AI made for this business (newest first) and which can still be undone.",
+  parameters: z.object({}), permission: member,
+  async run(ctx) {
+    const changes = await listAgentChanges({ auditAction: PRONTO_AI_AUDIT_ACTION }, ctx, 15);
+    return { changes: changes.map(c => ({ what: c.summary, when: c.at.toISOString(), by: c.by,
+      ...(c.undoneAt ? { undone: true } : c.undo ? { canUndo: c.undo.summary } : {}) })),
+      note: "The owner can undo a change from the change list in Pronto AI." };
+  },
+};
+
 export const prontoAiTools: HarnessTool[] = [
-  listWaiting, getConversation, searchRules, findGaps,
-  addRule, addDosAndDontsLine, removeRuleTool, setBrandVoice, setHandoverEmails,
+  listWaiting, getConversation, searchRules, findGaps, listSources, connectionStatus, recentChanges,
+  addRule, addDosAndDontsLine, removeDosAndDontsLine, removeRuleTool, setBrandVoice, setHandoverEmails,
+  addSourceUrl, removeSourceTool, retrySourceTool, setRepliesPaused,
 ];
