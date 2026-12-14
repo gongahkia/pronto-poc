@@ -1,7 +1,8 @@
 "use client";
 import { useMemo, useState, type FormEvent } from "react";
-import { CalendarDays, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, ImageIcon, Link2, Pencil, Plus, Trash2, X } from "lucide-react";
 import type { BoardCard, BoardStatus } from "@/lib/board/store";
+import { BoardMarkdown, descriptionHints } from "./board-markdown";
 
 // The team board: three columns, drag a card to move it, click it to edit.
 // Telegram and agent (MCP/API) access settings live on /admin/security.
@@ -33,6 +34,7 @@ export function TeamBoard(props: { me: string; initialCards: BoardCard[]; people
   const [cards, setCards] = useState(props.initialCards);
   const [filter, setFilter] = useState("all");
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<BoardStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -166,14 +168,35 @@ export function TeamBoard(props: { me: string; initialCards: BoardCard[]; people
                     draggable
                     onDragStart={() => setDragging(card.id)}
                     onDragEnd={() => setDragging(null)}
-                    onClick={() => open(card)}
+                    onClick={() => setViewing(card.id)}
                     className={`w-full rounded-lg border border-line bg-panel p-3 text-left shadow-sm hover:border-line-strong ${dragging === card.id ? "opacity-50" : ""}`}
                   >
                     <span className="block text-xs text-muted">#{card.number}</span>
                     <span className={`block text-sm font-medium ${card.status === "done" ? "text-muted line-through" : ""}`}>{card.title}</span>
-                    {card.description && <span className="mt-1 line-clamp-2 block text-xs text-muted">{card.description}</span>}
+                    {card.description && (
+                      <span className="mt-1 line-clamp-2 block break-words text-xs text-muted">
+                        {card.description.replace(/!?\[([^\]]*)\]\((https?:[^)\s]+)\)/g, "$1").replace(/https?:\/\/\S+/g, "").replace(/[*`]/g, "").trim()}
+                      </span>
+                    )}
                     <span className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                       <span className="rounded-full bg-surface px-2 py-0.5">{card.assignee?.name ?? "Unassigned"}</span>
+                      {(() => {
+                        const hints = descriptionHints(card.description);
+                        return (
+                          <>
+                            {hints.links > 0 && (
+                              <span className="inline-flex items-center gap-0.5 text-muted" title={`${hints.links} link${hints.links === 1 ? "" : "s"}`}>
+                                <Link2 size={12} aria-hidden="true" /> {hints.links}
+                              </span>
+                            )}
+                            {hints.media > 0 && (
+                              <span className="inline-flex items-center gap-0.5 text-muted" title={`${hints.media} image${hints.media === 1 ? "" : "s"} or video${hints.media === 1 ? "" : "s"}`}>
+                                <ImageIcon size={12} aria-hidden="true" /> {hints.media}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                       {card.dueDate && (
                         <span className={`inline-flex items-center gap-1 ${overdue ? "font-semibold text-danger" : "text-muted"}`}>
                           <CalendarDays size={12} aria-hidden="true" /> {dueLabel(card.dueDate)}
@@ -188,6 +211,44 @@ export function TeamBoard(props: { me: string; initialCards: BoardCard[]; people
           );
         })}
       </div>
+
+      {viewing && !draft && (() => {
+        const card = cards.find((c) => c.id === viewing);
+        if (!card) return null;
+        return (
+          <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/30 p-0 sm:items-center sm:p-4" onClick={() => setViewing(null)}>
+            <article
+              onClick={(e) => e.stopPropagation()}
+              aria-label={`Card #${card.number}`}
+              className="ui-panel max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-b-none p-5 sm:rounded-b-xl"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted">#{card.number} · {COLUMNS.find((c) => c.status === card.status)?.label}</p>
+                  <h2 className="break-words text-lg font-semibold">{card.title}</h2>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button type="button" className="ui-button inline-flex items-center gap-1 px-3 py-1.5 text-sm" onClick={() => { setViewing(null); open(card); }}>
+                    <Pencil size={14} aria-hidden="true" /> Edit
+                  </button>
+                  <button type="button" aria-label="Close" className="rounded p-1 text-muted hover:text-foreground" onClick={() => setViewing(null)}>
+                    <X size={18} />
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full bg-surface px-2 py-0.5">{card.assignee?.name ?? "Unassigned"}</span>
+                {card.dueDate && (
+                  <span className={`inline-flex items-center gap-1 ${card.status !== "done" && card.dueDate < today() ? "font-semibold text-danger" : "text-muted"}`}>
+                    <CalendarDays size={12} aria-hidden="true" /> Due {dueLabel(card.dueDate)}
+                  </span>
+                )}
+              </div>
+              {card.description ? <BoardMarkdown text={card.description} /> : <p className="text-sm text-muted">No description.</p>}
+            </article>
+          </div>
+        );
+      })()}
 
       {draft && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/30 p-0 sm:items-center sm:p-4" onClick={() => setDraft(null)}>
@@ -209,7 +270,10 @@ export function TeamBoard(props: { me: string; initialCards: BoardCard[]; people
             </label>
             <label className="block text-sm">
               <span className="mb-1 block text-muted">Description</span>
-              <textarea rows={4} maxLength={5000} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className="w-full rounded-lg border border-line bg-input px-3 py-2" />
+              <textarea rows={6} maxLength={5000} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className="w-full rounded-lg border border-line bg-input px-3 py-2" />
+              <span className="mt-1 block text-xs text-muted">
+                Links become clickable. Put an image, GIF, video, YouTube or Loom link on its own line to show it. **bold**, *italic* and - lists work too.
+              </span>
             </label>
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block text-sm">
