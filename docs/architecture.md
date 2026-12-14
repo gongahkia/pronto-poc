@@ -154,20 +154,19 @@ refuses any run that carries write tools without a signed-in owner. Call them
 | Self-serve triage | `src/lib/self-serve/triage-agent.ts` | structured: Do's and Don'ts line or conflict | joins the customer turn |
 | Owner configuration jobs | `selfServeModel` in `src/lib/self-serve/model.ts` | structured (rules, faithfulness, conflicts, voice) | owner_work |
 | Analytics synthesis | `src/lib/analytics/synthesis.ts` | structured, one call through `callModel`, usage tagged with the snapshot | owner_work |
-| Customer reply (flagged) | `src/lib/agent/reply-agent.ts` | structured grounded decision, same wire format as the Groq adapter | joins the customer turn |
+| Customer reply | `src/lib/agent/reply-agent.ts` | structured grounded decision, same wire format as the Groq adapter | joins the customer turn |
 
-Customer replies use the harness only with `PRONTO_HARNESS_REPLIES=1`
-(default off) and only for Groq/Gemini. The harness then takes the model step
-of `getGenerationProvider().generateGroundedAnswer`: the same packed prompt,
-schema, finish-reason and model-identity checks and provider cooldowns. The
+Groq and Gemini customer replies always take their model step on the harness
+(the reply agent in `src/lib/agent/reply-agent.ts`, reached through
+`getGenerationProvider().generateGroundedAnswer`): the packed prompt, schema,
+finish-reason and model-identity checks and per-tenant provider cooldowns. The
 citation gate runs inside the metered call, and every engine check after it
 (grounding, citations, factual values, handover, guardrails, self-check) runs
 unchanged on the result; none is skippable. The engine still records reply
-usage with its message links. With the flag off, replies use the adapter
-exactly as before.
+usage with its message links. The old direct Groq/Gemini adapter and the
+`PRONTO_HARNESS_REPLIES` switch were removed on 2026-12-14.
 
-Not yet on the harness: customer replies by default (see the flag above),
-embeddings (`getEmbeddingProvider`, already metered through the turn budget)
+Not yet on the harness: embeddings (`getEmbeddingProvider`, already metered through the turn budget)
 and the OpenAI, Azure and Anthropic grounded-answer adapters. Triage and the
 reply are still two separate calls in the engine rather than one orchestrated
 harness run with sub-agents.

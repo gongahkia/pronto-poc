@@ -127,16 +127,6 @@ jobs:
             -e PRONTO_TEST_DATABASE_URL=postgres://pronto:pronto@127.0.0.1:5432/pronto_test \
             -e GITHUB_SHA="$GITHUB_SHA" \
             node:24.21.0-bookworm-slim sh -c 'npm install --global pnpm@10.33.0 && pnpm eval'
-      - name: Evaluate answer quality with customer replies on the agent harness
-        # Same corpus with PRONTO_HARNESS_REPLIES=1: the harness reply agent must
-        # pass everything the adapter path passes before the flag is turned on.
-        run: |
-          docker run --rm --network container:${{ job.services.postgres.id }} \
-            -v "$GITHUB_WORKSPACE:/app" -w /app \
-            -e DATABASE_URL=postgres://pronto:pronto@127.0.0.1:5432/pronto_test \
-            -e PRONTO_TEST_DATABASE_URL=postgres://pronto:pronto@127.0.0.1:5432/pronto_test \
-            -e GITHUB_SHA="$GITHUB_SHA" -e PRONTO_HARNESS_REPLIES=1 \
-            node:24.21.0-bookworm-slim sh -c 'npm install --global pnpm@10.33.0 && pnpm eval'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

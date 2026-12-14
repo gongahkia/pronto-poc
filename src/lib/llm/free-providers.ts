@@ -1,4 +1,3 @@
-import OpenAI from "openai";
 import { privatePilotEnabled } from "@/lib/pilot-policy";
 import { z } from "zod";
 import {demoBusinessScope} from '@/lib/demo-business';
@@ -11,7 +10,7 @@ import { logInfo } from "@/lib/logger";
 import { instagramTestAiConfiguration, instagramTestModel } from "@/lib/channels/instagram-test-ai";
 import { demoInstagramConfiguration } from "@/lib/channels/instagram-demo";
 import { parseReservationExtraction, reservationExtractionJsonSchema } from "@/lib/llm/reservation-extraction";
-import type { GenerateAnswerInput, GroundedAnswerDecision, LlmCallContext, LlmProvider } from "@/lib/llm/types";
+import type { GenerateAnswerInput, GroundedAnswerDecision, LlmCallContext, LlmProvider, ReplyMetering } from "@/lib/llm/types";
 
 const decisionSchema = z.object({ action: z.enum(["answer", "escalate"]), answer: z.string().nullable(),
   confidence: z.number().min(0).max(1), reasonCode: z.string().min(1), reasonDetail: z.string().min(1),
@@ -92,33 +91,12 @@ export function groundedAnswerDecision(provider: "gemini" | "groq", input: Gener
 
 export class FreeTierProvider implements LlmProvider {
   constructor(private readonly provider: "gemini" | "groq") {}
-  async generateGroundedAnswer(input: GenerateAnswerInput): Promise<GroundedAnswerDecision> {
-    assertFreeTierModel(this.provider, input.responseModel);
-    const apiKey = freeProviderApiKey(this.provider, input.clientId);
-    const client = new OpenAI({ apiKey, maxRetries: 0, timeout: input.timeoutMs ?? 25_000,
-      baseURL: this.provider === "gemini" ? "https://generativelanguage.googleapis.com/v1beta/openai/" : "https://api.groq.com/openai/v1/" });
-    try {
-      const request = groundedAnswerRequest(input);
-      const limit = request.maxOutputTokens;
-      const response = await client.chat.completions.create({
-        model: input.responseModel,
-        messages: [{ role: "system", content: request.system },
-          { role: "user", content: request.user }],
-        ...(this.provider === "gemini" ? { max_tokens: limit } : { max_completion_tokens: limit }),
-        reasoning_effort: "low",
-        response_format: { type: "json_schema", json_schema: { name: request.schemaName, strict: true, schema: request.schema } },
-      }, { signal: input.signal ? AbortSignal.any([input.signal, AbortSignal.timeout(input.timeoutMs ?? 25_000)]) : AbortSignal.timeout(input.timeoutMs ?? 25_000) });
-      if (typeof response.model !== "string" || response.model.replace(/^models\//, "") !== input.responseModel)
-        throw new ProviderRequestError(this.provider, "invalid_response");
-      const choice = response.choices[0];
-      if(choice?.finish_reason==='length')throw new ProviderRequestError(this.provider,'output_truncated');
-      if(!choice||choice.finish_reason!=='stop'||choice.message.refusal)throw new ProviderRequestError(this.provider,'invalid_response');
-      if (!choice.message.content) throw new ProviderRequestError(this.provider, "malformed_response");
-      return groundedAnswerDecision(this.provider, input, choice.message.content, { id: response.id, model: response.model.replace(/^models\//, ""),
-        ...(response.usage ? { usage: { inputTokens: response.usage.prompt_tokens,
-        outputTokens: response.usage.completion_tokens,
-        ...(response.usage.completion_tokens_details?.reasoning_tokens !== undefined ? { reasoningTokens: response.usage.completion_tokens_details.reasoning_tokens } : {}) } } : {}) });
-    } catch (error) { throw normalizeProviderError(this.provider, error); }
+  /** Customer replies run on the agent harness: the reply agent in src/lib/agent/reply-agent.ts. */
+  async generateGroundedAnswer(input: GenerateAnswerInput, metering?: ReplyMetering): Promise<GroundedAnswerDecision> {
+    if (!input.clientId) throw new LlmConfigurationError(this.provider, "A business is required for customer replies.");
+    const { harnessGroundedAnswer } = await import("@/lib/agent/reply-agent");
+    return harnessGroundedAnswer(this.provider, { ...input, clientId: input.clientId }, metering ?? {
+      stage: "answer", reservedOutputTokens: input.maxOutputTokens ?? 800 });
   }
 
   async embed(texts: string[], model: string, context: LlmCallContext = {}): Promise<number[][]> {

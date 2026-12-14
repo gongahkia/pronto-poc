@@ -2,23 +2,21 @@ import { logInfo, logWarn } from "@/lib/logger";
 import { callModel } from "@/lib/harness/model";
 import { classifyFailure } from "@/lib/harness/run";
 import { assertFreeTierModel, groundedAnswerDecision, groundedAnswerRequest } from "@/lib/llm/free-providers";
-import type { GenerateAnswerInput, GroundedAnswerDecision } from "@/lib/llm/types";
+import type { GenerateAnswerInput, GroundedAnswerDecision, ReplyMetering } from "@/lib/llm/types";
 
-// The customer reply agent on the shared harness, behind
-// PRONTO_HARNESS_REPLIES=1 (default off). It replaces only the model step of a
-// grounded answer: the same packed prompt, schema and wire format as the Groq
-// adapter, metered through the same turn budget and pilot allowance, with the
-// same provider cooldowns. Mandatory post-steps are unchanged and not
+// The customer reply agent on the shared harness: every Groq/Gemini customer
+// reply's model step. It sends the packed grounded-answer prompt and schema,
+// metered through the turn budget and pilot allowance, with per-tenant
+// provider cooldowns. Mandatory post-steps are unchanged and not
 // optional: the citation gate below, then the engine's grounding, citation,
 // factual-value, handover and guardrail checks, which run on whatever this
-// returns exactly as they do for the adapter.
+// returns.
 
 export const REPLY_AGENT = { name: "reply", purpose: "customer_reply", promptVersion: "grounded-answer" } as const;
 
-export { harnessRepliesEnabled } from "@/lib/harness/flags";
 
 export async function harnessGroundedAnswer(provider: "groq" | "gemini", input: GenerateAnswerInput & { clientId: string },
-  options: { stage: string; inputTokenEstimate: number; reservedOutputTokens: number }): Promise<GroundedAnswerDecision> {
+  options: ReplyMetering): Promise<GroundedAnswerDecision> {
   assertFreeTierModel(provider, input.responseModel);
   const request = groundedAnswerRequest(input);
   const started = Date.now();

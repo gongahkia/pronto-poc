@@ -63,10 +63,13 @@ export type LlmCallContext = {
 };
 
 export type LlmProvider = {
-  generateGroundedAnswer(input: GenerateAnswerInput): Promise<GroundedAnswerDecision>;
+  /** `metering` is set when the caller has packed the prompt: the turn-budget stage and estimates for a harness reply. */
+  generateGroundedAnswer(input: GenerateAnswerInput, metering?: ReplyMetering): Promise<GroundedAnswerDecision>;
   embed(
     texts: string[],
     model: string,
     context?: LlmCallContext,
   ): Promise<number[][]>;
 };
+
+export type ReplyMetering = { stage: string; inputTokenEstimate?: number; reservedOutputTokens: number };

@@ -7,9 +7,9 @@ import { withAiExecutionProfile } from "@/lib/llm/execution-mode";
 import { withAgentTurn, turnBudgetSnapshot } from "@/lib/agent/turn-budget";
 import type { GenerateAnswerInput } from "@/lib/llm/types";
 
-// The same grounded-answer input through the Groq adapter (flag off) and the
-// harness reply agent (PRONTO_HARNESS_REPLIES=1) must send the same request
-// and come back with the same decision or the same classified failure.
+// Customer replies on Groq go through the harness reply agent. These pin the
+// request it sends and the decision or classified failure for each provider
+// outcome (the same results the retired Groq adapter produced).
 
 const clientId = "00000000-0000-4000-8000-00000000a101";
 const chunk = { id: "source-chunk", client_id: clientId, source_id: "s", chunk_index: 0, content: "We close at 10pm.",
@@ -23,8 +23,7 @@ const response = (body: unknown, status = 200) => new Response(JSON.stringify(bo
 const completion = (content: string | null, extra: Record<string, unknown> = {}) => ({ id: "synthetic-response-id",
   model: "openai/gpt-oss-20b", choices: [{ finish_reason: "stop", message: { content } }], usage: { prompt_tokens: 120, completion_tokens: 40 }, ...extra });
 
-async function answer(flag: "0" | "1", body: unknown, input: Partial<GenerateAnswerInput> = {}) {
-  vi.stubEnv("PRONTO_HARNESS_REPLIES", flag);
+async function answer(body: unknown, input: Partial<GenerateAnswerInput> = {}) {
   const fetch = vi.fn(async () => response(body));
   vi.stubGlobal("fetch", fetch);
   const result = await withAiExecutionProfile({ mode: "real", syntheticDemo: true },
@@ -43,31 +42,35 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-describe("customer replies on the harness (PRONTO_HARNESS_REPLIES)", () => {
+describe("customer replies on the harness", () => {
+  it("sends the grounded-answer request once and returns the cited decision", async () => {
+    const { result, sent, calls } = await answer(completion(JSON.stringify(decision)));
+    expect(calls).toBe(1);
+    expect(sent).toMatchObject({ model: "openai/gpt-oss-20b", reasoning_effort: "low", max_completion_tokens: 256,
+      response_format: { type: "json_schema", json_schema: { name: "pronto_agent_decision", strict: true } } });
+    expect(sent.messages.map((m: { role: string }) => m.role)).toEqual(["system", "user"]);
+    expect(result).toMatchObject({ ...decision, providerResponseId: "synthetic-response-id", actualModel: "openai/gpt-oss-20b",
+      usage: { inputTokens: 120, outputTokens: 40 }, contextChunkIds: ["source-chunk"] });
+  });
+
+  it("demotes an uncited answer to an ungrounded handover", async () => {
+    const { result } = await answer(completion(JSON.stringify({ ...decision, citedChunkIds: [] })));
+    expect(result).toMatchObject({ action: "escalate", answer: null, reasonCode: "ungrounded_answer" });
+  });
+
   it.each([
-    ["a grounded answer", completion(JSON.stringify(decision))],
-    ["an uncited answer (demoted by the citation gate)", completion(JSON.stringify({ ...decision, citedChunkIds: [] }))],
-    ["malformed JSON", completion("not json")],
-    ["a truncated answer", { ...completion(JSON.stringify(decision)), choices: [{ finish_reason: "length", message: { content: "{" } }] }],
-    ["a different model", completion(JSON.stringify(decision), { model: "unexpected-paid-model" })],
-    ["a refusal", { ...completion(null), choices: [{ finish_reason: "stop", message: { content: null, refusal: "No" } }] }],
-  ])("sends the same request and returns the same outcome for %s", async (_name, body) => {
-    const off = await answer("0", body);
-    const on = await answer("1", body);
-    expect(on.sent).toEqual(off.sent);
-    expect(on.calls).toBe(1);
-    if ("error" in off.result) {
-      expect(on.result).toMatchObject({ error: { name: (off.result.error as Error).name, code: (off.result.error as { code: string }).code } });
-    } else {
-      expect(on.result).toEqual(off.result);
-    }
+    ["malformed JSON", completion("not json"), "malformed_response"],
+    ["a truncated answer", { ...completion(JSON.stringify(decision)), choices: [{ finish_reason: "length", message: { content: "{" } }] }, "output_truncated"],
+    ["a different model", completion(JSON.stringify(decision), { model: "unexpected-paid-model" }), "invalid_response"],
+    ["a refusal", { ...completion(null), choices: [{ finish_reason: "stop", message: { content: null, refusal: "No" } }] }, "invalid_response"],
+  ])("classifies %s as a provider failure", async (_name, body, code) => {
+    const { result } = await answer(body);
+    expect(result).toMatchObject({ error: { name: "ProviderRequestError", code } });
   });
 
   it("checks the escalation-only schema for handoff intake and joins the customer turn's budget", async () => {
-    const off = await answer("0", completion(JSON.stringify({ ...decision, action: "escalate", answer: null })), { handoffReason: "refund" });
-    const on = await answer("1", completion(JSON.stringify({ ...decision, action: "escalate", answer: null })), { handoffReason: "refund" });
-    expect(on.sent.response_format).toEqual(off.sent.response_format);
-    vi.stubEnv("PRONTO_HARNESS_REPLIES", "1");
+    const intake = await answer(completion(JSON.stringify({ ...decision, action: "escalate", answer: null })), { handoffReason: "refund" });
+    expect(intake.sent.response_format.json_schema.schema.properties.action).toEqual({ type: "string", enum: ["escalate"] });
     vi.stubGlobal("fetch", vi.fn(async () => response(completion(JSON.stringify(decision)))));
     const snapshots = await withAiExecutionProfile({ mode: "real", syntheticDemo: true }, () =>
       withAgentTurn(async () => {

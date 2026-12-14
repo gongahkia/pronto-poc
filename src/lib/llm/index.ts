@@ -10,7 +10,6 @@ import { prepareGenerationInput } from "@/lib/llm/prompt-budget";
 import { withProviderRecovery } from "@/lib/llm/recovery";
 import { runTurnModelCall } from "@/lib/agent/turn-budget";
 import { estimateTokens } from "@/lib/knowledge/chunk";
-import { harnessRepliesEnabled } from "@/lib/harness/flags";
 import type {
   GenerateAnswerInput,
   GroundedAnswerDecision,
@@ -91,16 +90,16 @@ function generationProvider(provider: string | null | undefined): LlmProvider {
 export function getGenerationProvider(provider: string | null | undefined): LlmProvider {
   const selected = generationProvider(provider);
   const normalized = normalizeProviderName(provider);
-  // Behind PRONTO_HARNESS_REPLIES=1, Groq/Gemini replies take their model step
-  // through the shared agent harness; every check after it is unchanged.
-  const harness = selected !== mockProvider && (normalized === "groq" || normalized === "gemini") && harnessRepliesEnabled();
+  // Groq/Gemini replies take their model step through the shared agent
+  // harness (the reply agent); every check after it is unchanged.
+  const harness = selected !== mockProvider && (normalized === "groq" || normalized === "gemini");
   return { embed: (...args) => selected.embed(...args), generateGroundedAnswer: async input => {
     const prepared = prepareGenerationInput(input);
     const stage = input.reservationExtraction ? "reservation_extract" : input.handoffReason ? "handoff_intake" : "answer";
     const clientId = input.clientId;
-    const decision = harness && clientId
-      ? await (await import("@/lib/agent/reply-agent")).harnessGroundedAnswer(normalized as "groq" | "gemini",
-        { ...prepared.input, clientId, signal: input.signal, timeoutMs: input.timeoutMs },
+    const decision = harness
+      // The harness meters, budgets and applies provider cooldowns itself.
+      ? await selected.generateGroundedAnswer({ ...prepared.input, clientId, signal: input.signal, timeoutMs: input.timeoutMs },
         { stage, inputTokenEstimate: prepared.tokenEstimate, reservedOutputTokens: input.maxOutputTokens ?? 800 })
       : await runTurnModelCall(stage,
       prepared.tokenEstimate, input.maxOutputTokens ?? 800, control => withProviderRecovery(shouldUseMockAi() ? "mock" : normalized, () => selected.generateGroundedAnswer({ ...prepared.input,
