@@ -60,12 +60,49 @@ dbDescribe("team board", () => {
   it("authenticates agents by token until it is revoked", async () => {
     const { id, token } = await createBoardToken(gabe, "Claude Code");
     expect(token).toMatch(/^pbt_/);
-    expect(await boardActorForToken(token, "mcp")).toEqual({ userId: gabe, name: gabeName, via: "mcp" });
+    expect(await boardActorForToken(token, "mcp")).toEqual({ userId: gabe, name: gabeName, email: `${gabe}@ops.invalid`, admin: false, via: "mcp" });
     expect(await boardActorForToken("pbt_not-a-real-token-at-all", "mcp")).toBeNull();
     const stored = await getPool().query("select token_hash from board_tokens where id=$1", [id]);
     expect(stored.rows[0].token_hash).not.toContain(token);
     await revokeBoardToken(gabe, id);
     expect(await boardActorForToken(token, "api")).toBeNull();
+  });
+
+  it("gives only admin keys the admin tools, acting as their operator", async () => {
+    vi.stubEnv("PRONTO_PRIVATE_PILOT_ENABLED", "1");
+    vi.stubEnv("APP_BASE_URL", "https://admin.example.test");
+    const board = await createBoardToken(gabe, "Board only");
+    const admin = await createBoardToken(gabe, "Claude admin", { admin: true });
+    const boardActor = (await boardActorForToken(board.token, "mcp"))!;
+    const adminActor = (await boardActorForToken(admin.token, "mcp"))!;
+    expect(adminActor.admin).toBe(true);
+    const names = async (a: BoardActor) =>
+      ((await handleBoardMcp(a, { jsonrpc: "2.0", id: 1, method: "tools/list" }))?.result as { tools: { name: string }[] }).tools.map((t) => t.name);
+    expect(await names(boardActor)).not.toContain("admin_overview");
+    expect(await names(adminActor)).toEqual(expect.arrayContaining(["admin_overview", "get_business", "read_conversation", "work_action", "admin_api", "list_cards"]));
+    const call = (a: BoardActor, name: string, args: unknown, token?: string) =>
+      handleBoardMcp(a, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: args } }, { token });
+    expect(await call(boardActor, "admin_overview", {}, board.token)).toMatchObject({ error: { code: -32602 } });
+
+    const overview = await call(adminActor, "admin_overview", {}, admin.token);
+    expect(overview?.result).toMatchObject({ isError: false });
+    expect(JSON.parse((overview?.result as { content: { text: string }[] }).content[0].text)).toHaveProperty("operations");
+    const dismissed = await call(adminActor, "work_action", { action: "dismiss", kind: "staff", clientId: randomUUID(), id: randomUUID() }, admin.token);
+    expect(dismissed?.result).toMatchObject({ isError: true, content: [{ text: "This job is no longer stopped." }] });
+
+    const fetched: { url: string; auth: string | null }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: URL, init: RequestInit) => {
+      fetched.push({ url: String(url), auth: new Headers(init.headers).get("authorization") });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }));
+    const api = await call(adminActor, "admin_api", { method: "GET", path: "/api/operator/channel-health" }, admin.token);
+    expect(JSON.parse((api?.result as { content: { text: string }[] }).content[0].text)).toEqual({ status: 200, data: { ok: true } });
+    expect(fetched).toEqual([{ url: "https://admin.example.test/api/operator/channel-health", auth: `Bearer ${admin.token}` }]);
+    for (const path of ["/api/board/me", "/api/auth/logout", "https://evil.example/api/operator/x", "/api/operator/../auth/login"]) {
+      const refused = await call(adminActor, "admin_api", { method: "POST", path }, admin.token);
+      expect(refused?.result).toMatchObject({ isError: true });
+    }
+    expect(fetched).toHaveLength(1);
   });
 
   it("serves board tools over MCP", async () => {

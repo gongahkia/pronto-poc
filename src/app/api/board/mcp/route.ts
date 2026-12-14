@@ -18,7 +18,8 @@ export async function POST(request: Request) {
   if (Array.isArray(message))
     return boardJson({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Send one message per request." } }, 400);
   try {
-    const reply = await handleBoardMcp(actor, message);
+    const token = request.headers.get("authorization")?.replace(/^bearer\s+/i, "").trim();
+    const reply = await handleBoardMcp(actor, message, { token });
     return reply ? boardJson(reply) : new NextResponse(null, { status: 202 });
   } catch (error) {
     logWarn("board.mcp_failed", { error });

@@ -78,6 +78,7 @@ export default async function AdminSecurity({
               initialTokens={tokens.map((t) => ({
                 id: t.id,
                 name: t.name,
+                admin: t.admin,
                 createdAt: new Date(t.created_at).toISOString(),
                 lastUsedAt: t.last_used_at ? new Date(t.last_used_at).toISOString() : null,
               }))}

@@ -23,6 +23,15 @@ describe("same-origin mutation guard", () => {
     request.headers.set("host", "approved.trycloudflare.com");
     expect(assertSameOrigin(request)?.status).toBe(403);
   });
+  it("skips the origin check only for agent keys on routes the proxy marked", () => {
+    const request = (headers: Record<string, string>) => new Request("http://localhost:3000/api/operator/console", {
+      method: "POST", headers: { host: "localhost:3000", origin: "https://evil.example", ...headers },
+    });
+    const key = { authorization: "Bearer pbt_" + "k".repeat(32) };
+    expect(assertSameOrigin(request({ ...key, "x-pronto-agent-admin": "1" }))).toBeNull();
+    expect(assertSameOrigin(request(key))?.status).toBe(403);
+    expect(assertSameOrigin(request({ "x-pronto-agent-admin": "1" }))?.status).toBe(403);
+  });
   it("accepts same-origin requests", () => {
     const request = new Request("http://localhost:3000/api/test", {
       method: "POST",

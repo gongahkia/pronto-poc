@@ -59,3 +59,14 @@ The commands are:
 The bot only reacts to commands. It doesn't read or store other chat
 messages. Free Render instances sleep, so the first command after a quiet
 spell can take 30 to 60 seconds to answer.
+
+## Admin access for agents
+
+A key created with **Admin access** ticked (migration 080) also acts as its
+operator in the admin: the MCP server lists admin tools for it (see
+`docs/ops/connect-claude-to-board.md`), and it is accepted as a signed-in
+operator on `/api/operator/*` and `/api/escalations*`. The proxy marks only those
+routes (`x-pronto-agent-admin`, stripped from incoming requests); everywhere else
+an agent key signs nobody in, and the cookie is never used alongside a key.
+MFA-confirmed actions still need a code the agent doesn't have.
+

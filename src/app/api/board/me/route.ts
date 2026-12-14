@@ -27,7 +27,7 @@ export async function GET(request: Request) {
 }
 
 const input = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("create_token"), name: z.string() }),
+  z.object({ action: z.literal("create_token"), name: z.string(), admin: z.boolean().optional() }),
   z.object({ action: z.literal("revoke_token"), id: z.uuid() }),
   z.object({ action: z.literal("connect_bot"), token: z.string().max(100) }),
   z.object({ action: z.literal("disconnect_bot") }),
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   if (actor instanceof Response) return actor;
   try {
     const body = input.parse(await request.json());
-    if (body.action === "create_token") return boardJson(await createBoardToken(actor.userId, body.name), 201);
+    if (body.action === "create_token") return boardJson(await createBoardToken(actor.userId, body.name, { admin: body.admin === true }), 201);
     if (body.action === "revoke_token") await revokeBoardToken(actor.userId, body.id);
     if (body.action === "connect_bot") return boardJson(await connectTelegramBot(request, actor.userId, body.token));
     if (body.action === "disconnect_bot") await disconnectTelegramBot();

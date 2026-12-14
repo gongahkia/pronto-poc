@@ -1,9 +1,10 @@
 import { createHmac } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { recordAuditLog } from "@/lib/audit";
 import { query } from "@/lib/db";
 import { appBaseUrl } from "@/lib/env";
+import { boardActorForToken } from "@/lib/board/store";
 import { getMfaState, verifyMfaCode } from "@/lib/mfa";
 import { operatorMfaRequired } from "@/lib/mfa-policy";
 import { hashPassword, verifyPassword } from "@/lib/password";
@@ -38,8 +39,25 @@ function sessionSatisfiesMfa(user: SessionRow, payload: SessionPayload): boolean
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {
+  const headerStore = await headers();
+  const authorization = headerStore.get("authorization") ?? "";
+  if (/^bearer\s+pbt_/i.test(authorization)) {
+    // Set by the proxy only on admin API routes; anywhere else an agent key signs nobody in.
+    if (headerStore.get("x-pronto-agent-admin") !== "1") return null;
+    return agentSessionUser(authorization.replace(/^bearer\s+/i, "").trim());
+  }
   const cookieStore = await cookies();
   return getSessionUserFromToken(cookieStore.get(COOKIE_NAME)?.value);
+}
+
+/**
+ * An agent key with admin access acts as its operator (role operator, no business).
+ * MFA-confirmed actions still ask for a code the agent doesn't have.
+ */
+export async function agentSessionUser(token: string): Promise<SessionUser | null> {
+  const actor = await boardActorForToken(token, "api");
+  if (!actor?.admin) return null;
+  return { userId: actor.userId, email: actor.email ?? "", name: actor.name, role: "operator", clientId: null };
 }
 
 // revalidate a request's captured cookie during streaming without relying on Next request-local APIs.

@@ -17,6 +17,9 @@ const PROTECTED_PREFIXES = [
   "/api/demo",
 ];
 
+const AGENT_ADMIN_HEADER = "x-pronto-agent-admin";
+const AGENT_ADMIN_PREFIXES = ["/api/operator/", "/api/escalations"];
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const nonce = randomBytes(16).toString("base64");
@@ -35,7 +38,14 @@ export function proxy(request: NextRequest) {
     pathname.startsWith(prefix),
   );
   const publicDemoChooser=pathname==='/demo' && guestAccessEnabled();
-  if (isProtected && !publicDemoChooser && !request.cookies.has(SESSION_COOKIE)) {
+  // Agent keys (Authorization: Bearer pbt_...) are checked by the API route itself.
+  // Only admin API routes may treat one as a signed-in operator: the proxy marks
+  // those requests, and strips any mark a caller sent.
+  const agentKey = AGENT_ADMIN_PREFIXES.some((prefix) => pathname.startsWith(prefix)) &&
+    /^bearer\s+pbt_/i.test(request.headers.get("authorization") ?? "");
+  requestHeaders.delete(AGENT_ADMIN_HEADER);
+  if (agentKey) requestHeaders.set(AGENT_ADMIN_HEADER, "1");
+  if (isProtected && !publicDemoChooser && !agentKey && !request.cookies.has(SESSION_COOKIE)) {
     const response = pathname.startsWith("/api/")
       ? NextResponse.json({ error: "Unauthenticated." }, { status: 401 })
       : redirectToLogin(request);

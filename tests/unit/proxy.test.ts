@@ -44,6 +44,22 @@ describe("proxy", () => {
     expect(policy().status).toBe(404);
   });
 
+  it("lets agent keys reach admin API routes only, marking them and stripping forged marks", () => {
+    const key = "Bearer pbt_" + "k".repeat(32);
+    const admin = proxy(new NextRequest("http://localhost/api/operator/console", { method: "POST", headers: { authorization: key } }));
+    expect(admin.status).toBe(200);
+    expect(admin.headers.get("x-middleware-request-x-pronto-agent-admin")).toBe("1");
+
+    const elsewhere = proxy(new NextRequest("http://localhost/api/client/settings", { headers: { authorization: key } }));
+    expect(elsewhere.status).toBe(401);
+
+    const forged = proxy(new NextRequest("http://localhost/api/board/me", {
+      headers: { authorization: key, "x-pronto-agent-admin": "1", cookie: "pronto_session=s" },
+    }));
+    expect(forged.headers.get("x-middleware-request-x-pronto-agent-admin")).toBeNull();
+    expect(forged.headers.get("x-middleware-override-headers") ?? "").not.toContain("x-pronto-agent-admin");
+  });
+
   it("propagates a nonce to downstream request headers and CSP", () => {
     vi.stubEnv("NODE_ENV", "production");
 

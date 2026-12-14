@@ -12,6 +12,8 @@ import {
   updateCard,
   type BoardActor,
 } from "./store";
+import { adminTools, type AdminContext } from "./admin-tools";
+import { logInfo } from "@/lib/logger";
 
 // A small, stateless MCP server (Streamable HTTP, JSON responses only) exposing
 // the team board as tools. Each POST carries one JSON-RPC message.
@@ -56,11 +58,20 @@ const tools: Record<string, Tool> = {
   },
 };
 
+// Board tools for every key; admin tools only for keys with admin access.
+function toolsFor(actor: BoardActor): Record<string, Pick<Tool, "description" | "input" | "run">> {
+  return actor.admin ? { ...tools, ...(adminTools as unknown as Record<string, Tool>) } : tools;
+}
+function adminContext(actor: BoardActor, token: string | undefined): AdminContext {
+  if (!token) throw new Error("Admin tools need an agent key.");
+  return { token, user: { userId: actor.userId, name: actor.name, email: actor.email ?? "", role: "operator", clientId: null } };
+}
+
 type RpcMessage = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
 export type RpcReply = { jsonrpc: "2.0"; id: string | number | null; result?: unknown; error?: { code: number; message: string } };
 
 /** Handles one JSON-RPC message. Returns null for notifications (no reply). */
-export async function handleBoardMcp(actor: BoardActor, message: RpcMessage): Promise<RpcReply | null> {
+export async function handleBoardMcp(actor: BoardActor, message: RpcMessage, options: { token?: string } = {}): Promise<RpcReply | null> {
   const id = message.id ?? null;
   const ok = (result: unknown): RpcReply => ({ jsonrpc: "2.0", id, result });
   const fail = (code: number, text: string): RpcReply => ({ jsonrpc: "2.0", id, error: { code, message: text } });
@@ -73,14 +84,18 @@ export async function handleBoardMcp(actor: BoardActor, message: RpcMessage): Pr
         protocolVersion: SUPPORTED_VERSIONS.includes(asked) ? asked : SUPPORTED_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "pronto-board", version: "1.0.0" },
-        instructions: "Pronto's internal team board (kanban). Cards have a number, title, description, status (todo, doing, done), assignee and due date. Use list_people to see who can be assigned.",
+        instructions:
+          "Pronto's internal team board (kanban). Cards have a number, title, description, status (todo, doing, done), assignee and due date. Use list_people to see who can be assigned." +
+          (actor.admin
+            ? " This key also has admin access: you act as " + actor.name + " in the Pronto admin. To triage, start with admin_overview, then get_business for the business involved, read_conversation (audited, give a reason) for the customer side, and service_log or connections for provider problems. Every change you make is audited under " + actor.name + "; say what you changed."
+            : ""),
       });
     }
     case "ping":
       return ok({});
     case "tools/list":
       return ok({
-        tools: Object.entries(tools).map(([name, tool]) => ({
+        tools: Object.entries(toolsFor(actor)).map(([name, tool]) => ({
           name,
           description: tool.description,
           inputSchema: z.toJSONSchema(tool.input, { io: "input" }),
@@ -88,16 +103,20 @@ export async function handleBoardMcp(actor: BoardActor, message: RpcMessage): Pr
       });
     case "tools/call": {
       const name = String(message.params?.name ?? "");
-      const tool = tools[name];
+      const tool = toolsFor(actor)[name];
       if (!tool) return fail(-32602, `Unknown tool: ${name}`);
+      const admin = name in adminTools;
       try {
         const args = tool.input.parse(message.params?.arguments ?? {});
-        const result = await tool.run(actor, args as never);
+        if (admin) logInfo("board.admin_tool", { actorUserId: actor.userId, tool: name });
+        const result = admin
+          ? await adminTools[name].run(adminContext(actor, options.token), args as never)
+          : await tool.run(actor, args as never);
         return ok({ content: [{ type: "text", text: JSON.stringify(result, null, 2) }], isError: false });
       } catch (error) {
         const text = error instanceof z.ZodError
           ? error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")
-          : error instanceof Error && error.name === "BoardError" ? error.message : "The board could not do that.";
+          : error instanceof Error && (error.name === "BoardError" || admin) ? error.message : "The board could not do that.";
         return ok({ content: [{ type: "text", text }], isError: true });
       }
     }

@@ -7,7 +7,7 @@ import { useConfirmDialog } from "@/components/confirm-dialog";
 // Team board access on /admin/security: connect the Telegram bot, link your
 // Telegram account (one-time code), and connect agents (MCP/API tokens).
 
-type Token = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
+type Token = { id: string; name: string; admin: boolean; createdAt: string; lastUsedAt: string | null };
 type TelegramStatus = { botUsername: string; chatSet: boolean; chatTitle: string | null } | null;
 type LinkCode = { code: string; privateLink: string; groupLink: string };
 
@@ -42,6 +42,7 @@ export function BoardAccess(props: {
   const [linkCode, setLinkCode] = useState<LinkCode | null>(null);
   const [tokens, setTokens] = useState(props.initialTokens);
   const [tokenName, setTokenName] = useState("");
+  const [adminAccess, setAdminAccess] = useState(false);
   const [newToken, setNewToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, confirmDialog] = useConfirmDialog();
@@ -178,22 +179,32 @@ export function BoardAccess(props: {
         <section className="space-y-3 text-sm" aria-label="Agent access">
           <h3 className="font-semibold">Agent access (MCP and API)</h3>
           <form
-            className="flex gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               const name = tokenName.trim() || "Claude";
               void run(async () => {
-                const r = await act({ action: "create_token", name });
+                const r = await act({ action: "create_token", name, admin: adminAccess });
                 setNewToken(String(r.token));
-                setTokens((t) => [{ id: String(r.id), name, createdAt: new Date().toISOString(), lastUsedAt: null }, ...t]);
+                setTokens((t) => [{ id: String(r.id), name, admin: adminAccess, createdAt: new Date().toISOString(), lastUsedAt: null }, ...t]);
                 setTokenName("");
+                setAdminAccess(false);
               });
             }}
+            className="space-y-2"
           >
-            <input maxLength={60} value={tokenName} onChange={(e) => setTokenName(e.target.value)} placeholder="Claude" aria-label="Token name" className="min-w-0 flex-1 rounded-lg border border-line bg-input px-3 py-2" />
-            <button type="submit" disabled={busy} className="ui-button inline-flex items-center gap-1 px-3 py-2">
-              <KeyRound size={15} aria-hidden="true" /> Connect an agent
-            </button>
+            <div className="flex gap-2">
+              <input maxLength={60} value={tokenName} onChange={(e) => setTokenName(e.target.value)} placeholder="Claude" aria-label="Token name" className="min-w-0 flex-1 rounded-lg border border-line bg-input px-3 py-2" />
+              <button type="submit" disabled={busy} className="ui-button inline-flex items-center gap-1 px-3 py-2">
+                <KeyRound size={15} aria-hidden="true" /> Connect an agent
+              </button>
+            </div>
+            <label className="flex items-start gap-2 text-xs">
+              <input type="checkbox" checked={adminAccess} onChange={(e) => setAdminAccess(e.target.checked)} className="mt-0.5" />
+              <span>
+                Admin access: the agent can read and change everything in the admin as you, including customer conversations
+                (audited). Actions that need your authenticator code stay with you.
+              </span>
+            </label>
           </form>
           {newToken ? (
             <div className="space-y-3 rounded-lg border border-warning bg-warning-bg p-3">
@@ -213,6 +224,7 @@ export function BoardAccess(props: {
               <li key={t.id} className="flex items-center justify-between gap-2 py-2">
                 <span>
                   {t.name}
+                  {t.admin && <span className="ml-2 rounded bg-warning-bg px-1.5 py-0.5 text-xs">Admin</span>}
                   <span className="block text-xs text-muted">{t.lastUsedAt ? `Last used ${new Date(t.lastUsedAt).toLocaleString("en-SG")}` : "Never used"}</span>
                 </span>
                 <button type="button" className="text-xs text-danger underline" onClick={() => void run(async () => { await act({ action: "revoke_token", id: t.id }); setTokens((all) => all.filter((x) => x.id !== t.id)); })}>

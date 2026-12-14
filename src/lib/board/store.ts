@@ -11,7 +11,7 @@ export const BOARD_STATUSES = ["todo", "doing", "done"] as const;
 export type BoardStatus = (typeof BOARD_STATUSES)[number];
 export const statusLabel: Record<BoardStatus, string> = { todo: "To do", doing: "Doing", done: "Done" };
 
-export type BoardActor = { userId: string; name: string; via: "web" | "telegram" | "api" | "mcp" };
+export type BoardActor = { userId: string; name: string; via: "web" | "telegram" | "api" | "mcp"; email?: string; admin?: boolean };
 export type BoardPerson = { id: string; name: string; email: string; telegramUsername: string | null };
 export type BoardCard = {
   id: string;
@@ -185,20 +185,20 @@ export async function deleteCard(actor: BoardActor, ref: z.infer<typeof cardRef>
 
 // Personal access tokens for agents. The token is shown once; only its hash is stored.
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
-export async function createBoardToken(userId: string, name: string): Promise<{ id: string; token: string }> {
+export async function createBoardToken(userId: string, name: string, options: { admin?: boolean } = {}): Promise<{ id: string; token: string }> {
   const label = z.string().trim().min(1).max(60).parse(name);
   const active = await query("select id from board_tokens where user_id=$1 and revoked_at is null", [userId]);
   if ((active.rowCount ?? 0) >= 10) throw new BoardError("Revoke an old token first (10 at most).");
   const token = `pbt_${randomBytes(24).toString("base64url")}`;
   const row = (await query<{ id: string }>(
-    "insert into board_tokens(user_id,name,token_hash) values($1,$2,$3) returning id", [userId, label, hashToken(token)],
+    "insert into board_tokens(user_id,name,token_hash,admin) values($1,$2,$3,$4) returning id", [userId, label, hashToken(token), options.admin === true],
   )).rows[0];
-  logInfo("board.token_created", { actorUserId: userId, tokenId: row.id });
+  logInfo("board.token_created", { actorUserId: userId, tokenId: row.id, admin: options.admin === true });
   return { id: row.id, token };
 }
 export async function listBoardTokens(userId: string) {
-  return (await query<{ id: string; name: string; created_at: Date; last_used_at: Date | null }>(
-    "select id,name,created_at,last_used_at from board_tokens where user_id=$1 and revoked_at is null order by created_at desc", [userId],
+  return (await query<{ id: string; name: string; admin: boolean; created_at: Date; last_used_at: Date | null }>(
+    "select id,name,admin,created_at,last_used_at from board_tokens where user_id=$1 and revoked_at is null order by created_at desc", [userId],
   )).rows;
 }
 export async function revokeBoardToken(userId: string, id: string) {
@@ -209,12 +209,12 @@ export async function revokeBoardToken(userId: string, id: string) {
 /** The operator behind a token, or null. Tokens stop working if the user stops being an operator. */
 export async function boardActorForToken(token: string, via: "api" | "mcp"): Promise<BoardActor | null> {
   if (!/^pbt_[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
-  const row = (await query<{ id: string; name: string }>(
+  const row = (await query<{ id: string; name: string; email: string; admin: boolean }>(
     `update board_tokens t set last_used_at=now() from users u
-      where t.token_hash=$1 and t.revoked_at is null and u.id=t.user_id and u.role='operator' returning u.id,u.name`,
+      where t.token_hash=$1 and t.revoked_at is null and u.id=t.user_id and u.role='operator' returning u.id,u.name,u.email,t.admin`,
     [hashToken(token)],
   )).rows[0];
-  return row ? { userId: row.id, name: row.name, via } : null;
+  return row ? { userId: row.id, name: row.name, email: row.email, admin: row.admin, via } : null;
 }
 
 /** A one-time code an operator sends to the bot (/start CODE) to link their Telegram account. */

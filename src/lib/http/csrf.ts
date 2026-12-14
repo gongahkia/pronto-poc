@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { appBaseUrl } from "@/lib/env";
 
 export function assertSameOrigin(request: Request): NextResponse | null {
+  // An agent key on an admin API route (marked by the proxy) is not ambient like a
+  // cookie: browsers can't attach it cross-site (no CORS here), so it needs no
+  // origin check. The session lookup then uses only that key, never the cookie.
+  if (request.headers.get("x-pronto-agent-admin") === "1" && /^bearer\s+pbt_/i.test(request.headers.get("authorization") ?? ""))
+    return null;
   const origin = request.headers.get("origin");
   const allowedHosts = new Set<string>();
   const allowedOrigins = new Set<string>();

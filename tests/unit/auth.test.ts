@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   cookies: vi.fn(),
+  headers: vi.fn(),
   query: vi.fn(),
   verifyPassword: vi.fn(),
   hashPassword: vi.fn(),
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/headers", () => ({
   cookies: mocks.cookies,
+  headers: mocks.headers,
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -33,7 +35,7 @@ vi.mock("@/lib/mfa", () => ({
 }));
 
 import {
-  SESSION_QUERY, auditEmailHash, completeMfaChallenge, getSessionUserFromToken, login, logout,
+  SESSION_QUERY, auditEmailHash, completeMfaChallenge, getSessionUser, getSessionUserFromToken, login, logout,
 } from "@/lib/auth";
 import { decodeMfaChallenge, decodeSession, encodeMfaChallenge, encodeSession } from "@/lib/session-token";
 
@@ -50,6 +52,25 @@ describe("auth", () => {
       get: vi.fn((name: string) => jar.has(name) ? { name, value: jar.get(name)!.value } : undefined),
     });
     mocks.getMfaState.mockResolvedValue({ enabled: false, pending: false, recoveryCodesRemaining: 0 });
+    mocks.headers.mockResolvedValue(new Headers());
+  });
+
+  it("signs in an admin agent key only on routes the proxy marked, and never falls back to the cookie", async () => {
+    jar.set("pronto_session", { value: "a-real-looking-cookie" });
+    const key = "pbt_" + "k".repeat(32);
+    const row = { id: "u1", name: "Gabe", email: "gabe@fixture.invalid", admin: true };
+    mocks.headers.mockResolvedValue(new Headers({ authorization: `Bearer ${key}` }));
+    expect(await getSessionUser()).toBeNull(); // unmarked route: nobody, not the cookie
+    expect(mocks.query).not.toHaveBeenCalled();
+
+    mocks.headers.mockResolvedValue(new Headers({ authorization: `Bearer ${key}`, "x-pronto-agent-admin": "1" }));
+    mocks.query.mockResolvedValueOnce({ rows: [row] });
+    expect(await getSessionUser()).toEqual({ userId: "u1", name: "Gabe", email: "gabe@fixture.invalid", role: "operator", clientId: null });
+    mocks.query.mockResolvedValueOnce({ rows: [{ ...row, admin: false }] });
+    expect(await getSessionUser()).toBeNull(); // board-only key
+    mocks.query.mockResolvedValueOnce({ rows: [] });
+    expect(await getSessionUser()).toBeNull(); // revoked or unknown key
+    expect(mocks.query.mock.calls.every(([sql]) => String(sql).includes("board_tokens"))).toBe(true);
   });
 
   afterEach(() => {
