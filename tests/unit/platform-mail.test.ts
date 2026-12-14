@@ -9,7 +9,7 @@ import {
   parseAlertRecipients,
   platformMailConfig,
 } from "@/lib/platform-mail";
-import { handoverAlertText, ownerEmailAlertsEnabled } from "@/lib/self-serve/alerts";
+import { DASHBOARD_ONLY_DETAIL, handoverAlertText, ownerEmailAlertsEnabled, sendOwnerHandoverEmails } from "@/lib/self-serve/alerts";
 import { alertSettings } from "@/lib/alert-checks";
 
 const alert = {
@@ -146,6 +146,15 @@ describe("owner handover alert content", () => {
       channel_name: "Cafe IG", reason_code: "human_handoff_requested", reason_detail: "raw detail" }, "owner_handover");
     expect(other.text).toContain("Why: Customer asked for a person");
     expect(other.text).not.toContain("raw detail");
+  });
+
+  it("sends no handover email or reminder while alerts are dashboard-only", async () => {
+    vi.stubEnv("PRONTO_OWNER_EXTERNAL_ALERTS", "");
+    try {
+      const calls = mocks.query.mock.calls.length;
+      expect(await sendOwnerHandoverEmails("client-1", "esc-1", "owner_reminder")).toMatchObject({ sent: 0, skipped: DASHBOARD_ONLY_DETAIL });
+      expect(mocks.query.mock.calls.length).toBe(calls);
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("defaults on for private-pilot workspaces and respects the owner's choice", () => {

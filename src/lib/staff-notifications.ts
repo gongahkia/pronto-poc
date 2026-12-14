@@ -1,3 +1,4 @@
+import { DASHBOARD_ONLY_DETAIL, ownerExternalAlertsEnabled } from "@/lib/self-serve/alerts";
 import { recordAuditLog } from "@/lib/audit";
 import { query, transaction, type Queryable } from "@/lib/db";
 import { notifyOwnerOfEscalation, notifyTimedStaffOfEscalation } from "@/lib/escalations";
@@ -107,6 +108,13 @@ export async function flushStaffNotifications(limit = 25, clientId?: string): Pr
     const job = claimed.rows[0];
     if (!job) break;
     attempted += 1;
+    // Dashboard only: the handover waits in the business's dashboard and no
+    // email, WhatsApp or Telegram alert goes out. Closed, not stopped work.
+    if (!ownerExternalAlertsEnabled()) {
+      await query("update staff_notification_jobs set status = 'cancelled', last_error = $2, lease_expires_at = null, updated_at = now() where id = $1 and status = 'sending'",
+        [job.id, DASHBOARD_ONLY_DETAIL]);
+      continue;
+    }
     try {
       if (job.kind !== "initial") {
         const eligible = await query<{ allowed: boolean }>(`select (

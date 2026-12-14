@@ -27,6 +27,16 @@ type HandoverAlertContext = {
   reason_detail?: string | null;
 };
 
+/**
+ * Owner alerts outside the dashboard (handover emails, WhatsApp, Telegram and
+ * reminders). Off unless PRONTO_OWNER_EXTERNAL_ALERTS=1: for now triage is
+ * silent and handovers wait in the business's dashboard.
+ */
+export function ownerExternalAlertsEnabled(): boolean {
+  return process.env.PRONTO_OWNER_EXTERNAL_ALERTS === "1";
+}
+export const DASHBOARD_ONLY_DETAIL = "Dashboard only: owner alerts outside the dashboard are off. The handover is waiting in the dashboard.";
+
 // Private-pilot workspaces default owner handover email ON; an explicit owner
 // choice stored in selfserve_settings.alerts.owner_email_enabled wins.
 export async function privatePilotWorkspace(clientId: string): Promise<boolean> {
@@ -114,6 +124,7 @@ export async function sendOwnerHandoverEmails(
   step: "owner_handover" | "owner_reminder",
   options: { context?: HandoverAlertContext; minutesWaiting?: number; fetchFn?: typeof fetch } = {},
 ): Promise<OwnerEmailOutcome> {
+  if (!ownerExternalAlertsEnabled()) return { sent: 0, failed: false, uncertain: false, skipped: DASHBOARD_ONLY_DETAIL };
   const context = options.context ?? (await handoverAlertContext(clientId, escalationId));
   if (!context)
     return { sent: 0, failed: false, uncertain: false, skipped: "Handover is no longer open." };

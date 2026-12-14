@@ -11,6 +11,8 @@ if (dbEnabled) {
   process.env.DATABASE_URL = "postgres://blocked:blocked@127.0.0.1:1/pronto_test";
 }
 process.env.PRONTO_USE_MOCK_AI = "1";
+// Owner alerts outside the dashboard are off by default; tests cover the sending path, and opt out explicitly.
+process.env.PRONTO_OWNER_EXTERNAL_ALERTS ??= "1";
 // Existing agent tests drive jobs synchronously; quiet-window tests opt in explicitly.
 process.env.PRONTO_DEMO_REPLY_QUIET_MS = "0";
 

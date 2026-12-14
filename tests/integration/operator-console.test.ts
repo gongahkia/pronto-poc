@@ -1,3 +1,5 @@
+import { flushStaffNotifications } from "@/lib/staff-notifications";
+import { DASHBOARD_ONLY_DETAIL } from "@/lib/self-serve/alerts";
 import { onboardBusiness } from "@/lib/operator-onboarding";
 import { addSupportNote } from "@/lib/business-support-notes";
 import { pollConsoleHealth } from "@/lib/operator-health-poll";
@@ -542,6 +544,21 @@ suite("private operator console", () => {
     expect(await item(staff)).toBeUndefined();
     const audit = await query("select metadata from audit_logs where actor_user_id=$1 and action='work.dismissed'", [actor.userId]);
     expect(audit.rows[0].metadata).toMatchObject({ from: "dead", to: "cancelled" });
+  });
+  it("keeps handover alerts in the dashboard only by default: the job closes and is not stopped work", async () => {
+    vi.stubEnv("PRONTO_OWNER_EXTERNAL_ALERTS", "");
+    try {
+      const message = (await query<{ id: string }>("select id from messages where conversation_id=$1", [conversation])).rows[0].id;
+      const escalation = (await query<{ id: string }>(
+        "insert into escalations(client_id,conversation_id,message_id,reason_code,reason_detail) values($1,$2,$3,'human_requested','x') returning id",
+        [clients[0], conversation, message])).rows[0].id;
+      const job = (await query<{ id: string }>(
+        "insert into staff_notification_jobs(client_id,escalation_id) values($1,$2) returning id", [clients[0], escalation])).rows[0].id;
+      expect(await flushStaffNotifications(5, clients[0])).toMatchObject({ sent: 0, failed: 0 });
+      expect((await query("select status,last_error from staff_notification_jobs where id=$1", [job])).rows[0])
+        .toEqual({ status: "cancelled", last_error: DASHBOARD_ONLY_DETAIL });
+      expect((await consoleWork(actor, clients[0])).find((w) => w.id === job)).toBeUndefined();
+    } finally { vi.unstubAllEnvs(); }
   });
   it("reconciles an uncertain delivery without resending it, scoped to its business and audited", async () => {
     const send = vi.spyOn(dispatch, "sendChannelText");
