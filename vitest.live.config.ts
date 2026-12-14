@@ -14,7 +14,8 @@ export default defineConfig({
     environment: "node",
     include: ["tests/live/**/*.test.ts"],
     fileParallelism: false,
-    testTimeout: 60_000,
+    testTimeout: 150_000,
+    hookTimeout: 30_000,
     env: { GROQ_API_KEY: GROQ_API_KEY ?? "" },
   },
   resolve: {

@@ -114,7 +114,7 @@ export async function selfServeTriage(
   // over later, when the reply step finds no supporting rule.
   if (!lines.length && !config.conflicts.length) return null;
   // Loaded lazily: the harness imports the provider adapters, which import this module.
-  const [{ runStructuredAgent }, { triageAgent }] = await Promise.all([import("@/lib/harness/run"), import("./triage-agent")]);
+  const [{ runStructuredAgent }, { triageAgent, readTriageMatch }] = await Promise.all([import("@/lib/harness/run"), import("./triage-agent")]);
   const output = await runStructuredAgent(triageAgent, { clientId }, {
     message,
     history,
@@ -123,7 +123,8 @@ export async function selfServeTriage(
   });
   // The harness returns a schema-valid value; these checks keep the answer
   // inside the owner's actual lines and conflicts.
-  const match = output.value.match;
+  const match = readTriageMatch(output.value.match);
+  if (match === undefined) throw new Error("Invalid handover classification.");
   if (match === null) return null;
   if (match === "conflict") {
     if (!config.conflicts.length)
