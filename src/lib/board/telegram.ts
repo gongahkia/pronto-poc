@@ -256,13 +256,24 @@ async function respond(message: TelegramMessage, config: TelegramConfig): Promis
   return boardCommand(message);
 }
 
-/** Handles one Telegram update from the webhook. Never throws. */
+/** Claims an update id once; a redelivery of the same update returns false. */
+async function claimUpdate(botUsername: string, updateId: number) {
+  const claimed = await query(
+    "insert into board_telegram_updates (bot_username,update_id) values ($1,$2) on conflict do nothing",
+    [botUsername, updateId],
+  );
+  if (updateId % 50 === 0) await query("delete from board_telegram_updates where received_at < now() - interval '3 days'");
+  return (claimed.rowCount ?? 0) > 0;
+}
+
+/** Handles one Telegram update from the webhook, once per update id. Never throws. */
 export async function handleTelegramUpdate(update: TelegramUpdate) {
   const message = update.message;
   if (!message) return;
   try {
     const config = await telegramConfig();
     if (!config) return;
+    if (!(await claimUpdate(config.botUsername, update.update_id))) return;
     if (message.migrate_to_chat_id && config.chatId === String(message.chat.id)) {
       await query("update board_telegram_config set chat_id=$1,updated_at=now() where id=1", [message.migrate_to_chat_id]);
       return;

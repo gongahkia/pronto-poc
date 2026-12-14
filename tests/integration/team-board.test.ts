@@ -38,6 +38,7 @@ dbDescribe("team board", () => {
   afterEach(async () => {
     await getPool().query("delete from board_cards where created_by = any($1::uuid[]) or assignee_id = any($1::uuid[])", [[gabe, keith]]);
     await getPool().query("delete from board_telegram_config");
+    await getPool().query("delete from board_telegram_updates");
     await getPool().query("delete from users where id = any($1::uuid[])", [[gabe, keith]]);
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
@@ -148,5 +149,10 @@ dbDescribe("team board", () => {
     await update(4, "/mine", { id: -100, type: "supergroup" });
     await update(5, "/mine", { id: tgId, type: "private" });
     expect(calls.map((c) => c.body.chat_id)).toEqual([-100, -100, tgId]);
+    await update(6, `/task Retried once @gabe_${tag}`, { id: -100, type: "supergroup" });
+    await update(6, `/task Retried once @gabe_${tag}`, { id: -100, type: "supergroup" }); // Telegram redelivery
+    expect(calls).toHaveLength(4);
+    const made = await getPool().query("select count(*)::int as n from board_cards where title = 'Retried once'");
+    expect(made.rows[0].n).toBe(1);
   });
 });
