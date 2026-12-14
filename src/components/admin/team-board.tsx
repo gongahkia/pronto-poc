@@ -1,8 +1,8 @@
 "use client";
 import { useMemo, useState, type FormEvent } from "react";
-import { CalendarDays, ImageIcon, Link2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, Pencil, Plus, SquareCheck, Trash2, UserRound, X } from "lucide-react";
 import type { BoardCard, BoardStatus } from "@/lib/board/store";
-import { BoardMarkdown, descriptionHints } from "./board-markdown";
+import { BoardMarkdown } from "./board-markdown";
 import { useConfirmDialog } from "@/components/confirm-dialog";
 
 // The team board: three columns, drag a card to move it, click it to edit.
@@ -28,6 +28,25 @@ export async function call<T>(url: string, method: string, body?: unknown): Prom
 }
 
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+// Assignee as a small initials circle (dashed when unassigned), like Jira.
+const AVATAR_COLOURS = ["#2563eb", "#7c3aed", "#db2777", "#ea580c", "#16a34a", "#0891b2"];
+function Avatar({ name }: { name?: string }) {
+  if (!name)
+    return (
+      <span title="Unassigned" className="ml-auto inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-dashed border-line-strong text-muted">
+        <UserRound size={13} aria-hidden="true" />
+        <span className="sr-only">Unassigned</span>
+      </span>
+    );
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+  const colour = AVATAR_COLOURS[[...name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % AVATAR_COLOURS.length];
+  return (
+    <span title={name} style={{ backgroundColor: colour }} className="ml-auto inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white">
+      <span aria-hidden="true">{initials}</span>
+      <span className="sr-only">{name}</span>
+    </span>
+  );
+}
 const dueLabel = (date: string) =>
   new Date(`${date}T00:00:00`).toLocaleDateString("en-SG", { day: "numeric", month: "short" });
 
@@ -173,39 +192,18 @@ export function TeamBoard(props: { me: string; initialCards: BoardCard[]; people
                     onDragStart={() => setDragging(card.id)}
                     onDragEnd={() => setDragging(null)}
                     onClick={() => setViewing(card.id)}
-                    className={`flex h-36 w-full flex-col overflow-hidden rounded-lg border border-line bg-panel p-3 text-left shadow-sm hover:border-line-strong ${dragging === card.id ? "opacity-50" : ""}`}
+                    className={`flex h-[7.5rem] w-full flex-col overflow-hidden rounded-lg border border-line bg-panel p-3 text-left shadow-sm hover:border-line-strong ${dragging === card.id ? "opacity-50" : ""}`}
                   >
-                    <span className="block text-xs text-muted">#{card.number}</span>
-                    <span className={`line-clamp-1 break-words text-sm font-medium ${card.status === "done" ? "text-muted line-through" : ""}`}>{card.title}</span>
-                    {card.description && (
-                      <span className="mt-1 line-clamp-2 break-words text-xs text-muted">
-                        {card.description.replace(/!?\[([^\]]*)\]\((https?:[^)\s]+)\)/g, "$1").replace(/https?:\/\/\S+/g, "").replace(/[*`]/g, "").trim()}
-                      </span>
-                    )}
-                    <span className="mt-auto flex flex-nowrap items-center gap-2 overflow-hidden pt-2 text-xs">
-                      <span className="truncate rounded-full bg-surface px-2 py-0.5">{card.assignee?.name ?? "Unassigned"}</span>
-                      {(() => {
-                        const hints = descriptionHints(card.description);
-                        return (
-                          <>
-                            {hints.links > 0 && (
-                              <span className="inline-flex items-center gap-0.5 text-muted" title={`${hints.links} link${hints.links === 1 ? "" : "s"}`}>
-                                <Link2 size={12} aria-hidden="true" /> {hints.links}
-                              </span>
-                            )}
-                            {hints.media > 0 && (
-                              <span className="inline-flex items-center gap-0.5 text-muted" title={`${hints.media} image${hints.media === 1 ? "" : "s"} or video${hints.media === 1 ? "" : "s"}`}>
-                                <ImageIcon size={12} aria-hidden="true" /> {hints.media}
-                              </span>
-                            )}
-                          </>
-                        );
-                      })()}
+                    <span className={`line-clamp-3 break-words text-sm ${card.status === "done" ? "text-muted line-through" : ""}`}>{card.title}</span>
+                    <span className="mt-auto flex items-center gap-2 pt-2 text-xs">
+                      <SquareCheck size={15} className="shrink-0 text-accent" aria-hidden="true" />
+                      <span className="font-medium text-muted">#{card.number}</span>
                       {card.dueDate && (
-                        <span className={`inline-flex items-center gap-1 ${overdue ? "font-semibold text-danger" : "text-muted"}`}>
+                        <span className={`inline-flex items-center gap-1 rounded bg-surface px-1.5 py-0.5 ${overdue ? "font-semibold text-danger" : "text-muted"}`}>
                           <CalendarDays size={12} aria-hidden="true" /> {dueLabel(card.dueDate)}
                         </span>
                       )}
+                      <Avatar name={card.assignee?.name} />
                     </span>
                   </button>
                 );
