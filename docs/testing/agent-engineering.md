@@ -118,7 +118,7 @@ The evaluator verifies the isolated database before touching fixtures. It
 removes/recreates the synthetic Sample Bistro tenant for each scenario, so do not use
 an actively demonstrated test database. External sockets/fetch are blocked by
 the test harness. Fake keys and canned HTTP responses exercise the **real**
-Groq SDK adapter, execution profile, worker, retrieval, tools, checks, database
+harness reply agent (the only Groq reply path), execution profile, worker, retrieval, tools, checks, database
 persistence and local console delivery. No real model, email, Meta send, browser
 read or staff-notification transport is called. The old email-based routing
 runner has been replaced; `EVAL_FILE`/`EVAL_CLIENT_SLUG` are no longer controls.
@@ -143,3 +143,8 @@ reasoning or injection robustness. Capture reviewed real-model outputs as new
 fixtures when available, and separately run a bounded live synthetic acceptance
 walkthrough before a demonstration. This evaluator never silently calls a live
 provider.
+
+Canned HTTP cannot catch the real provider rejecting a request (for example
+Groq's strict JSON check). `pnpm test:live` covers that: 14 synthetic checks of
+the reply agent, triage and the owner agent against the real Groq model. See
+[local live evaluations](local-live-evaluations.md#quick-live-check-of-the-harness-on-groq).

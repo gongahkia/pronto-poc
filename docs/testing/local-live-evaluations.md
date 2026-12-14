@@ -207,9 +207,18 @@ before starting a fixture evaluation batch.
 
 ## Quick live check of the harness on Groq
 
-`pnpm test:live` sends four synthetic customer questions through the customer
-reply agent (the harness) to the real Groq model: a covered question, an
-uncovered one that must hand over, one that tempts it to invent facts, and a
-prompt injection. It needs only `GROQ_API_KEY` in `.env.local` (nothing else
-from that file is loaded), no database and no running app. Each run makes
-four real Groq calls. Without a key the checks are skipped.
+`pnpm test:live` runs 14 synthetic checks against the real Groq model, each
+through the agent harness:
+
+- **Customer reply agent** (7): a covered question, an uncovered one that must
+  hand over, a tempting invented price, a prompt injection, a follow-up that
+  needs history, a Chinese question, and two sources that disagree.
+- **Triage** (3): a booking over the owner's group-size line, one under it,
+  and a greeting.
+- **Owner agent, Pronto AI** (4): proposes a rule, looks up who is waiting,
+  refuses to change anything without Confirm, proposes pausing replies.
+
+It needs only `GROQ_API_KEY` in `.env.local` (nothing else from that file is
+loaded). There is no database: every query is faked, so nothing is written
+anywhere. It pauses between calls to stay under Groq's free-tier per-minute
+limit, so a run takes about 5 minutes. Without a key the checks are skipped.
