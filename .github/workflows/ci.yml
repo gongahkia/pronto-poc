@@ -97,7 +97,7 @@ jobs:
           node-version: 24.21.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Both exceptions have no published fix. See docs/sprint1/technical-readiness.md.
+      # Both exceptions have no published fix. Details were in docs/sprint1/technical-readiness.md (removed; see git history).
       - run: pnpm audit --audit-level moderate --ignore CVE-2026-93687 --ignore CVE-2026-97058
       - run: PRONTO_ALLOW_TEST_DB_MARK=1 pnpm test:db:mark
       - run: pnpm migrate:test
