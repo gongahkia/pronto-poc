@@ -29,6 +29,8 @@ export type CallOptions = {
   recovery?: boolean;
   /** Validates the raw response inside the metered call, so its failures count like provider failures. */
   accept?: (response: ModelResponse) => unknown;
+  /** Extra metadata for the usage record (for example the analytics snapshot id). */
+  usageMetadata?: Record<string, unknown>;
 };
 
 /** Providers with OpenAI-compatible native tool calling in Pronto. Others use the structured fallback. */
@@ -92,6 +94,7 @@ export async function callModel(request: ModelRequest, session: ModelSession = {
           providerResponseId: response.responseId,
           usageSource: response.usage ? "provider" : "estimate",
           transport: response.transport,
+          ...options.usageMetadata,
         },
       });
     }

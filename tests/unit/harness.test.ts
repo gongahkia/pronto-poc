@@ -105,6 +105,13 @@ describe("agent harness", () => {
       .rejects.toThrow(/cannot act/);
   });
 
+  it("refuses a run with setup tools when no signed-in owner is acting (customer side)", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(runAgent(agent, { clientId }, [{ role: "user", content: "add a rule" }])).rejects.toThrow(/needs a signed-in owner/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("waits in line on a rate limit when the agent allows it, then answers", async () => {
     vi.useFakeTimers();
     try {

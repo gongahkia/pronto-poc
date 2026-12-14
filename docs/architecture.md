@@ -134,11 +134,26 @@ logs are `harness.run`, `harness.malformed_retry`, `harness.tool_failed`,
 `harness.proposal_invalid` and `harness.write_confirmed`; they carry ids,
 counts and outcomes, never message text.
 
+Each business has two agents, both defined once and run per business with
+that business's rules, knowledge, voice and model, scoped to its own data:
+
+- **Customer agent**: talks to the business's customers on Instagram.
+  Triage decides whether to hand over, then the reply agent answers. It has
+  read-only lookups and sends the reply; it never holds setup tools.
+- **Owner agent** (Pronto AI): talks to the business's owner and staff in the
+  business site. It reads, and proposes setup changes the owner confirms.
+
+The registry in `src/lib/harness/agents.ts` lists every agent, its side and
+its tools; a unit test keeps write tools off the customer side, and `runAgent`
+refuses any run that carries write tools without a signed-in owner. Call them
+"customer agent" and "owner agent": "client" in the code means the business.
+
 | Agent | Where | Shape | Allowance |
 | --- | --- | --- | --- |
 | Pronto AI (owner chat) | `src/lib/pronto-ai/assistant.ts`, `tools.ts` | 4 read tools, 5 proposed writes; 4 steps, 2 lookups, 1 malformed retry | owner_work |
 | Self-serve triage | `src/lib/self-serve/triage-agent.ts` | structured: Do's and Don'ts line or conflict | joins the customer turn |
 | Owner configuration jobs | `selfServeModel` in `src/lib/self-serve/model.ts` | structured (rules, faithfulness, conflicts, voice) | owner_work |
+| Analytics synthesis | `src/lib/analytics/synthesis.ts` | structured, one call through `callModel`, usage tagged with the snapshot | owner_work |
 | Customer reply (flagged) | `src/lib/agent/reply-agent.ts` | structured grounded decision, same wire format as the Groq adapter | joins the customer turn |
 
 Customer replies use the harness only with `PRONTO_HARNESS_REPLIES=1`
@@ -151,7 +166,8 @@ unchanged on the result; none is skippable. The engine still records reply
 usage with its message links. With the flag off, replies use the adapter
 exactly as before.
 
-Not yet on the harness: analytics synthesis (`src/lib/analytics/synthesis.ts`)
+Not yet on the harness: customer replies by default (see the flag above),
+embeddings (`getEmbeddingProvider`, already metered through the turn budget)
 and the OpenAI, Azure and Anthropic grounded-answer adapters. Triage and the
 reply are still two separate calls in the engine rather than one orchestrated
 harness run with sub-agents.

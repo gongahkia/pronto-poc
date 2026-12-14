@@ -27,6 +27,16 @@ function assertTenant(ctx: HarnessContext) {
     throw new HarnessToolError("This account cannot act for that business.", 403);
 }
 
+/**
+ * Tools that change a business's setup only reach agents acting for a
+ * signed-in person. A customer-facing run (no user) carrying one is refused
+ * outright, so customer text can never steer a setup change.
+ */
+export function assertWriteToolsHaveOwner(agent: Pick<Agent, "name" | "tools">, ctx: HarnessContext) {
+  if (!ctx.user && agent.tools.some(tool => tool.kind === "write"))
+    throw new HarnessToolError(`The ${agent.name} agent has setup tools and needs a signed-in owner.`, 403);
+}
+
 export function classifyFailure(error: unknown): RunFailure {
   if (error instanceof PilotModelAllowanceError) return "allowance";
   if (error instanceof ProviderRequestError && error.code === "rate_limited") return "busy";
@@ -48,6 +58,7 @@ const PROPOSAL_NOTE = "The owner now sees a confirmation card for this change an
 export async function runAgent(agent: Agent, ctx: HarnessContext, conversation: ModelMessage[],
   options: { context?: string } = {}): Promise<RunResult> {
   assertTenant(ctx);
+  assertWriteToolsHaveOwner(agent, ctx);
   const started = Date.now();
   const tools: ToolTrace[] = [];
   let steps = 0, calls = 0;

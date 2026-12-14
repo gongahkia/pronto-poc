@@ -1,13 +1,10 @@
-import { pilotExecutionProfile, reservePilotModelCall } from "@/lib/private-pilot";
+import { pilotExecutionProfile } from "@/lib/private-pilot";
 import { estimateTokens } from "@/lib/knowledge/chunk";
 import {demoBusinessScope} from "@/lib/demo-business";
 import { query } from '@/lib/db';
 import { envApiKeyForProvider } from '@/lib/llm/credentials';
-import { generateStructuredInsights } from '@/lib/llm/structured-insights';
-import { withAiExecutionProfile } from '@/lib/llm/execution-mode';
-
-import { selectModel } from '@/lib/llm/catalog';
-import { recordAgentUsageEvent,estimateGenerationCost,estimateGenerationCostFromTokens } from '@/lib/costing';
+import { callModel } from '@/lib/harness/model';
+import { withAgentTurn } from '@/lib/agent/turn-budget';
 import { getAnalyticsData } from './data';
 import { synthesisJsonSchema,validateSynthesis } from './schema';
 
@@ -53,14 +50,14 @@ Return only the JSON object matching the supplied schema. Keep summaries concise
   const packet=JSON.stringify({window:{days:data.days,from:data.from,until:data.until},metrics:data.totals,sampleCount:data.sample.length,
    conversations:data.sample.map(c=>({id:c.id,channel:c.channel,needsTeam:c.needsTeam,assistantCompleted:c.assistantCompleted,messages:c.messages}))});
   if(packet.length>65000)throw new Error('The conversation sample exceeds the analysis context budget.');
-  await reservePilotModelCall(clientId,estimateTokens(instructions+packet)+4000,'owner_work');
-  const result=await withAiExecutionProfile({...pilot,mode:'real',provider:model.provider,model:model.model,syntheticDemo:clientId===demoBusinessScope().clientId},()=>
-   generateStructuredInsights({clientId,...model,instructions,data:packet,schema:synthesisJsonSchema}));
-  await recordAgentUsageEvent({clientId,provider:model.provider,model:result.actualModel,operation:'generation',
-   estimate:result.usage?estimateGenerationCostFromTokens({...result.usage,costLabel:selectModel({provider:model.provider,task:'agent_answer'}).costLabel}):estimateGenerationCost({inputText:instructions+packet,outputText:JSON.stringify(result.value),costLabel:selectModel({provider:model.provider,task:'agent_answer'}).costLabel}),
-   metadata:{purpose:'analytics_synthesis',snapshotId:id,providerResponseId:result.responseId,usageSource:result.usage?'provider':'estimate'}});
+  // On the shared harness: the turn budget reserves the owner-work allowance, and the call is metered and recorded once.
+  const result=await withAgentTurn(()=>callModel({clientId,purpose:'analytics_synthesis',stage:'analytics_synthesis',promptVersion:'analytics-synthesis-v1',
+   messages:[{role:'system',content:instructions},{role:'user',content:packet}],schema:{name:'conversation_insights',schema:synthesisJsonSchema},
+   maxOutputTokens:4000,inputTokenEstimate:estimateTokens(instructions+packet)},
+   {profile:{...model,execution:{...pilot,mode:'real',provider:model.provider,model:model.model,syntheticDemo:clientId===demoBusinessScope().clientId}}},
+   {usageMetadata:{snapshotId:id}}),{clientId,timeoutMs:60000,maxCalls:1,maxTokens:40000,purpose:'owner_work'});
   const payload=validateSynthesis(result.value,data.sample);
-  await query(`update client_insight_snapshots set status='ready',payload=$3,model=$4,updated_at=now() where client_id=$1 and id=$2`,[clientId,id,payload,result.actualModel]);
+  await query(`update client_insight_snapshots set status='ready',payload=$3,model=$4,updated_at=now() where client_id=$1 and id=$2`,[clientId,id,payload,result.model]);
   return id;
  }catch(error){
   await query(`update client_insight_snapshots set status='failed',error_message='The model could not produce a valid evidence-backed synthesis. Please retry.',updated_at=now() where client_id=$1 and id=$2`,[clientId,id]);
