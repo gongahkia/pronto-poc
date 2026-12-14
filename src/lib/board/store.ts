@@ -217,26 +217,56 @@ export async function boardActorForToken(token: string, via: "api" | "mcp"): Pro
   return row ? { userId: row.id, name: row.name, via } : null;
 }
 
-export async function setTelegramUsername(userId: string, username: string | null) {
-  const value = username?.trim().replace(/^@/, "").toLowerCase() || null;
-  if (!value) {
-    await query("delete from board_telegram_users where user_id=$1", [userId]);
-    return;
-  }
-  if (!/^[a-z0-9_]{5,32}$/.test(value)) throw new BoardError("Telegram usernames are 5–32 letters, numbers or underscores.");
-  const taken = await query("select 1 from board_telegram_users where telegram_username=$1 and user_id<>$2", [value, userId]);
-  if (taken.rowCount) throw new BoardError("That Telegram username is linked to another operator.");
+/** A one-time code an operator sends to the bot (/start CODE) to link their Telegram account. */
+export async function createTelegramLinkCode(userId: string) {
+  const code = randomBytes(9).toString("base64url").replace(/[-_]/g, "x");
+  await query("delete from board_telegram_links where user_id=$1 and (used_at is not null or expires_at < now())", [userId]);
   await query(
-    `insert into board_telegram_users(user_id,telegram_username) values($1,$2)
-     on conflict(user_id) do update set telegram_username=excluded.telegram_username,updated_at=now()`,
-    [userId, value],
+    "insert into board_telegram_links(code_hash,user_id,expires_at) values($1,$2,now()+interval '30 minutes')",
+    [hashToken(code), userId],
   );
+  return code;
 }
-export async function operatorForTelegram(username: string | undefined): Promise<BoardActor | null> {
-  if (!username) return null;
+
+/** Uses a link code: links that Telegram account to the code's operator. */
+export async function redeemTelegramLinkCode(code: string, telegram: { id: number; username?: string }) {
+  if (!/^[A-Za-z0-9]{8,32}$/.test(code)) return null;
+  const row = (await query<{ id: string; name: string }>(
+    `update board_telegram_links l set used_at=now() from users u
+      where l.code_hash=$1 and l.used_at is null and l.expires_at > now() and u.id=l.user_id and u.role='operator'
+      returning u.id,u.name`,
+    [hashToken(code)],
+  )).rows[0];
+  if (!row) return null;
+  const username = telegram.username && /^[a-z0-9_]{5,32}$/i.test(telegram.username) ? telegram.username.toLowerCase() : null;
+  await query("delete from board_telegram_users where (telegram_user_id=$1 or telegram_username=$2) and user_id<>$3", [telegram.id, username, row.id]);
+  await query(
+    `insert into board_telegram_users(user_id,telegram_user_id,telegram_username) values($1,$2,$3)
+     on conflict(user_id) do update set telegram_user_id=excluded.telegram_user_id,
+       telegram_username=excluded.telegram_username,updated_at=now()`,
+    [row.id, telegram.id, username],
+  );
+  logInfo("board.telegram_linked", { userId: row.id });
+  return { userId: row.id, name: row.name, via: "telegram" } satisfies BoardActor;
+}
+
+export async function unlinkTelegram(userId: string) {
+  await query("delete from board_telegram_users where user_id=$1", [userId]);
+}
+
+/** The operator behind a Telegram sender, by Telegram user id. */
+export async function operatorForTelegram(telegramUserId: number | undefined): Promise<BoardActor | null> {
+  if (!telegramUserId) return null;
   const row = (await query<{ id: string; name: string }>(
     `select u.id,u.name from board_telegram_users t join users u on u.id=t.user_id
-      where t.telegram_username=$1 and u.role='operator'`, [username.toLowerCase()],
+      where t.telegram_user_id=$1 and u.role='operator'`, [telegramUserId],
   )).rows[0];
   return row ? { userId: row.id, name: row.name, via: "telegram" } : null;
+}
+
+export async function telegramLinkFor(userId: string) {
+  const row = (await query<{ telegram_user_id: string | null; telegram_username: string | null }>(
+    "select telegram_user_id,telegram_username from board_telegram_users where user_id=$1", [userId],
+  )).rows[0];
+  return row?.telegram_user_id ? { username: row.telegram_username } : null;
 }

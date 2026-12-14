@@ -7,7 +7,8 @@ import { operatorMfaRequired } from "@/lib/mfa-policy";
 import { requireConsoleOperator } from "@/lib/operator-console-auth";
 import { sessionTtlSeconds } from "@/lib/session-token";
 import { BoardAccess } from "@/components/admin/board-access";
-import { listBoardTokens, listPeople } from "@/lib/board/store";
+import { listBoardTokens, telegramLinkFor } from "@/lib/board/store";
+import { telegramStatus } from "@/lib/board/telegram";
 import { appBaseUrl } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -22,10 +23,11 @@ export default async function AdminSecurity({
 }) {
   const actor = await requireConsoleOperator();
   const params = await searchParams;
-  const [state, people, tokens] = await Promise.all([
+  const [state, tokens, telegram, telegramLink] = await Promise.all([
     getMfaState(actor.userId),
-    listPeople(),
     listBoardTokens(actor.userId),
+    telegramStatus(),
+    telegramLinkFor(actor.userId),
   ]);
   return (
     <>
@@ -73,8 +75,6 @@ export default async function AdminSecurity({
             title="Telegram bot and agent access"
           >
             <BoardAccess
-              me={actor.userId}
-              people={people.map(({ id, name, telegramUsername }) => ({ id, name, telegramUsername }))}
               initialTokens={tokens.map((t) => ({
                 id: t.id,
                 name: t.name,
@@ -82,8 +82,8 @@ export default async function AdminSecurity({
                 lastUsedAt: t.last_used_at ? new Date(t.last_used_at).toISOString() : null,
               }))}
               baseUrl={appBaseUrl().replace(/\/$/, "")}
-              telegramReady={Boolean(process.env.TELEGRAM_BOARD_BOT_TOKEN && process.env.TELEGRAM_BOARD_WEBHOOK_SECRET)}
-              telegramChatSet={Boolean(process.env.TELEGRAM_BOARD_CHAT_ID)}
+              telegram={telegram}
+              telegramLink={telegramLink}
             />
           </Panel>
         </div>

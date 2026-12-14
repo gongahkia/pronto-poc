@@ -1,5 +1,7 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { query } from "@/lib/db";
 import { appBaseUrl } from "@/lib/env";
+import { openSecret, sealSecret } from "@/lib/secret-envelope";
 import { logInfo, logWarn } from "@/lib/logger";
 import {
   BOARD_STATUSES,
@@ -8,16 +10,19 @@ import {
   getCard,
   listCards,
   operatorForTelegram,
+  redeemTelegramLinkCode,
   statusLabel,
   updateCard,
   type BoardCard,
   type BoardStatus,
 } from "./store";
 
-// The team board's Telegram bot. It answers slash commands in one group chat
-// (TELEGRAM_BOARD_CHAT_ID) and acts as the operator whose Telegram username
-// sent the command. Configure TELEGRAM_BOARD_BOT_TOKEN and
-// TELEGRAM_BOARD_WEBHOOK_SECRET, then press "Connect bot" on /admin/security.
+// The team board's Telegram bot. An operator pastes the BotFather token on
+// /admin/security; we store it sealed, register the webhook with a fresh
+// secret (kept only as a hash) and the command menu. Operators link their
+// Telegram account with a one-time code (/start CODE); the first code sent
+// from a group makes that group the board chat. Commands then work in that
+// group, or in a private chat with the bot, for linked operators only.
 
 export const TELEGRAM_COMMANDS = [
   { command: "task", description: "Add a card: /task Title @who due 2026-12-20 | details" },
@@ -38,30 +43,52 @@ const HELP = [
   "/board  open cards by column",
   "/card 12  show card #12",
   "/assign 12 @who   /due 12 2026-12-20   /move 12 doing   /done 12",
-  "/chatid  show this chat's id (for setup)",
 ].join("\n");
 
 type TelegramMessage = {
   message_id: number;
   text?: string;
-  chat: { id: number; type: string };
+  chat: { id: number; type: string; title?: string };
   from?: { id: number; username?: string; is_bot?: boolean };
+  migrate_to_chat_id?: number;
 };
 export type TelegramUpdate = { update_id: number; message?: TelegramMessage };
 
-const botToken = () => process.env.TELEGRAM_BOARD_BOT_TOKEN?.trim() || null;
-const allowedChat = () => process.env.TELEGRAM_BOARD_CHAT_ID?.trim() || null;
+type TelegramConfig = { token: string; botUsername: string; secretHash: string; chatId: string | null; chatTitle: string | null };
+const SEAL_BINDING = "board:telegram";
+const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
-export function telegramWebhookAuthorized(request: Request): boolean {
-  const secret = process.env.TELEGRAM_BOARD_WEBHOOK_SECRET?.trim();
-  const given = request.headers.get("x-telegram-bot-api-secret-token") ?? "";
-  if (!secret || given.length !== secret.length) return false;
-  return timingSafeEqual(Buffer.from(given), Buffer.from(secret));
+export async function telegramConfig(): Promise<TelegramConfig | null> {
+  const row = (await query<{
+    bot_token_ciphertext: string; bot_token_nonce: string; bot_token_tag: string;
+    bot_username: string; webhook_secret_hash: string; chat_id: string | null; chat_title: string | null;
+  }>("select * from board_telegram_config where id=1")).rows[0];
+  if (!row) return null;
+  const token = openSecret(
+    { ciphertext: row.bot_token_ciphertext, nonce: row.bot_token_nonce, tag: row.bot_token_tag }, SEAL_BINDING,
+  ).toString("utf8");
+  return { token, botUsername: row.bot_username, secretHash: row.webhook_secret_hash, chatId: row.chat_id, chatTitle: row.chat_title };
 }
 
-async function telegram(method: string, body: Record<string, unknown>) {
-  const token = botToken();
-  if (!token) throw new BoardError("Set TELEGRAM_BOARD_BOT_TOKEN first.");
+/** What the Security page shows: never the token. */
+export async function telegramStatus() {
+  const row = (await query<{ bot_username: string; chat_id: string | null; chat_title: string | null }>(
+    "select bot_username,chat_id,chat_title from board_telegram_config where id=1",
+  )).rows[0];
+  return row ? { botUsername: row.bot_username, chatSet: Boolean(row.chat_id), chatTitle: row.chat_title } : null;
+}
+
+export async function telegramWebhookAuthorized(request: Request): Promise<boolean> {
+  const given = request.headers.get("x-telegram-bot-api-secret-token") ?? "";
+  if (!given) return false;
+  const row = (await query<{ webhook_secret_hash: string }>("select webhook_secret_hash from board_telegram_config where id=1")).rows[0];
+  if (!row) return false;
+  const a = Buffer.from(sha256(given));
+  const b = Buffer.from(row.webhook_secret_hash);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+async function callTelegram(token: string, method: string, body: Record<string, unknown>) {
   const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -69,22 +96,53 @@ async function telegram(method: string, body: Record<string, unknown>) {
     signal: AbortSignal.timeout(10000),
   });
   const data = (await response.json().catch(() => ({}))) as { ok?: boolean; description?: string; result?: unknown };
-  if (!response.ok || !data.ok) throw new BoardError(`Telegram ${method} failed: ${data.description ?? response.status}`, 502);
+  if (!response.ok || !data.ok) {
+    if (response.status === 401 || response.status === 404) throw new BoardError("Telegram didn't accept that bot token.");
+    throw new BoardError(`Telegram ${method} failed: ${data.description ?? response.status}`, 502);
+  }
   return data.result;
 }
 
-/** Points Telegram at our webhook and registers the slash-command menu. */
-export async function registerTelegramBot(request: Request) {
-  const secret = process.env.TELEGRAM_BOARD_WEBHOOK_SECRET?.trim();
-  if (!secret || secret.length < 16 || !/^[A-Za-z0-9_-]+$/.test(secret))
-    throw new BoardError("Set TELEGRAM_BOARD_WEBHOOK_SECRET (16+ letters, numbers, _ or -) first.");
+/**
+ * Connects a bot from its BotFather token: checks it, points Telegram at our
+ * webhook with a new secret, registers the command menu and stores the token sealed.
+ */
+export async function connectTelegramBot(request: Request, userId: string, rawToken: string) {
+  const token = rawToken.trim();
+  if (!/^\d{5,15}:[A-Za-z0-9_-]{30,50}$/.test(token)) throw new BoardError("That doesn't look like a BotFather token (123456:ABC…).");
   const base = process.env.APP_BASE_URL ? appBaseUrl() : new URL(request.url).origin;
   const url = new URL("/api/telegram/board", base).toString();
-  if (!url.startsWith("https://")) throw new BoardError("Telegram needs an https address; set APP_BASE_URL.");
-  await telegram("setWebhook", { url, secret_token: secret, allowed_updates: ["message"], drop_pending_updates: true });
-  await telegram("setMyCommands", { commands: TELEGRAM_COMMANDS });
-  logInfo("board.telegram_registered", { url });
-  return { webhookUrl: url, commands: TELEGRAM_COMMANDS.length, chatConfigured: Boolean(allowedChat()) };
+  if (!url.startsWith("https://")) throw new BoardError("Telegram needs this app on an https address.");
+  const me = (await callTelegram(token, "getMe", {})) as { username?: string; is_bot?: boolean };
+  if (!me.username) throw new BoardError("Telegram didn't accept that bot token.");
+  const secret = randomBytes(32).toString("base64url");
+  await callTelegram(token, "setWebhook", { url, secret_token: secret, allowed_updates: ["message"], drop_pending_updates: true });
+  await callTelegram(token, "setMyCommands", { commands: TELEGRAM_COMMANDS });
+  const sealed = sealSecret(token, SEAL_BINDING);
+  await query(
+    `insert into board_telegram_config(id,bot_token_ciphertext,bot_token_nonce,bot_token_tag,bot_username,webhook_secret_hash,connected_by)
+     values(1,$1,$2,$3,$4,$5,$6)
+     on conflict(id) do update set bot_token_ciphertext=excluded.bot_token_ciphertext,bot_token_nonce=excluded.bot_token_nonce,
+       bot_token_tag=excluded.bot_token_tag,webhook_secret_hash=excluded.webhook_secret_hash,connected_by=excluded.connected_by,
+       chat_id=case when board_telegram_config.bot_username=excluded.bot_username then board_telegram_config.chat_id end,
+       chat_title=case when board_telegram_config.bot_username=excluded.bot_username then board_telegram_config.chat_title end,
+       bot_username=excluded.bot_username,updated_at=now()`,
+    [sealed.ciphertext, sealed.nonce, sealed.tag, me.username, sha256(secret), userId],
+  );
+  logInfo("board.telegram_connected", { bot: me.username, url });
+  return { botUsername: me.username };
+}
+
+export async function disconnectTelegramBot() {
+  const config = await telegramConfig().catch(() => null);
+  if (config) await callTelegram(config.token, "deleteWebhook", {}).catch(() => undefined);
+  await query("delete from board_telegram_config where id=1");
+  logInfo("board.telegram_disconnected", {});
+}
+
+/** Lets the next /start link from a group choose the board chat again. */
+export async function resetTelegramChat() {
+  await query("update board_telegram_config set chat_id=null,chat_title=null,updated_at=now() where id=1");
 }
 
 const line = (c: BoardCard) =>
@@ -114,12 +172,10 @@ export async function boardCommand(message: TelegramMessage): Promise<string | n
   if (!match) return null;
   const command = match[1].toLowerCase();
   const args = (match[2] ?? "").trim();
-  if (command === "chatid") return `This chat's id is ${message.chat.id}. Set TELEGRAM_BOARD_CHAT_ID to it.`;
   if (command === "help" || command === "start") return HELP;
   if (!TELEGRAM_COMMANDS.some((c) => c.command === command)) return null;
-  const actor = await operatorForTelegram(message.from?.username);
-  if (!actor)
-    return `I don't know @${message.from?.username ?? "you"} yet. Add your Telegram username under Security in the admin first.`;
+  const actor = await operatorForTelegram(message.from?.id);
+  if (!actor) return "I don't know you yet. In the Pronto admin, open Security and press Link my Telegram.";
   const [first, ...more] = args.split(/\s+/);
   const ref = first?.replace(/^#/, "");
   try {
@@ -175,18 +231,46 @@ export async function boardCommand(message: TelegramMessage): Promise<string | n
   return null;
 }
 
+const LINK = /^\/(?:start|link)(?:@\w+)?\s+([A-Za-z0-9]{8,32})\s*$/i;
+
+async function respond(message: TelegramMessage, config: TelegramConfig): Promise<string | null> {
+  const text = message.text?.trim() ?? "";
+  const isGroup = message.chat.type === "group" || message.chat.type === "supergroup";
+  const link = LINK.exec(text);
+  if (link) {
+    if (!message.from) return null;
+    const actor = await redeemTelegramLinkCode(link[1], message.from);
+    if (!actor) return "That link didn't work; it may have expired. Make a new one under Security in the Pronto admin.";
+    let note = "";
+    if (isGroup && !config.chatId) {
+      await query("update board_telegram_config set chat_id=$1,chat_title=$2,updated_at=now() where id=1", [message.chat.id, message.chat.title ?? null]);
+      logInfo("board.telegram_chat_set", { chatId: message.chat.id });
+      note = " This group is now the team board chat.";
+    } else if (isGroup && config.chatId !== String(message.chat.id)) {
+      note = " The board already uses another group, so I'll only answer there and in private.";
+    }
+    return `Linked ${actor.name}.${note} Try /help.`;
+  }
+  const inBoardChat = config.chatId === String(message.chat.id);
+  if (!inBoardChat && message.chat.type !== "private") return null;
+  return boardCommand(message);
+}
+
 /** Handles one Telegram update from the webhook. Never throws. */
 export async function handleTelegramUpdate(update: TelegramUpdate) {
   const message = update.message;
-  if (!message?.text || message.from?.is_bot || !message.text.startsWith("/")) return;
-  const chat = allowedChat();
-  const isChatId = /^\/chatid(@\w+)?$/i.test(message.text.trim());
-  if (chat && String(message.chat.id) !== chat) return; // only our group
-  if (!chat && !isChatId) return; // until configured, only /chatid answers
+  if (!message) return;
   try {
-    const reply = await boardCommand(message);
+    const config = await telegramConfig();
+    if (!config) return;
+    if (message.migrate_to_chat_id && config.chatId === String(message.chat.id)) {
+      await query("update board_telegram_config set chat_id=$1,updated_at=now() where id=1", [message.migrate_to_chat_id]);
+      return;
+    }
+    if (!message.text?.startsWith("/") || message.from?.is_bot) return;
+    const reply = await respond(message, config);
     if (reply)
-      await telegram("sendMessage", {
+      await callTelegram(config.token, "sendMessage", {
         chat_id: message.chat.id,
         text: reply.slice(0, 4000),
         reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true },

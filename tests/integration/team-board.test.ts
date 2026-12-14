@@ -8,13 +8,14 @@ import {
   createCard,
   deleteCard,
   listCards,
+  createTelegramLinkCode,
+  redeemTelegramLinkCode,
   revokeBoardToken,
-  setTelegramUsername,
   updateCard,
   type BoardActor,
 } from "@/lib/board/store";
 import { handleBoardMcp } from "@/lib/board/mcp";
-import { boardCommand, handleTelegramUpdate, telegramWebhookAuthorized } from "@/lib/board/telegram";
+import { boardCommand, connectTelegramBot, handleTelegramUpdate, telegramStatus, telegramWebhookAuthorized } from "@/lib/board/telegram";
 
 const dbDescribe = process.env.PRONTO_RUN_DB_TESTS === "1" ? describe : describe.skip;
 dbDescribe("team board", () => {
@@ -36,8 +37,10 @@ dbDescribe("team board", () => {
   });
   afterEach(async () => {
     await getPool().query("delete from board_cards where created_by = any($1::uuid[]) or assignee_id = any($1::uuid[])", [[gabe, keith]]);
+    await getPool().query("delete from board_telegram_config");
     await getPool().query("delete from users where id = any($1::uuid[])", [[gabe, keith]]);
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     vi.unstubAllGlobals();
   });
 
@@ -86,11 +89,16 @@ dbDescribe("team board", () => {
   });
 
   it("runs Telegram slash commands as the linked operator", async () => {
+    const gabeTg = 9_000_000 + Math.floor(Math.random() * 1_000_000);
+    const keithTg = gabeTg + 1;
     const username = `gabe_${tag}`;
-    const message = (text: string, from = username) => ({ message_id: 1, text, chat: { id: -100, type: "group" }, from: { id: 9, username: from } });
-    expect(await boardCommand(message("/mine", "stranger_x"))).toMatch(/don't know @stranger_x/);
-    await setTelegramUsername(gabe, `@${username}`);
-    await setTelegramUsername(keith, `keith_${tag}`);
+    const message = (text: string, fromId = gabeTg) => ({ message_id: 1, text, chat: { id: -100, type: "group" }, from: { id: fromId, username } });
+    expect(await boardCommand(message("/mine", 1))).toMatch(/don't know you/);
+    expect(await redeemTelegramLinkCode("notacode123", { id: gabeTg })).toBeNull();
+    const code = await createTelegramLinkCode(gabe);
+    expect(await redeemTelegramLinkCode(code, { id: gabeTg, username })).toMatchObject({ userId: gabe });
+    expect(await redeemTelegramLinkCode(code, { id: gabeTg })).toBeNull(); // one use only
+    await redeemTelegramLinkCode(await createTelegramLinkCode(keith), { id: keithTg, username: `keith_${tag}` });
     const added = await boardCommand(message(`/task@ProntoBoardBot Ship the board @keith_${tag} due 2026-12-24 | MCP and bot`));
     expect(added).toMatch(/^Added #\d+ Ship the board · Keith .* · due 2026-12-24$/);
     const number = Number(/#(\d+)/.exec(added!)![1]);
@@ -103,20 +111,42 @@ dbDescribe("team board", () => {
     expect(await boardCommand(message("hello"))).toBeNull();
   });
 
-  it("only accepts webhooks with the secret, and only answers the configured chat", async () => {
-    vi.stubEnv("TELEGRAM_BOARD_WEBHOOK_SECRET", "board-secret-123456");
-    vi.stubEnv("TELEGRAM_BOARD_BOT_TOKEN", "123:fixture");
-    vi.stubEnv("TELEGRAM_BOARD_CHAT_ID", "-100");
-    const request = (secret?: string) => new Request("https://x/api/telegram/board", { method: "POST", headers: secret ? { "x-telegram-bot-api-secret-token": secret } : {} });
-    expect(telegramWebhookAuthorized(request("board-secret-123456"))).toBe(true);
-    expect(telegramWebhookAuthorized(request("wrong-secret-1234567"))).toBe(false);
-    expect(telegramWebhookAuthorized(request())).toBe(false);
-    const sent = vi.fn(async () => new Response(JSON.stringify({ ok: true, result: {} })));
-    vi.stubGlobal("fetch", sent);
-    await handleTelegramUpdate({ update_id: 1, message: { message_id: 1, text: "/help", chat: { id: -999, type: "group" }, from: { id: 1, username: "someone" } } });
-    expect(sent).not.toHaveBeenCalled();
-    await handleTelegramUpdate({ update_id: 2, message: { message_id: 2, text: "/help", chat: { id: -100, type: "group" }, from: { id: 1, username: "someone" } } });
-    expect(sent).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String((sent.mock.calls[0] as unknown[])[1] && ((sent.mock.calls[0] as unknown[])[1] as RequestInit).body))).toMatchObject({ chat_id: -100 });
+  it("connects a bot from its token, sets the group from a link, and checks the webhook secret", async () => {
+    const calls: { method: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      const method = url.split("/").pop()!;
+      calls.push({ method, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify({ ok: true, result: method === "getMe" ? { username: "ProntoBoardBot", is_bot: true } : {} }));
+    }));
+    vi.stubEnv("APP_BASE_URL", "https://board.example.test");
+    const req = new Request("https://board.example.test/api/board/me", { method: "POST" });
+    await expect(connectTelegramBot(req, gabe, "not-a-token")).rejects.toThrow(/BotFather/);
+    await connectTelegramBot(req, gabe, "123456789:AAEfixtureTokenAbcdefghijklmnopqrstuv");
+    const webhook = calls.find((c) => c.method === "setWebhook")!.body;
+    expect(webhook.url).toBe("https://board.example.test/api/telegram/board");
+    expect(calls.some((c) => c.method === "setMyCommands")).toBe(true);
+    const stored = await getPool().query("select bot_token_ciphertext,webhook_secret_hash from board_telegram_config");
+    expect(stored.rows[0].bot_token_ciphertext).not.toContain("AAEfixture");
+    expect(stored.rows[0].webhook_secret_hash).not.toBe(webhook.secret_token);
+    const hook = (secret?: string) => new Request("https://x/api/telegram/board", { method: "POST", headers: secret ? { "x-telegram-bot-api-secret-token": secret } : {} });
+    expect(await telegramWebhookAuthorized(hook(String(webhook.secret_token)))).toBe(true);
+    expect(await telegramWebhookAuthorized(hook("wrong"))).toBe(false);
+    expect(await telegramWebhookAuthorized(hook())).toBe(false);
+
+    calls.length = 0;
+    const tgId = 8_000_000 + Math.floor(Math.random() * 1_000_000);
+    const update = (id: number, text: string, chat: { id: number; type: string; title?: string }) =>
+      handleTelegramUpdate({ update_id: id, message: { message_id: id, text, chat, from: { id: tgId, username: `gabe_${tag}` } } });
+    await update(1, "/help", { id: -100, type: "group" });
+    expect(calls).toHaveLength(0); // no board group yet
+    const code = await createTelegramLinkCode(gabe);
+    await update(2, `/start ${code}`, { id: -100, type: "supergroup", title: "Pronto team" });
+    expect(String(calls[0].body.text)).toMatch(/This group is now the team board chat/);
+    expect(await telegramStatus()).toMatchObject({ botUsername: "ProntoBoardBot", chatSet: true, chatTitle: "Pronto team" });
+    await update(3, "/mine", { id: -999, type: "group" });
+    expect(calls).toHaveLength(1); // other groups are ignored
+    await update(4, "/mine", { id: -100, type: "supergroup" });
+    await update(5, "/mine", { id: tgId, type: "private" });
+    expect(calls.map((c) => c.body.chat_id)).toEqual([-100, -100, tgId]);
   });
 });

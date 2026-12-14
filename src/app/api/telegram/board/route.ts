@@ -7,9 +7,9 @@ import { handleTelegramUpdate, telegramWebhookAuthorized, type TelegramUpdate } 
 // registered in X-Telegram-Bot-Api-Secret-Token; anything else is refused.
 export async function POST(request: Request) {
   if (!privatePilotEnabled()) return new NextResponse(null, { status: 404 });
-  if (!telegramWebhookAuthorized(request)) return new NextResponse(null, { status: 401 });
-  const update = (await request.json().catch(() => null)) as TelegramUpdate | null;
   enterTenantContext({ role: "operator", clientId: null });
+  if (!(await telegramWebhookAuthorized(request))) return new NextResponse(null, { status: 401 });
+  const update = (await request.json().catch(() => null)) as TelegramUpdate | null;
   // Answer within the webhook: replies are a few small queries plus one sendMessage.
   if (update) await handleTelegramUpdate(update);
   return NextResponse.json({ ok: true });

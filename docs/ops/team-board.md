@@ -17,33 +17,33 @@ You can edit it from four places. All four go through `src/lib/board/store.ts`:
 
 ## Agent access
 
-On **Security** (`/admin/security`), under **Telegram bot and agent access**, create a
-personal access token. The token is shown once, and the database stores only
-its SHA-256 hash. An agent using it acts as you. Revoke a token there when
-you're done with it. Then connect your agent, for example Claude Code:
+On **Security** (`/admin/security`), press **Connect an agent**. The page then
+shows, once, a ready-to-run Claude Code command, a Claude desktop config block
+and the bare token, each with a copy button. The token acts as you; the
+database stores only its SHA-256 hash. Revoke it from the same list.
+Step-by-step for a teammate: [connect-claude-to-board.md](connect-claude-to-board.md).
 
-```bash
-claude mcp add --transport http pronto-board https://<host>/api/board/mcp --header "Authorization: Bearer pbt_..."
-```
-
-The API takes the same `Authorization: Bearer` header. The claude.ai and
+The JSON API takes the same `Authorization: Bearer` header. The claude.ai and
 ChatGPT websites need OAuth for remote connectors, which this doesn't
 implement yet.
 
 ## Telegram bot
 
-1. Create a bot with @BotFather and copy its token.
-2. Set these on the server (Render environment):
-   - `TELEGRAM_BOARD_BOT_TOKEN`: the bot token.
-   - `TELEGRAM_BOARD_WEBHOOK_SECRET`: 16 or more letters, numbers, `_` or `-`.
-3. Redeploy. On `/admin/security`, press **Connect bot**. This registers the
-   webhook (`/api/telegram/board`) and the slash-command menu.
-4. Add the bot to the group and send `/chatid`. Set
-   `TELEGRAM_BOARD_CHAT_ID` to the number it replies with, then redeploy.
-   Until that's set, the bot answers only `/chatid`. After that, it answers
-   only in that chat.
-5. Each operator saves their Telegram username on the Security page. The bot
-   acts as whoever sends a command.
+No server settings are needed (migration **078**):
+
+1. In Telegram, message @BotFather, send `/newbot`, and copy the token it gives you.
+2. On **Security**, paste it into **Bot token** and press **Connect**. Pronto
+   checks the token, registers the webhook with a fresh secret and the
+   slash-command menu, and stores the token encrypted.
+3. Press **Add to group**. Telegram opens; pick the team group. The bot joins,
+   links your account and makes that group the board chat.
+4. Everyone else presses **Link my Telegram** on their own Security page and
+   taps **Start** in the chat that opens. (If a link doesn't open, send the
+   `/start CODE` line shown under the buttons to the bot.)
+
+The bot answers linked operators in that group and in private chats with it.
+**Change** next to the group lets the next **Add to group** pick a new one;
+**Disconnect** removes the webhook and the stored token.
 
 The commands are:
 
