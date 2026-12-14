@@ -13,6 +13,7 @@ import { listOnboardingStages } from "@/lib/onboarding";
 import { getChannelActivationSummary } from "@/lib/managed-approvals";
 import { retrySource } from "@/lib/self-serve/settings";
 import { retryStaffNotification } from "@/lib/staff-notifications";
+import { handoverWhy } from "@/lib/escalation-reasons";
 import { flushOutboundMessage } from "@/lib/channels/outbox";
 import { eraseCustomer } from "@/lib/privacy-erase";
 
@@ -206,8 +207,11 @@ export async function consoleBusiness(actor: SessionUser, clientId: string) {
       "select id,email,name,expires_at,accepted_at,revoked_at,expires_at<=now() expired from workspace_invitations where client_id=$1 order by created_at desc limit 50",
       [clientId],
     ),
-    query<{ id: string; status: string; last_message_at: Date }>(
-      "select id,status,last_message_at from conversations where client_id=$1 order by last_message_at desc,id desc limit 50",
+    query<{ id: string; status: string; last_message_at: Date; reason_code: string | null; reason_detail: string | null }>(
+      `select c.id,c.status,c.last_message_at,e.reason_code,e.reason_detail from conversations c
+        left join lateral (select reason_code,reason_detail from escalations e where e.client_id=c.client_id
+          and e.conversation_id=c.id and e.status in ('open','claimed') order by e.created_at desc limit 1) e on true
+        where c.client_id=$1 order by c.last_message_at desc,c.id desc limit 50`,
       [clientId],
     ),
     query<{
@@ -243,7 +247,11 @@ export async function consoleBusiness(actor: SessionUser, clientId: string) {
     stages,
     channels: connections,
     invitations: invitations.rows,
-    conversations: conversations.rows,
+    // Open handovers say why, quoting the owner's Do's and Don'ts line (never the model's reasoning).
+    conversations: conversations.rows.map(({ reason_code, reason_detail, ...row }) => ({
+      ...row,
+      handover: reason_code ? handoverWhy(reason_code, reason_detail) : null,
+    })),
     audit: audit.rows,
     usage,
     reservation: reservation.rows[0] ?? { calls: 0, reserved_tokens: "0" },

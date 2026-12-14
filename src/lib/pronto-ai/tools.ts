@@ -6,7 +6,7 @@ import { hasStaffCapability, canViewBusinessConversation, type StaffCapability }
 import { voicePresets, DOS_AND_DONTS_MAX } from "@/lib/self-serve/catalog";
 import { getSettings, saveVoice, removeRule, SelfServeError } from "@/lib/self-serve/store";
 import { addSource, updateSettings } from "@/lib/self-serve/settings";
-import { handoverReason } from "@/lib/escalation-reasons";
+import { handoverReason, handoverWhy } from "@/lib/escalation-reasons";
 import { HarnessToolError } from "@/lib/harness/run";
 import type { HarnessContext, HarnessTool, ReadTool, ToolPermission, WriteTool } from "@/lib/harness/types";
 
@@ -44,12 +44,14 @@ const listWaiting: ReadTool<Record<string, never>> = {
   parameters: z.object({}), permission: viewConversations, deniedMessage: NO_CONVERSATIONS,
   async run(ctx) {
     const rows = (
-      await query<{ id: string; last_message_at: Date; body: string | null; reason_code: string | null }>(
+      await query<{ id: string; last_message_at: Date; body: string | null; reason_code: string | null; reason_detail: string | null }>(
         `select c.id,c.last_message_at,
             (select m.body from messages m where m.client_id=c.client_id and m.conversation_id=c.id and m.sender_role='customer'
               order by m.created_at desc,m.id desc limit 1) body,
             (select e.reason_code from escalations e where e.client_id=c.client_id and e.conversation_id=c.id
-              order by e.created_at desc limit 1) reason_code
+              order by e.created_at desc limit 1) reason_code,
+            (select e.reason_detail from escalations e where e.client_id=c.client_id and e.conversation_id=c.id
+              order by e.created_at desc limit 1) reason_detail
           from conversations c
          where c.client_id=$1 and c.deleted_at is null and (c.status='escalated' or c.owner_action_required)
          order by c.last_message_at desc limit 10`,
@@ -62,7 +64,7 @@ const listWaiting: ReadTool<Record<string, never>> = {
         link: `/client/conversations/${r.id}`,
         lastMessageAt: new Date(r.last_message_at).toISOString(),
         latestCustomerMessage: r.body?.slice(0, 200) ?? null,
-        why: handoverReason(r.reason_code),
+        why: handoverWhy(r.reason_code, r.reason_detail),
       })),
     };
   },
@@ -89,8 +91,8 @@ const getConversation: ReadTool<{ id: string }> = {
           order by created_at desc,id desc limit 20) recent order by created_at,id`,
         [ctx.clientId, id],
       ),
-      query<{ reason_code: string | null }>(
-        "select reason_code from escalations where client_id=$1 and conversation_id=$2 order by created_at desc limit 1",
+      query<{ reason_code: string | null; reason_detail: string | null }>(
+        "select reason_code,reason_detail from escalations where client_id=$1 and conversation_id=$2 order by created_at desc limit 1",
         [ctx.clientId, id],
       ),
     ]);
@@ -98,7 +100,7 @@ const getConversation: ReadTool<{ id: string }> = {
       conversationId: id,
       link: `/client/conversations/${id}`,
       status: conversation.status,
-      lastHandover: handover.rows[0] ? handoverReason(handover.rows[0].reason_code) : null,
+      lastHandover: handover.rows[0] ? handoverWhy(handover.rows[0].reason_code, handover.rows[0].reason_detail) : null,
       messages: messages.rows.map((m) => ({
         from: m.sender_role === "customer" ? "customer" : m.sender_role === "agent" ? "pronto" : "business team",
         text: m.body.slice(0, 600),
@@ -182,7 +184,7 @@ const addRule: WriteTool<{ text: string; label?: string | null }> = {
 
 const addDosAndDontsLine: WriteTool<{ text: string }> = {
   name: "add_dos_and_donts_line", kind: "write",
-  description: "Propose adding one Do's and Don'ts line (the owner confirms).",
+  description: "Propose adding one Do's and Don'ts line (the owner confirms). When the owner wants to handle or be alerted about a kind of enquiry themselves, propose an \"Always hand over ...\" line: a matching message is handed to them and they get an alert quoting the line.",
   parameters: z.object({
     text: z.string().trim().min(3).max(300)
       .describe("e.g. 'Always hand over refund requests.' or 'Never mention our sister outlet.'"),

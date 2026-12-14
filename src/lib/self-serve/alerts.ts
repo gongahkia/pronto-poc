@@ -14,6 +14,7 @@ import {
   deliverPlatformAlert,
   platformMailConfigured,
 } from "@/lib/platform-mail";
+import { handoverWhy } from "@/lib/escalation-reasons";
 import { selfServeUIEnabled } from "./settings";
 import { getSettings, type Settings } from "./store";
 
@@ -22,6 +23,8 @@ type HandoverAlertContext = {
   customer_handle: string;
   channel_kind: string;
   channel_name: string;
+  reason_code?: string | null;
+  reason_detail?: string | null;
 };
 
 // Private-pilot workspaces default owner handover email ON; an explicit owner
@@ -66,6 +69,7 @@ export function handoverAlertText(
     step === "owner_reminder"
       ? `Reminder: ${customer} on ${channelName} is still waiting for you${minutesWaiting ? ` (${minutesWaiting} minutes so far)` : ""}.`
       : `Pronto needs your help with ${customer} on ${channelName}.`,
+    `Why: ${alertLine(handoverWhy(escalation.reason_code ?? null, escalation.reason_detail ?? null), 220)}`,
     `Reply directly in the original ${escalation.channel_kind} conversation. Pronto stays paused in this conversation until you reply.`,
     ...(native ? [`Open ${escalation.channel_kind === "instagram" ? "Instagram" : escalation.channel_kind}: ${native}`] : []),
     `View in Pronto: ${appBaseUrl()}/client/conversations/${escalation.conversation_id}`,
@@ -89,7 +93,7 @@ function nativeInboxLink(kind: string, customer: string): string | null {
 async function handoverAlertContext(clientId: string, escalationId: string) {
   return (
     await query<HandoverAlertContext>(
-      "select e.conversation_id,c.customer_handle,ch.kind channel_kind,ch.name channel_name from escalations e join conversations c on c.id=e.conversation_id and c.client_id=e.client_id join channels ch on ch.id=c.channel_id and ch.client_id=c.client_id where e.client_id=$1 and e.id=$2 and e.status in ('open','claimed')",
+      "select e.conversation_id,c.customer_handle,ch.kind channel_kind,ch.name channel_name,e.reason_code,e.reason_detail from escalations e join conversations c on c.id=e.conversation_id and c.client_id=e.client_id join channels ch on ch.id=c.channel_id and ch.client_id=c.client_id where e.client_id=$1 and e.id=$2 and e.status in ('open','claimed')",
       [clientId, escalationId],
     )
   ).rows[0];
@@ -243,7 +247,8 @@ export async function selfServeAlert(
         .replace(/[\r\n]/g, " ")
         .slice(0, 100);
       const native = nativeInboxLink(escalation.channel_kind, customer);
-      const text = `Pronto needs your help with ${customer} on ${escalation.channel_name.replace(/[\r\n]/g, " ").slice(0, 100)}. Reply directly in the original ${escalation.channel_kind} conversation.${native ? ` Open: ${native}` : ""}`;
+      const why = handoverWhy(escalation.reason_code ?? null, escalation.reason_detail ?? null).replace(/[\r\n]/g, " ");
+      const text = `Pronto needs your help with ${customer} on ${escalation.channel_name.replace(/[\r\n]/g, " ").slice(0, 100)}. Why: ${why} Reply directly in the original ${escalation.channel_kind} conversation.${native ? ` Open: ${native}` : ""}`;
       let delivered: { providerMessageId?: string };
       if (channel.kind === "email") {
         if (usesLegacyPlaintextCredentials(channel))

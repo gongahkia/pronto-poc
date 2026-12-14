@@ -195,6 +195,7 @@ export default async function BusinessPage({
               {conversation.status} · latest activity{" "}
               {dateLabel(conversation.last_message_at)}
             </p>
+            {conversation.handover && <p className="mb-2 text-sm">Handed over: {conversation.handover}</p>}
             <SupportReader
               clientId={clientId}
               conversationId={conversation.id}
