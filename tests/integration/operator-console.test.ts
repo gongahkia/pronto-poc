@@ -514,6 +514,35 @@ suite("private operator console", () => {
       ).rows[0].status,
     ).toBe("failed");
   });
+  it("explains stopped staff alerts, retries them with a note, and dismisses stopped work", async () => {
+    const message = (await query<{ id: string }>("select id from messages where conversation_id=$1", [conversation])).rows[0].id;
+    const escalation = (await query<{ id: string }>(
+      "insert into escalations(client_id,conversation_id,message_id,reason_code,reason_detail) values($1,$2,$3,'human_requested','x') returning id",
+      [clients[0], conversation, message])).rows[0].id;
+    const staff = (await query<{ id: string }>(
+      "insert into staff_notification_jobs(client_id,escalation_id,status,attempt_count,last_error) values($1,$2,'dead',1,'Both owner alert channels are off. The handover remains open.') returning id",
+      [clients[0], escalation])).rows[0].id;
+    const item = async (id: string) => (await consoleWork(actor, clients[0])).find((w) => w.id === id);
+    expect(await item(staff)).toMatchObject({ kind: "staff", detail: "Both owner alert channels are off. The handover remains open." });
+    await query("update staff_notification_jobs set last_error='provider said TOKEN CANARY' where id=$1", [staff]);
+    expect((await item(staff))?.detail).toBe("The alert provider refused the message.");
+    expect((await item(outbound))?.detail).toBeNull(); // raw delivery errors stay hidden
+
+    await expect(consoleAction(actor, { action: "retry_staff", clientId: clients[0], id: staff })).rejects.toThrow(/reconciliation/);
+    await consoleAction(actor, { action: "retry_staff", clientId: clients[0], id: staff, note: "Turned on email alerts" });
+    expect((await query("select status,attempt_count from staff_notification_jobs where id=$1", [staff])).rows[0])
+      .toEqual({ status: "pending", attempt_count: 0 });
+
+    await query("update staff_notification_jobs set status='dead' where id=$1", [staff]);
+    await expect(consoleAction(actor, { action: "dismiss", kind: "staff", clientId: clients[1], id: staff })).rejects.toThrow(/no longer stopped/);
+    await expect(consoleAction(actor, { action: "dismiss", kind: "outbound", clientId: clients[0], id: outbound }))
+      .rejects.toThrow(/no longer stopped/); // uncertain replies are reconciled, not dismissed
+    await expect(consoleAction(actor, { action: "dismiss", kind: "staff", clientId: clients[0], id: staff }))
+      .resolves.toEqual({ status: "cancelled" });
+    expect(await item(staff)).toBeUndefined();
+    const audit = await query("select metadata from audit_logs where actor_user_id=$1 and action='work.dismissed'", [actor.userId]);
+    expect(audit.rows[0].metadata).toMatchObject({ from: "dead", to: "cancelled" });
+  });
   it("reconciles an uncertain delivery without resending it, scoped to its business and audited", async () => {
     const send = vi.spyOn(dispatch, "sendChannelText");
     await expect(

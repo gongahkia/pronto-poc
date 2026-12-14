@@ -12,6 +12,7 @@ import { pilotSettings, setOwnerChatFirst, setPilotPaused } from "@/lib/private-
 import { listOnboardingStages } from "@/lib/onboarding";
 import { getChannelActivationSummary } from "@/lib/managed-approvals";
 import { retrySource } from "@/lib/self-serve/settings";
+import { retryStaffNotification } from "@/lib/staff-notifications";
 import { flushOutboundMessage } from "@/lib/channels/outbox";
 import { eraseCustomer } from "@/lib/privacy-erase";
 
@@ -342,7 +343,9 @@ export async function consoleAction(actor: SessionUser, input: unknown) {
   assertConsoleOperator(actor);
   const data = z
     .object({
-      action: z.enum(["pause", "set_owner_chat_first", "retry_source", "retry_outbound", "resolve_uncertain"]),
+      action: z.enum(["pause", "set_owner_chat_first", "retry_source", "retry_outbound", "resolve_uncertain", "retry_staff", "dismiss"]),
+      kind: z.enum(["inbound", "outbound", "staff"]).optional(),
+      note: z.string().max(500).optional(),
       clientId: z.uuid(),
       enabled: z.boolean().optional(),
       id: z.uuid().optional(),
@@ -362,6 +365,14 @@ export async function consoleAction(actor: SessionUser, input: unknown) {
   if (data.action === "retry_source") {
     await retrySource(data.clientId, actor.userId, data.id);
     return;
+  }
+  if (data.action === "retry_staff") {
+    await retryStaffNotification({ clientId: data.clientId, jobId: data.id, actorUserId: actor.userId, reconciliation: data.note ?? "" });
+    return;
+  }
+  if (data.action === "dismiss") {
+    if (!data.kind) throw new Error("Choose what to dismiss.");
+    return dismissStoppedWork(actor, data.clientId, data.kind, data.id, data.note);
   }
   if (data.action === "resolve_uncertain") {
     if (!data.resolution) throw new Error("A resolution is required.");
@@ -383,6 +394,45 @@ export async function consoleAction(actor: SessionUser, input: unknown) {
     clientId: data.clientId,
   });
   return { status: result.status };
+}
+
+// Closes a stopped job the operator has dealt with, so it stops counting as
+// stopped work. Uses each table's own closed state; nothing is resent.
+const DISMISS = {
+  inbound: { table: "inbound_jobs", from: ["dead"], to: "skipped" },
+  outbound: { table: "outbound_messages", from: ["failed", "dead"], to: "suppressed" },
+  staff: { table: "staff_notification_jobs", from: ["failed", "uncertain", "dead"], to: "cancelled" },
+} as const;
+export async function dismissStoppedWork(
+  actor: SessionUser,
+  clientId: string,
+  kind: keyof typeof DISMISS,
+  id: string,
+  note?: string,
+) {
+  assertConsoleOperator(actor);
+  const { table, from, to } = DISMISS[kind];
+  return transaction(async (db) => {
+    const row = await db.query<{ status: string; last_error: string | null }>(
+      `update ${table} t set status=$4,last_error=$5,updated_at=now()
+       from (select id,status,last_error from ${table} where client_id=$1 and id=$2 and status=any($3::text[]) for update) old
+       where t.id=old.id returning old.status,old.last_error`,
+      [clientId, id, from, to, `Dismissed by operator${note?.trim() ? `: ${note.trim()}` : "."}`],
+    );
+    if (!row.rowCount) throw new Error("This job is no longer stopped.");
+    await recordAuditLog(
+      {
+        clientId,
+        actorUserId: actor.userId,
+        action: "work.dismissed",
+        targetType: table,
+        targetId: id,
+        metadata: { from: row.rows[0].status, to, previousError: row.rows[0].last_error, note: note?.trim() || null },
+      },
+      db,
+    );
+    return { status: to };
+  });
 }
 
 /**
@@ -438,21 +488,32 @@ export async function consoleEraseCustomer(actor: SessionUser, input: unknown) {
   return eraseCustomer({ userId: actor.userId }, input);
 }
 
-export type ConsoleWork = ConsoleAttention & { conversation_id: string | null };
+export type ConsoleWork = ConsoleAttention & { conversation_id: string | null; detail: string | null };
+// Staff-alert errors Pronto writes itself. Anything else may be raw provider
+// text (which can carry private data), so the console shows a summary instead.
+const OWN_STAFF_ERROR =
+  /^(Both owner alert channels|No (active |verified )?(owner|staff|timed)[\w -]* configured|Policy revision|Send lease expired|Unexpected send failure|Escalation (not found|resolved)|External staff notifications|Dismissed by operator)/;
+function safeDetail(item: ConsoleWork): string | null {
+  if (!item.detail) return null;
+  if (item.kind === "staff")
+    return OWN_STAFF_ERROR.test(item.detail) ? item.detail : "The alert provider refused the message.";
+  if (item.kind === "inbound") return `Stopped: ${item.detail.replace(/_/g, " ")}`;
+  return item.detail.slice(0, 300);
+}
 export async function consoleWork(actor: SessionUser, clientId?: string) {
   assertConsoleOperator(actor);
   if (clientId) z.uuid().parse(clientId);
   return (
     await query<ConsoleWork>(
       `select * from (
-    select j.id,j.client_id,c.name client_name,'inbound' kind,j.status::text,j.created_at,j.conversation_id from inbound_jobs j join clients c on c.id=j.client_id where j.status in ('pending','processing','failed','dead')
-    union all select o.id,o.client_id,c.name,'outbound',o.status::text,o.created_at,o.conversation_id from outbound_messages o join clients c on c.id=o.client_id where o.status in ('pending','sending','failed','uncertain','dead')
-    union all select n.id,n.client_id,c.name,'staff',n.status,n.created_at,e.conversation_id from staff_notification_jobs n join escalations e on e.id=n.escalation_id and e.client_id=n.client_id join clients c on c.id=n.client_id where n.status in ('pending','sending','failed','uncertain','dead')
-    union all select s.id,s.client_id,c.name,'source',s.status,s.created_at,null::uuid from selfserve_sources s join clients c on c.id=s.client_id where s.status in ('pending','processing','failed') and s.deleted_at is null
+    select j.id,j.client_id,c.name client_name,'inbound' kind,j.status::text,j.created_at,j.conversation_id,j.failure_code detail from inbound_jobs j join clients c on c.id=j.client_id where j.status in ('pending','processing','failed','dead')
+    union all select o.id,o.client_id,c.name,'outbound',o.status::text,o.created_at,o.conversation_id,null::text from outbound_messages o join clients c on c.id=o.client_id where o.status in ('pending','sending','failed','uncertain','dead')
+    union all select n.id,n.client_id,c.name,'staff',n.status,n.created_at,e.conversation_id,n.last_error from staff_notification_jobs n join escalations e on e.id=n.escalation_id and e.client_id=n.client_id join clients c on c.id=n.client_id where n.status in ('pending','sending','failed','uncertain','dead')
+    union all select s.id,s.client_id,c.name,'source',s.status,s.created_at,null::uuid,s.error from selfserve_sources s join clients c on c.id=s.client_id where s.status in ('pending','processing','failed') and s.deleted_at is null
     ) work where ($1::uuid is null or client_id=$1) order by case when status in ('failed','dead','uncertain') then 0 else 1 end,created_at desc,id desc limit 100`,
       [clientId ?? null],
     )
-  ).rows;
+  ).rows.map((item) => ({ ...item, detail: safeDetail(item) }));
 }
 
 export async function consoleConnections(actor: SessionUser) {
