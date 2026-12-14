@@ -1,4 +1,4 @@
-import { LogOut, ShieldCheck } from "lucide-react";
+import { Kanban, LogOut, ShieldCheck } from "lucide-react";
 import { AdminTools } from "@/components/admin/admin-tools";
 import { AdminBottomNav } from "@/components/admin/admin-bottom-nav";
 import Link from "next/link";
@@ -29,6 +29,14 @@ export default async function AdminLayout({
           </Link>
           <div className="flex min-w-0 items-center gap-1 text-sm sm:gap-3">
             <AdminTools />
+            <Link
+              href="/admin/board"
+              aria-label="Team board"
+              title="Team board"
+              className="hidden h-10 w-10 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground lg:inline-flex"
+            >
+              <Kanban size={20} aria-hidden="true" />
+            </Link>
             <Link
               href="/admin/security"
               aria-label="Security"
