@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { KeyRound, LogOut, X } from "lucide-react";
 import { telegramWebApp } from "./telegram-web-app";
 import { call } from "./team-board";
@@ -16,7 +17,7 @@ export function BoardShell({ name, children }: { name: string; children: ReactNo
     if (!app) return;
     app.ready();
     app.expand();
-    if (app.colorScheme) document.documentElement.dataset.theme = app.colorScheme;
+    if (app.colorScheme) document.documentElement.dataset.prontoTheme = app.colorScheme === "dark" ? "night" : "day";
   }, []);
 
   async function signOut() {
@@ -24,21 +25,47 @@ export function BoardShell({ name, children }: { name: string; children: ReactNo
     window.location.reload();
   }
 
+  // Same frame as Pronto's admin (src/app/admin/layout.tsx).
   return (
-    <main className="mx-auto max-w-6xl space-y-4 p-4 sm:p-6">
-      <header className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-xl font-semibold">Team board</h1>
-        <span className="text-sm text-muted">{name}</span>
-        <button type="button" className="ui-button gap-1 px-3 py-1.5 text-sm" onClick={() => setKeysOpen(true)}>
-          <KeyRound size={14} aria-hidden="true" /> Agent keys
-        </button>
-        <button type="button" aria-label="Sign out" className="ui-button px-2 py-1.5" onClick={signOut}>
-          <LogOut size={15} />
-        </button>
+    <div className="min-h-screen bg-surface text-foreground">
+      <a href="#board-content" className="skip-link">
+        Skip to main content
+      </a>
+      <header className="sticky top-0 z-30 border-b border-line bg-panel/95 px-4 py-2 backdrop-blur sm:px-8 lg:static lg:py-4">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
+          <Link href="/" className="flex min-h-11 items-center text-lg font-semibold tracking-tight lg:text-xl">
+            Pronto Team Board
+          </Link>
+          <div className="flex min-w-0 items-center gap-1 text-sm sm:gap-3">
+            <button
+              type="button"
+              aria-label="Agent keys"
+              title="Agent keys"
+              onClick={() => setKeysOpen(true)}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground lg:h-10 lg:w-10"
+            >
+              <KeyRound size={20} aria-hidden="true" />
+            </button>
+            <span className="hidden truncate text-muted sm:inline">{name}</span>
+            <button
+              type="button"
+              aria-label="Sign out"
+              title="Sign out"
+              onClick={signOut}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground lg:h-10 lg:w-10"
+            >
+              <LogOut size={20} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
       </header>
-      {children}
+      <div className="mx-auto max-w-7xl px-4 pt-5 pb-5 sm:px-8">
+        <main id="board-content" className="min-w-0 space-y-6">
+          {children}
+        </main>
+      </div>
       {keysOpen && <AgentKeys onClose={() => setKeysOpen(false)} />}
-    </main>
+    </div>
   );
 }
 
@@ -90,8 +117,8 @@ function AgentKeys({ onClose }: { onClose: () => void }) {
           </p>
         )}
         <div className="flex gap-2">
-          <input value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} placeholder="Name, e.g. Claude Code laptop" className="min-w-0 flex-1 rounded-lg border border-line bg-input px-3 py-2 text-sm" />
-          <button type="button" className="ui-button px-3 text-sm" onClick={create}>New key</button>
+          <input value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} placeholder="Name, e.g. Claude Code laptop" className="ui-input min-w-0 flex-1 px-3 py-2 text-sm" />
+          <button type="button" className="ui-primary-button px-4 text-sm" onClick={create}>New key</button>
         </div>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <ul className="divide-y divide-line text-sm">

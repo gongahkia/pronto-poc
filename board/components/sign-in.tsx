@@ -41,21 +41,23 @@ export function SignIn({ botUsername, ready }: { botUsername: string | null; rea
   }, [botUsername, ready]);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6">
-      <h1 className="text-2xl font-semibold">Pronto team board</h1>
-      {!ready ? (
-        <p className="text-sm text-muted">
-          The board&apos;s Telegram bot isn&apos;t connected yet. Set BOARD_TELEGRAM_BOT_TOKEN, then send /setup with the setup code in the team&apos;s Telegram group.
-        </p>
-      ) : inTelegram ? (
-        <p className="text-sm text-muted">Signing you in with Telegram…</p>
-      ) : (
-        <>
-          <p className="text-sm text-muted">Sign in with the Telegram account you use in the team group.</p>
-          <div ref={widget} />
-        </>
-      )}
-      {error && <p role="alert" className="rounded-lg border border-danger bg-danger-bg px-3 py-2 text-sm">{error}</p>}
+    <main className="flex min-h-screen items-center justify-center bg-surface p-4">
+      <section className="ui-panel w-full max-w-md space-y-4 p-6">
+        <h1 className="text-xl font-semibold tracking-tight">Pronto Team Board</h1>
+        {!ready ? (
+          <p className="text-sm text-muted">
+            The board&apos;s Telegram bot isn&apos;t connected yet. Set BOARD_TELEGRAM_BOT_TOKEN, then send /setup with the setup code in the team&apos;s Telegram group.
+          </p>
+        ) : inTelegram ? (
+          <p className="text-sm text-muted">Signing you in with Telegram…</p>
+        ) : (
+          <>
+            <p className="text-sm text-muted">Sign in with the Telegram account you use in the team group.</p>
+            <div ref={widget} />
+          </>
+        )}
+        {error && <p role="alert" className="rounded-lg border border-danger bg-danger-bg px-3 py-2 text-sm">{error}</p>}
+      </section>
     </main>
   );
 }

@@ -1,61 +1,82 @@
 @import "tailwindcss" source("..");
 
-/* Pronto's colours, trimmed to what the board uses. Light by default, dark
-   when the device (or Telegram, via data-theme) asks for it. */
-:root {
+/* A copy of Pronto's own styles (src/app/globals.css), minus the workflow
+   canvas and the admin's mobile tab bar, so the board looks like the admin
+   it came from. The board shares no code with Pronto, so keep the two in step
+   by hand. Light by default; "night" when Telegram is in dark mode. */
+:root,
+:root[data-pronto-theme="day"] {
   color-scheme: light;
-  --background: #f5f7fb;
+  --background: #ffffff;
   --foreground: #17212f;
   --muted: #6b7280;
   --panel: #ffffff;
   --surface: #f5f7fb;
+  --surface-subtle: #f5f7fb;
   --surface-hover: #eef2ff;
   --input: #ffffff;
   --line: #0000001a;
   --line-strong: #0000002e;
   --accent: #455dd3;
+  --accent-dark: #213183;
   --accent-soft: #eef2ff;
   --link: #0075de;
   --danger: #d92d20;
   --danger-bg: #fff4f2;
+  --success: #087443;
+  --success-bg: #eefaf3;
+  --warning: #a15c07;
+  --warning-bg: #fff8e6;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --background: #0f1424;
-    --foreground: #f8fafc;
-    --muted: #aab4c8;
-    --panel: #151b2c;
-    --surface: #1c2437;
-    --surface-hover: #233052;
-    --input: #101827;
-    --line: #ffffff1f;
-    --line-strong: #ffffff33;
-    --accent: #6377ea;
-    --accent-soft: #233052;
-    --link: #7ab8ff;
-    --danger: #ff8a7a;
-    --danger-bg: color-mix(in srgb, #d92d20 18%, var(--panel));
-  }
-}
-
-:root[data-theme="dark"] {
+:root[data-pronto-theme="night"] {
   color-scheme: dark;
   --background: #0f1424;
   --foreground: #f8fafc;
   --muted: #aab4c8;
   --panel: #151b2c;
   --surface: #1c2437;
+  --surface-subtle: #131a2a;
   --surface-hover: #233052;
   --input: #101827;
   --line: #ffffff1f;
   --line-strong: #ffffff33;
   --accent: #6377ea;
+  --accent-dark: #455dd3;
   --accent-soft: #233052;
   --link: #7ab8ff;
   --danger: #ff8a7a;
   --danger-bg: color-mix(in srgb, #d92d20 18%, var(--panel));
+  --success: #4ad991;
+  --success-bg: color-mix(in srgb, #087443 22%, var(--panel));
+  --warning: #f2b457;
+  --warning-bg: color-mix(in srgb, #a15c07 24%, var(--panel));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-pronto-theme]) {
+    color-scheme: dark;
+    --background: #0f1424;
+    --foreground: #f8fafc;
+    --muted: #aab4c8;
+    --panel: #151b2c;
+    --surface: #1c2437;
+    --surface-subtle: #131a2a;
+    --surface-hover: #233052;
+    --input: #101827;
+    --line: #ffffff1f;
+    --line-strong: #ffffff33;
+    --accent: #6377ea;
+    --accent-dark: #455dd3;
+    --accent-soft: #233052;
+    --link: #7ab8ff;
+    --danger: #ff8a7a;
+    --danger-bg: color-mix(in srgb, #d92d20 18%, var(--panel));
+    --success: #4ad991;
+    --success-bg: color-mix(in srgb, #087443 22%, var(--panel));
+    --warning: #f2b457;
+    --warning-bg: color-mix(in srgb, #a15c07 24%, var(--panel));
+  }
 }
 
 @theme inline {
@@ -64,26 +85,140 @@
   --color-muted: var(--muted);
   --color-panel: var(--panel);
   --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
   --color-surface-hover: var(--surface-hover);
   --color-input: var(--input);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
+  --color-accent-dark: var(--accent-dark);
   --color-accent-soft: var(--accent-soft);
   --color-link: var(--link);
   --color-danger: var(--danger);
   --color-danger-bg: var(--danger-bg);
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --font-sans:
+    "NotionInter", "Inter", ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
 }
 
 body {
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--background);
+  color: var(--foreground);
+  font-family:
+    "NotionInter", "Inter", ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--foreground);
+}
+
+button:not([role="switch"]) {
+  min-width: 40px;
+  min-height: 40px;
+}
+
+time, output, input[type="number"] {
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out,
+    opacity 140ms ease-out;
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+select {
+  background: var(--input);
+  color: var(--foreground);
+  border-color: var(--line);
+  border-radius: 8px;
+  min-height: 40px;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  outline-offset: 2px;
 }
 
 @layer components {
+  .skip-link {
+    position: absolute;
+    left: 0.75rem;
+    top: 0.75rem;
+    z-index: 50;
+    transform: translateY(-150%);
+    border-radius: 8px;
+    background: var(--accent);
+    color: white;
+    padding: 0.75rem 1rem;
+    font-weight: 600;
+  }
+
+  .skip-link:focus {
+    transform: translateY(0);
+  }
+
+  .ui-input {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--input);
+    color: var(--foreground);
+  }
+
   .ui-panel {
     border: 1px solid var(--line);
     border-radius: 12px;
     background: var(--panel);
+    box-shadow: none;
+  }
+
+  .ui-panel-header {
+    border-bottom: 1px solid var(--line);
+    padding: 1.25rem 1.5rem;
+  }
+
+  .ui-row {
+    transition: background-color 140ms ease;
+  }
+
+  .ui-row:hover {
+    background: var(--surface-hover);
   }
 
   .ui-button {
@@ -95,11 +230,135 @@ body {
     border: 1px solid var(--line);
     background: var(--panel);
     color: var(--link);
+    font-size: 1rem;
+    line-height: 1.25rem;
     font-weight: 500;
   }
 
   .ui-button:hover {
     background: var(--surface);
     border-color: var(--line-strong);
+  }
+
+  .ui-primary-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: white;
+    font-size: 1rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+  }
+
+  .ui-primary-button:hover {
+    background: var(--accent-dark);
+  }
+
+  .ui-danger-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    border-radius: 8px;
+    background: var(--danger);
+    color: white;
+    font-size: 1rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+  }
+
+  .ui-danger-button:hover {
+    opacity: 0.88;
+  }
+}
+
+/* shared interaction polish; movement stays opt-in for action controls */
+:is(.ui-button, .ui-primary-button, .ui-danger-button) {
+  transition-property: scale, background-color, border-color, color, opacity;
+  transition-duration: 140ms;
+  transition-timing-function: ease-out;
+}
+:is(.ui-button, .ui-primary-button, .ui-danger-button):not(:disabled):not([aria-disabled="true"]):not([data-static]):active {
+  scale: 0.96;
+}
+:is(.ui-panel-header p, figcaption) {
+  text-wrap: pretty;
+}
+input, textarea {
+  caret-color: var(--accent);
+}
+@media (max-width: 700px), (pointer: coarse) {
+  button:not([role="switch"]), :is(.ui-button, .ui-primary-button, .ui-danger-button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, select {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+  }
+  :is(.ui-button, .ui-primary-button, .ui-danger-button):active {
+    scale: none !important;
+  }
+}
+
+/* Touch-sized controls and no iOS focus zoom on phones and tablets. */
+@media (max-width: 1023px), (pointer: coarse) {
+  button:not([role="switch"]),
+  .ui-button,
+  .ui-primary-button,
+  .ui-danger-button {
+    min-height: 44px;
+  }
+
+  button:not([role="switch"]) {
+    min-width: 44px;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Keep in-page anchors clear of the sticky mobile headers. */
+@media (max-width: 1023px) {
+  html {
+    scroll-padding-top: 4rem;
+  }
+}
+
+/* Stand-alone text links and summaries: 44px tall on touch layouts. */
+@utility tap-target {
+  @media (max-width: 1023px), (pointer: coarse) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+@layer base {
+  @media (max-width: 1023px), (pointer: coarse) {
+    summary {
+      padding-block: 0.75rem;
+    }
   }
 }
