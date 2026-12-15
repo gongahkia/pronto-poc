@@ -9,6 +9,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    "board/.next/**",
+    "board/next-env.d.ts",
     "coverage/**",
     "out/**",
     // Private, generated evaluation artifacts include a transient ledger lock.

@@ -6,9 +6,8 @@ import { getMfaState } from "@/lib/mfa";
 import { operatorMfaRequired } from "@/lib/mfa-policy";
 import { requireConsoleOperator } from "@/lib/operator-console-auth";
 import { sessionTtlSeconds } from "@/lib/session-token";
-import { BoardAccess } from "@/components/admin/board-access";
-import { listBoardTokens, telegramLinkFor } from "@/lib/board/store";
-import { telegramStatus } from "@/lib/board/telegram";
+import { AgentKeys } from "@/components/admin/agent-keys";
+import { listAgentKeys } from "@/lib/agent-keys";
 import { appBaseUrl } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -23,12 +22,7 @@ export default async function AdminSecurity({
 }) {
   const actor = await requireConsoleOperator();
   const params = await searchParams;
-  const [state, tokens, telegram, telegramLink] = await Promise.all([
-    getMfaState(actor.userId),
-    listBoardTokens(actor.userId),
-    telegramStatus(),
-    telegramLinkFor(actor.userId),
-  ]);
+  const [state, keys] = await Promise.all([getMfaState(actor.userId), listAgentKeys(actor.userId)]);
   return (
     <>
       <h1 className="sr-only">Security</h1>
@@ -71,20 +65,15 @@ export default async function AdminSecurity({
           </ActionForm>
         </Panel>
         <div className="lg:col-span-2">
-          <Panel
-            title="Telegram bot and agent access"
-          >
-            <BoardAccess
-              initialTokens={tokens.map((t) => ({
-                id: t.id,
-                name: t.name,
-                admin: t.admin,
-                createdAt: new Date(t.created_at).toISOString(),
-                lastUsedAt: t.last_used_at ? new Date(t.last_used_at).toISOString() : null,
+          <Panel title="Agent keys">
+            <AgentKeys
+              initialKeys={keys.map((k) => ({
+                id: k.id,
+                name: k.name,
+                createdAt: new Date(k.created_at).toISOString(),
+                lastUsedAt: k.last_used_at ? new Date(k.last_used_at).toISOString() : null,
               }))}
               baseUrl={appBaseUrl().replace(/\/$/, "")}
-              telegram={telegram}
-              telegramLink={telegramLink}
             />
           </Panel>
         </div>

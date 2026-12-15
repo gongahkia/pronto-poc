@@ -1,0 +1,105 @@
+@import "tailwindcss" source("..");
+
+/* Pronto's colours, trimmed to what the board uses. Light by default, dark
+   when the device (or Telegram, via data-theme) asks for it. */
+:root {
+  color-scheme: light;
+  --background: #f5f7fb;
+  --foreground: #17212f;
+  --muted: #6b7280;
+  --panel: #ffffff;
+  --surface: #f5f7fb;
+  --surface-hover: #eef2ff;
+  --input: #ffffff;
+  --line: #0000001a;
+  --line-strong: #0000002e;
+  --accent: #455dd3;
+  --accent-soft: #eef2ff;
+  --link: #0075de;
+  --danger: #d92d20;
+  --danger-bg: #fff4f2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: #0f1424;
+    --foreground: #f8fafc;
+    --muted: #aab4c8;
+    --panel: #151b2c;
+    --surface: #1c2437;
+    --surface-hover: #233052;
+    --input: #101827;
+    --line: #ffffff1f;
+    --line-strong: #ffffff33;
+    --accent: #6377ea;
+    --accent-soft: #233052;
+    --link: #7ab8ff;
+    --danger: #ff8a7a;
+    --danger-bg: color-mix(in srgb, #d92d20 18%, var(--panel));
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0f1424;
+  --foreground: #f8fafc;
+  --muted: #aab4c8;
+  --panel: #151b2c;
+  --surface: #1c2437;
+  --surface-hover: #233052;
+  --input: #101827;
+  --line: #ffffff1f;
+  --line-strong: #ffffff33;
+  --accent: #6377ea;
+  --accent-soft: #233052;
+  --link: #7ab8ff;
+  --danger: #ff8a7a;
+  --danger-bg: color-mix(in srgb, #d92d20 18%, var(--panel));
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-panel: var(--panel);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-input: var(--input);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-link: var(--link);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+}
+
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@layer components {
+  .ui-panel {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+  }
+
+  .ui-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--link);
+    font-weight: 500;
+  }
+
+  .ui-button:hover {
+    background: var(--surface);
+    border-color: var(--line-strong);
+  }
+}

@@ -52,8 +52,9 @@ function architecture() {
   d.box("site", 760, 390, "Business site /client\nhome · rules · voice\nconversations · setup", C.orange, 290, 120);
   d.box("pai", 1440, 400, "Pronto AI\nowner agent", C.violet);
   d.box("team", 40, 660, "Pronto team\nGabe & Keith", C.blue);
-  d.box("tg", 380, 660, "Telegram bot\nClaude (MCP)", C.grey);
-  d.box("admin", 760, 660, "Admin console /admin\nbusinesses · team board", C.orange, 290);
+  d.box("tg", 380, 660, "Claude (MCP)\nops agent key", C.grey);
+  d.box("admin", 760, 660, "Admin console /admin\nbusinesses · work · keys", C.orange, 290);
+  d.box("board", 40, 910, "Team board: its own app\nboard/ · own Neon DB\nTelegram bot · MCP", C.grey, 330, 120);
   d.box("harness", 1770, 160, "Agent harness\nsrc/lib/harness\n\nturn budget\ndaily allowance\nusage metering\nmodel check\nconfirm-before-change", C.yellow, 250, 360);
   d.box("groq", 2150, 290, "Groq\nopenai/gpt-oss-20b", C.grey, 240);
   d.box("pg", 1300, 910, "Neon Postgres\nconversations · jobs · outbox\nrules · knowledge · usage · audit", C.teal, 340, 120);
@@ -67,8 +68,9 @@ function architecture() {
   d.arrow("cagent", "harness", "model calls", { start: [1670, 170], end: [1770, 170] });
   d.arrow("pai", "harness", "model calls", { start: [1670, 450], end: [1770, 450] });
   d.arrow("harness", "groq");
-  d.arrow("team", "tg", "chat");
-  d.arrow("tg", "admin", "board API");
+  d.arrow("team", "tg", "asks");
+  d.arrow("tg", "admin", "ops MCP");
+  d.arrow("team", "board", "Telegram / browser", { start: [100, 760], end: [100, 910] });
   d.arrow("team", "admin", "/admin", { start: [155, 760], via: [[155, 790], [905, 790]], end: [905, 760] });
   d.arrow("zone", "pg", "all data", { start: [1470, 820], end: [1470, 910] });
   return d.els;

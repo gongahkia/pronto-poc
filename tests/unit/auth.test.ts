@@ -58,7 +58,7 @@ describe("auth", () => {
   it("signs in an admin agent key only on routes the proxy marked, and never falls back to the cookie", async () => {
     jar.set("pronto_session", { value: "a-real-looking-cookie" });
     const key = "pbt_" + "k".repeat(32);
-    const row = { id: "u1", name: "Gabe", email: "gabe@fixture.invalid", admin: true };
+    const row = { id: "u1", name: "Gabe", email: "gabe@fixture.invalid" };
     mocks.headers.mockResolvedValue(new Headers({ authorization: `Bearer ${key}` }));
     expect(await getSessionUser()).toBeNull(); // unmarked route: nobody, not the cookie
     expect(mocks.query).not.toHaveBeenCalled();
@@ -66,11 +66,9 @@ describe("auth", () => {
     mocks.headers.mockResolvedValue(new Headers({ authorization: `Bearer ${key}`, "x-pronto-agent-admin": "1" }));
     mocks.query.mockResolvedValueOnce({ rows: [row] });
     expect(await getSessionUser()).toEqual({ userId: "u1", name: "Gabe", email: "gabe@fixture.invalid", role: "operator", clientId: null });
-    mocks.query.mockResolvedValueOnce({ rows: [{ ...row, admin: false }] });
-    expect(await getSessionUser()).toBeNull(); // board-only key
     mocks.query.mockResolvedValueOnce({ rows: [] });
     expect(await getSessionUser()).toBeNull(); // revoked or unknown key
-    expect(mocks.query.mock.calls.every(([sql]) => String(sql).includes("board_tokens"))).toBe(true);
+    expect(mocks.query.mock.calls.every(([sql]) => String(sql).includes("operator_agent_keys"))).toBe(true);
   });
 
   afterEach(() => {

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { recordAuditLog } from "@/lib/audit";
 import { query } from "@/lib/db";
 import { appBaseUrl } from "@/lib/env";
-import { boardActorForToken } from "@/lib/board/store";
+import { operatorForAgentKey } from "@/lib/agent-keys";
 import { getMfaState, verifyMfaCode } from "@/lib/mfa";
 import { operatorMfaRequired } from "@/lib/mfa-policy";
 import { hashPassword, verifyPassword } from "@/lib/password";
@@ -51,13 +51,13 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 }
 
 /**
- * An agent key with admin access acts as its operator (role operator, no business).
+ * An operator agent key acts as its operator (role operator, no business).
  * MFA-confirmed actions still ask for a code the agent doesn't have.
  */
 export async function agentSessionUser(token: string): Promise<SessionUser | null> {
-  const actor = await boardActorForToken(token, "api");
-  if (!actor?.admin) return null;
-  return { userId: actor.userId, email: actor.email ?? "", name: actor.name, role: "operator", clientId: null };
+  const operator = await operatorForAgentKey(token);
+  if (!operator) return null;
+  return { userId: operator.userId, email: operator.email, name: operator.name, role: "operator", clientId: null };
 }
 
 // revalidate a request's captured cookie during streaming without relying on Next request-local APIs.

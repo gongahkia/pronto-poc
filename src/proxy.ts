@@ -25,12 +25,12 @@ export function proxy(request: NextRequest) {
   const nonce = randomBytes(16).toString("base64");
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
-  requestHeaders.set("Content-Security-Policy", buildContentSecurityPolicy(nonce, pathname));
+  requestHeaders.set("Content-Security-Policy", buildContentSecurityPolicy(nonce));
 
   if ((pathname === "/privacy" || pathname === "/data-deletion") && !pilotPrivacyPublication()) {
     // return the status before Next can stream a not-found page as HTTP 200.
     const response = new NextResponse("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
-    applySecurityHeaders(response, nonce, pathname);
+    applySecurityHeaders(response, nonce);
     return response;
   }
 
@@ -49,7 +49,7 @@ export function proxy(request: NextRequest) {
     const response = pathname.startsWith("/api/")
       ? NextResponse.json({ error: "Unauthenticated." }, { status: 401 })
       : redirectToLogin(request);
-    applySecurityHeaders(response, nonce, pathname);
+    applySecurityHeaders(response, nonce);
     return response;
   }
 
@@ -58,7 +58,7 @@ export function proxy(request: NextRequest) {
       headers: requestHeaders,
     },
   });
-  applySecurityHeaders(response, nonce, pathname);
+  applySecurityHeaders(response, nonce);
   return response;
 }
 
@@ -79,9 +79,9 @@ function redirectToLogin(request: NextRequest): NextResponse {
   return NextResponse.redirect(url);
 }
 
-function applySecurityHeaders(response: NextResponse, nonce: string, pathname = ""): void {
+function applySecurityHeaders(response: NextResponse, nonce: string): void {
   response.headers.set("x-nonce", nonce);
-  response.headers.set("Content-Security-Policy", buildContentSecurityPolicy(nonce, pathname));
+  response.headers.set("Content-Security-Policy", buildContentSecurityPolicy(nonce));
   response.headers.set(
     "Strict-Transport-Security",
     "max-age=63072000; includeSubDomains; preload",
@@ -96,15 +96,7 @@ function applySecurityHeaders(response: NextResponse, nonce: string, pathname = 
   response.headers.set("Cross-Origin-Opener-Policy", "same-origin");
 }
 
-// The operator-only admin (team board card descriptions) may show videos and
-// YouTube/Loom players from links. The whole /admin area gets it, because
-// client-side navigation keeps the first page's policy.
-const ADMIN_MEDIA_DIRECTIVES = [
-  "media-src 'self' https:",
-  "frame-src https://www.youtube-nocookie.com https://www.loom.com",
-];
-
-function buildContentSecurityPolicy(nonce: string, pathname = ""): string {
+function buildContentSecurityPolicy(nonce: string): string {
   const isDevelopment = process.env.NODE_ENV !== "production";
   const directives = [
     "default-src 'self'",
@@ -121,7 +113,6 @@ function buildContentSecurityPolicy(nonce: string, pathname = ""): string {
       ? "form-action 'self' http://localhost:* http://127.0.0.1:*"
       : "form-action 'self'",
     "object-src 'none'",
-    ...(pathname === "/admin" || pathname.startsWith("/admin/") ? ADMIN_MEDIA_DIRECTIVES : []),
   ];
   if (!isDevelopment) {
     directives.push("upgrade-insecure-requests");

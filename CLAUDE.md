@@ -7,7 +7,8 @@ also gets **Pronto AI**, a chat assistant that can change their setup for them.
 
 - **Gabe** owns the backend: agents, harness, worker, database, APIs.
 - **Keith** owns the front end: pages, components, styling.
-- Tasks live on the team board at `/admin/board` (see [team board](docs/ops/team-board.md)).
+- Tasks live on the team board, a separate app in [`board/`](board/README.md)
+  with its own database, Telegram bot and Render service. Pronto doesn't contain it.
 
 Diagrams of the whole app and of each agent are in the [README](README.md).
 The detailed request flow is in [docs/architecture.md](docs/architecture.md).
@@ -46,13 +47,18 @@ registry of agents is `src/lib/harness/agents.ts`. Say "customer agent" and
 | Setup (connect Instagram) | `/client/setup` | `src/app/client/setup/` |
 | Settings | `/client/settings` | `src/app/client/settings/` |
 | Pronto AI chat bubble | on every business page | `src/components/pronto-ai/pronto-ai-widget.tsx` |
-| Admin console (operators) | `/admin`, `/admin/businesses/[id]`, `/admin/board` | `src/app/admin/`, `src/components/admin/` |
+| Admin console (operators) | `/admin`, `/admin/businesses/[id]`, `/admin/security` | `src/app/admin/`, `src/components/admin/` |
+| Team board (separate app) | its own host | `board/` (see [board/README.md](board/README.md)) |
 
 Backend APIs the front end calls are in `src/app/api/`. Pronto AI's are:
 
 - `POST /api/pronto-ai`: chat.
 - `GET /api/pronto-ai/changes`: what it changed, newest first.
 - `POST /api/pronto-ai/changes/:id/undo`: undo one change.
+
+Agents can work in the admin with an operator agent key through the ops MCP
+server at `/api/operator/mcp` (see
+[connecting Claude](docs/ops/connect-claude-to-pronto-admin.md)).
 
 ## Rules for working here
 
@@ -74,6 +80,7 @@ pnpm dev                 # app on http://127.0.0.1:3000
 pnpm pilot:preview       # business site on a throwaway local DB with mock AI, no keys (needs Docker)
 pnpm typecheck && pnpm lint && pnpm test   # checks to run before pushing
 pnpm test:live           # optional: real Groq check of the customer agent (needs GROQ_API_KEY in .env.local)
+pnpm board:dev           # the team board app on http://127.0.0.1:3100 (see board/README.md)
 ```
 
 Tests that need a database run in CI (`pnpm test:db` locally, with a marked

@@ -53,7 +53,7 @@ describe("proxy", () => {
     const elsewhere = proxy(new NextRequest("http://localhost/api/client/settings", { headers: { authorization: key } }));
     expect(elsewhere.status).toBe(401);
 
-    const forged = proxy(new NextRequest("http://localhost/api/board/me", {
+    const forged = proxy(new NextRequest("http://localhost/api/agent-keys", {
       headers: { authorization: key, "x-pronto-agent-admin": "1", cookie: "pronto_session=s" },
     }));
     expect(forged.headers.get("x-middleware-request-x-pronto-agent-admin")).toBeNull();

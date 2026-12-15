@@ -4,18 +4,16 @@ import { usePathname } from "next/navigation";
 import {
   Building2,
   LayoutDashboard,
-  Kanban,
   ListChecks,
   ShieldCheck,
 } from "lucide-react";
 import { BottomNav } from "@/components/bottom-nav";
 
-type Section = "overview" | "businesses" | "work" | "board" | "security";
+type Section = "overview" | "businesses" | "work" | "security";
 
 function sectionFor(pathname: string, hash: string): Section {
   if (pathname.startsWith("/admin/businesses")) return "businesses";
   if (pathname.startsWith("/admin/security")) return "security";
-  if (pathname.startsWith("/admin/board")) return "board";
   if (hash === "#businesses") return "businesses";
   if (["#work", "#queued", "#stopped"].includes(hash)) return "work";
   return "overview";
@@ -67,13 +65,6 @@ export function AdminBottomNav() {
             label: "Work",
             icon: <ListChecks size={22} />,
             active: active === "work",
-          },
-          {
-            key: "board",
-            href: "/admin/board",
-            label: "Board",
-            icon: <Kanban size={22} />,
-            active: active === "board",
           },
           {
             key: "security",

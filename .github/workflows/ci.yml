@@ -32,6 +32,23 @@ jobs:
           docker exec pronto-render-ci pdftoppm -scale-to 1800 -png -singlefile /tmp/pronto-policy.pdf /tmp/pronto-policy
           docker exec pronto-render-ci tesseract /tmp/pronto-policy.png stdout -l eng | grep -q 'Open daily'
 
+  board-image:
+    # The team board is its own Render service (deploy/render-board.Dockerfile).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the board image from a clean checkout
+        run: docker build --file deploy/render-board.Dockerfile --target runner --tag pronto-board:ci .
+      - name: Smoke the board image
+        run: |
+          trap 'docker logs pronto-board-ci; docker rm -f pronto-board-ci' EXIT
+          docker run -d --name pronto-board-ci -p 127.0.0.1:10001:10000 pronto-board:ci
+          curl --fail --retry 20 --retry-all-errors --retry-delay 1 --connect-timeout 2 --max-time 10 http://127.0.0.1:10001/api/health
+          # No key and no session: refused before any database work.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:10001/api/mcp -d '{}')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:10001/api/telegram -d '{}')" = 401
+
   pilot-image:
     # Staging and production run deploy/render-pilot.Dockerfile, not the demo image above.
     runs-on: ubuntu-24.04

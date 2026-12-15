@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BoardMarkdown, descriptionHints, mediaKind } from "@/components/admin/board-markdown";
+import { BoardMarkdown, descriptionHints, mediaKind } from "../../board/components/board-markdown";
 
 describe("board card descriptions", () => {
   it("recognises images, GIFs, videos and YouTube/Loom links", () => {
