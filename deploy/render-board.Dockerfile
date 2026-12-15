@@ -25,6 +25,9 @@ RUN groupadd --system --gid 1001 nodejs \
 # Standalone output mirrors the repo layout: the server lives in board/.
 COPY --from=builder --chown=nextjs:nodejs /app/board/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/board/.next/static ./board/.next/static
+# The copied root package.json says "type": "module", but Next writes the
+# board's server.js and chunks as CommonJS. The nearest package.json wins.
+RUN echo '{"type":"commonjs"}' > board/package.json
 USER nextjs
 EXPOSE 10000
 CMD ["node", "board/server.js"]

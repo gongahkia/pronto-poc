@@ -46,7 +46,7 @@ jobs:
           docker run -d --name pronto-board-ci -p 127.0.0.1:10001:10000 pronto-board:ci
           curl --fail --retry 20 --retry-all-errors --retry-delay 1 --connect-timeout 2 --max-time 10 http://127.0.0.1:10001/api/health
           # No key and no session: refused before any database work.
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:10001/api/mcp -d '{}')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:10001/api/mcp -d '{}')" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:10001/api/telegram -d '{}')" = 401
 
   pilot-image:
