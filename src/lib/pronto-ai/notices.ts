@@ -18,8 +18,15 @@ import { PilotModelAllowanceError } from "@/lib/private-pilot";
 // Notices only inform. Any fix still goes through a proposal the owner
 // confirms, like every other Pronto AI change.
 
-/** Handover reasons that mean the rules didn't cover the question. */
-export const UNCOVERED_REASONS = ["no_knowledge", "no_relevant_knowledge", "low_confidence"];
+/**
+ * Handover reasons that mean the rules didn't cover the question: no relevant
+ * rule was found, or the answer couldn't be grounded in one. The same reasons
+ * the knowledge review items use, except conflicts between rules.
+ */
+export const UNCOVERED_REASONS = [
+  "no_knowledge", "no_relevant_knowledge", "low_confidence", "low_retrieval_confidence", "ungrounded_answer",
+  "model_escalated", "post_check_missing_citations", "post_check_invalid_citations", "post_check_low_source_overlap",
+];
 export const GAP_CUSTOMERS = 2;
 export const GAP_OPEN_DAYS = 3;
 const GAP_WINDOW_DAYS = 14;

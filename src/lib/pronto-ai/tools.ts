@@ -11,6 +11,7 @@ import { pilotSettings, setPilotPaused } from "@/lib/private-pilot";
 import { listAgentChanges } from "@/lib/harness/run";
 import { handoverReason, handoverWhy } from "@/lib/escalation-reasons";
 import { HarnessToolError } from "@/lib/harness/run";
+import { UNCOVERED_REASONS } from "@/lib/pronto-ai/notices";
 import type { HarnessContext, HarnessTool, ReadTool, ToolPermission, WriteTool } from "@/lib/harness/types";
 
 // Pronto AI's tools on the shared harness. Read tools run during a chat turn;
@@ -147,9 +148,9 @@ const findGaps: ReadTool<Record<string, never>> = {
         `select e.conversation_id,m.body,e.reason_code from escalations e
           join messages m on m.id=e.message_id and m.client_id=e.client_id
          where e.client_id=$1 and e.created_at>=now()-interval '14 days'
-           and e.reason_code in ('no_knowledge','no_relevant_knowledge','low_confidence','knowledge_conflict')
+           and (e.reason_code=any($2::text[]) or e.reason_code='knowledge_conflict')
          order by e.created_at desc limit 10`,
-        [ctx.clientId],
+        [ctx.clientId, UNCOVERED_REASONS],
       )
     ).rows;
     return {
