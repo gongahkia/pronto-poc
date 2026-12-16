@@ -68,6 +68,7 @@ dbDescribe("Pronto AI notices", () => {
     // Reading can't be pushed into the future.
     await markNoticesRead(user, new Date(Date.now() + 86_400_000).toISOString());
     enterTenantContext({ role: "operator", clientId: null });
+    await new Promise((resolve) => setTimeout(resolve, 20)); // a later millisecond than the read
     await handover("Do you have parking?", "no_knowledge");
     enterTenantContext(user);
     expect((await listNotices(user)).notices.map((n) => n.text)).toEqual([expect.stringContaining("parking")]);
@@ -81,10 +82,11 @@ dbDescribe("Pronto AI notices", () => {
   });
 
   it("groups uncovered questions into gaps and raises one that several customers hit", async () => {
-    await handover("Can I bring my dog?", "no_knowledge");
-    await handover("are pets allowed inside", "no_relevant_knowledge");
-    await handover("Do you have a high chair?", "no_knowledge");
-    await handover("I want a refund", "selfserve_handover");
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    await handover("Can I bring my dog?", "no_knowledge", ago(4));
+    await handover("are pets allowed inside", "no_relevant_knowledge", ago(3));
+    await handover("Do you have a high chair?", "no_knowledge", ago(2));
+    await handover("I want a refund", "selfserve_handover", ago(1));
     model.mockImplementationOnce(async (_client, stage, _instructions, data) => {
       expect(stage).toBe("gap_finder");
       expect(data.questions.map((q: { text: string }) => q.text)).toEqual(["Can I bring my dog?", "are pets allowed inside", "Do you have a high chair?"]);
