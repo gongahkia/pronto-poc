@@ -18,8 +18,10 @@ Every other doc is listed in [docs/README.md](docs/README.md).
 
 - Next.js 16 App Router and React 19. **This Next.js has breaking changes from
   older versions:** read `node_modules/next/dist/docs/` before writing Next code.
-- PostgreSQL (Neon when hosted), plain `pg`, no ORM. Migrations are in `db/migrations/` (now up to 082).
-- One Node worker (`pnpm worker`) runs on the same code and database. There's no Redis or queue service.
+- PostgreSQL (Neon when hosted), plain `pg`, no ORM. Migrations are in `db/migrations/` (now up to 083).
+- Two Node workers run on the same code and database: `PRONTO_WORKER_ROLE=customer`
+  (customer messages and replies) and `owner` (rule checking, uploads, gap finding).
+  `pnpm worker` alone runs both roles in one process. There's no Redis or queue service.
 - AI: Groq `openai/gpt-oss-20b` (free tier) for everything hosted.
 - Hosting: Render Free. Staging is https://pronto-staging.onrender.com (branch
   `feat/pilot-admin-console`, deployed by hand). Production is not live yet.
@@ -55,6 +57,8 @@ Backend APIs the front end calls are in `src/app/api/`. Pronto AI's are:
 - `POST /api/pronto-ai`: chat.
 - `GET /api/pronto-ai/changes`: what it changed, newest first.
 - `POST /api/pronto-ai/changes/:id/undo`: undo one change.
+- `GET /api/pronto-ai/notices`, `POST` with `{until}`: what Pronto AI raises in
+  the chat by itself (new handovers, gaps in the rules), and marking it read.
 
 Agents can work in the admin with an operator agent key through the ops MCP
 server at `/api/operator/mcp` (see

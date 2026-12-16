@@ -2,7 +2,7 @@
 // Pronto AI chat bubble: first pass for demos. Keith owns the final look.
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Sparkles, X, Send, LoaderCircle, Check, RotateCcw } from "lucide-react";
 import { useWorkspace } from "@/components/self-serve/workspace";
 import { ChatMarkdown } from "./chat-markdown";
@@ -15,7 +15,12 @@ type Message = {
   proposal?: Proposal | null;
   proposalState?: "pending" | "done" | "dismissed";
   guideOnly?: boolean;
+  /** Set on a message Pronto AI posted by itself (a handover or gap notice). */
+  noticeId?: string;
 };
+type Notice = { id: string; text: string; link: { href: string; label: string } | null };
+// How often the bubble checks for new handovers and gaps while the page is open.
+const NOTICE_POLL_MS = 60_000;
 const STORAGE_KEY = "pronto-ai-chat";
 const SEEN_KEY = "pronto-ai-seen";
 const seenListeners = new Set<() => void>();
@@ -69,6 +74,9 @@ export function ProntoAiWidget() {
   // The bubble pulses until it is first opened in this browser session.
   const seen = useSyncExternalStore(subscribeSeen, readSeen, () => true);
   const loaded = useRef(false);
+  // Notices not yet shown in the chat; they wait here until it is opened.
+  const [inbox, setInbox] = useState<Message[]>([]);
+  const readUntil = useRef<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -84,6 +92,52 @@ export function ProntoAiWidget() {
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open]);
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+  // Shows waiting notices in the chat and marks them read.
+  const deliver = useCallback((items: Message[]) => {
+    if (!items.length) return;
+    setMessages((current) => [...current, ...items.filter((n) => !current.some((m) => m.noticeId === n.noticeId))]);
+    setInbox([]);
+    if (readUntil.current)
+      void fetch("/api/pronto-ai/notices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ until: readUntil.current }),
+      }).catch(() => undefined);
+  }, []);
+  // Pronto AI raises new handovers and recurring gaps by itself.
+  useEffect(() => {
+    let cancelled = false;
+    async function check() {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const response = await fetch("/api/pronto-ai/notices", { cache: "no-store" });
+        if (!response.ok || cancelled) return;
+        const body = (await response.json()) as { notices: Notice[]; until: string };
+        readUntil.current = body.until;
+        if (!body.notices.length) return;
+        const items: Message[] = body.notices.map((notice) => ({
+          role: "assistant" as const,
+          content: notice.text,
+          links: notice.link ? [notice.link] : undefined,
+          noticeId: notice.id,
+        }));
+        if (openRef.current) deliver(items);
+        else setInbox((current) => [...current, ...items.filter((n) => !current.some((m) => m.noticeId === n.noticeId))]);
+      } catch {
+        /* offline: try again next time */
+      }
+    }
+    void check();
+    const timer = setInterval(() => void check(), NOTICE_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [deliver]);
 
   async function send(text: string) {
     const content = text.trim();
@@ -270,8 +324,8 @@ export function ProntoAiWidget() {
         </section>
       )}
       <button
-        className={`pai-bubble${!seen && !open ? " pai-attention" : ""}`}
-        aria-label={open ? "Close Pronto AI" : "Open Pronto AI"}
+        className={`pai-bubble${(!seen || inbox.length > 0) && !open ? " pai-attention" : ""}`}
+        aria-label={open ? "Close Pronto AI" : inbox.length ? `Open Pronto AI: ${inbox.length} new` : "Open Pronto AI"}
         aria-expanded={open}
         onClick={() => {
           if (!loaded.current) {
@@ -279,11 +333,17 @@ export function ProntoAiWidget() {
             const history = loadHistory();
             if (history?.length) setMessages(history);
           }
+          if (!open) deliver(inbox);
           setOpen(!open);
           markSeen();
         }}
       >
         {open ? <X size={22} /> : <Sparkles size={22} />}
+        {!open && inbox.length > 0 && (
+          <span className="pai-badge" aria-hidden="true">
+            {inbox.length}
+          </span>
+        )}
       </button>
     </div>
   );

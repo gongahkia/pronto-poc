@@ -1,6 +1,7 @@
 import { REPLY_AGENT } from "@/lib/agent/reply-agent";
 import { prontoAiAgent } from "@/lib/pronto-ai/assistant";
 import { triageAgent } from "@/lib/self-serve/triage-agent";
+import { gapAgent } from "@/lib/pronto-ai/notices";
 import type { HarnessTool } from "./types";
 
 // Every agent on the shared harness, in one place: who it talks to and which
@@ -33,6 +34,8 @@ export const agentRegistry: RegisteredAgent[] = [
     job: "Answers the customer from the business's rules and knowledge, then passes Pronto's grounding and guardrail checks." },
   { side: "owner", name: prontoAiAgent.name, purpose: prontoAiAgent.purpose, tools: prontoAiAgent.tools,
     job: "Pronto AI: helps the owner use Pronto, reads their chats and rules, and proposes setup changes they confirm." },
+  { side: "owner", name: gapAgent.name, purpose: gapAgent.purpose, tools: [],
+    job: "Groups customer questions the rules didn't cover into gaps, which Pronto AI raises in the owner's chat." },
 ];
 
 /** Which tools an agent may call, by kind. */

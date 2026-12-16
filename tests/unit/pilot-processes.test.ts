@@ -91,4 +91,53 @@ describe("private pilot process supervision", () => {
     expect(await result).toBe(1);
     expect(web.kill).toHaveBeenCalledWith("SIGTERM");
   });
+  it("restarts a crashed worker with a growing wait and keeps the other processes running", async () => {
+    vi.useFakeTimers();
+    const web = child(), customer = child(), owner = child(), ownerAgain = child(), ownerThird = child();
+    mocks.spawn.mockReturnValueOnce(web).mockReturnValueOnce(customer).mockReturnValueOnce(owner)
+      .mockReturnValueOnce(ownerAgain).mockReturnValueOnce(ownerThird);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = supervisePilotProcesses([
+      { name: "web", args: [] },
+      { name: "worker-customer", args: [], env: { PRONTO_WORKER_ROLE: "customer" }, restart: true },
+      { name: "worker-owner", args: [], env: { PRONTO_WORKER_ROLE: "owner" }, restart: true },
+    ]);
+    expect(mocks.spawn.mock.calls[2][2].env.PRONTO_WORKER_ROLE).toBe("owner");
+    owner.exitCode = 1;
+    owner.emit("close", 1);
+    expect(web.kill).not.toHaveBeenCalled();
+    expect(customer.kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(mocks.spawn).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.spawn).toHaveBeenCalledTimes(4);
+    ownerAgain.exitCode = 1;
+    ownerAgain.emit("close", 1);
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(mocks.spawn).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.spawn).toHaveBeenCalledTimes(5);
+    // The web server exiting still stops everything.
+    web.exitCode = 1;
+    web.emit("close", 1);
+    expect(await result).toBe(1);
+    expect(customer.kill).toHaveBeenCalledWith("SIGTERM");
+    expect(ownerThird.kill).toHaveBeenCalledWith("SIGTERM");
+  });
+  it("cancels a pending restart on shutdown", async () => {
+    vi.useFakeTimers();
+    const web = child(), worker = child();
+    mocks.spawn.mockReturnValueOnce(web).mockReturnValueOnce(worker);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = supervisePilotProcesses([
+      { name: "web", args: [] },
+      { name: "worker-owner", args: [], restart: true },
+    ]);
+    worker.exitCode = 1;
+    worker.emit("close", 1);
+    process.listeners("SIGTERM").at(-1)!("SIGTERM");
+    expect(await result).toBe(0);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(mocks.spawn).toHaveBeenCalledTimes(2);
+  });
 });

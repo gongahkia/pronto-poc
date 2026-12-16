@@ -18,10 +18,11 @@ import type { HarnessContext, HarnessTool, ReadTool, ToolPermission, WriteTool }
 // them, through the same functions (and permission checks) as the portal's
 // own buttons. Every query is scoped to the session's business.
 
-export const readTools = ["list_waiting", "get_conversation", "search_rules", "find_gaps", "list_sources", "connection_status", "recent_changes"] as const;
+export const readTools = ["list_waiting", "get_conversation", "search_rules", "find_gaps", "list_gaps", "list_sources", "connection_status", "recent_changes"] as const;
 export const writeTools = [
   "add_rule",
   "remove_rule",
+  "dismiss_gap",
   "set_brand_voice",
   "set_handover_emails",
   "add_source_url",
@@ -167,12 +168,50 @@ async function workspace(clientId: string) {
   return settings;
 }
 
-const addRule: WriteTool<{ text: string; label?: string | null }> = {
+const listGaps: ReadTool<Record<string, never>> = {
+  name: "list_gaps", kind: "read",
+  description: "List open gaps: topics customers keep asking about that the business rules don't cover, with how many customers asked and since when. Use a gap's id with add_rule (gap_id) or dismiss_gap.",
+  parameters: z.object({}), permission: viewConversations, deniedMessage: NO_CONVERSATIONS,
+  async run(ctx) {
+    const rows = (
+      await query<{ id: string; summary: string; customer_count: number; question_count: number; first_seen: Date; last_seen: Date }>(
+        `select id,summary,customer_count,question_count,first_seen,last_seen from pronto_ai_gaps
+          where client_id=$1 and status='open' order by customer_count desc,first_seen limit 10`,
+        [ctx.clientId],
+      )
+    ).rows;
+    return { gaps: rows.map((g) => ({ id: g.id, topic: g.summary, customers: g.customer_count, questions: g.question_count,
+      firstAsked: new Date(g.first_seen).toISOString(), lastAsked: new Date(g.last_seen).toISOString() })) };
+  },
+};
+
+async function gapSummary(clientId: string, id: string) {
+  const gap = (await query<{ summary: string }>(
+    "select summary from pronto_ai_gaps where client_id=$1 and id=$2 and status='open'", [clientId, id])).rows[0];
+  if (!gap) throw new HarnessToolError("That gap is no longer open. Use list_gaps for current ones.");
+  return gap.summary;
+}
+
+const dismissGap: WriteTool<{ id: string }> = {
+  name: "dismiss_gap", kind: "write",
+  description: "Propose no longer raising a gap the owner doesn't want a rule for (the owner confirms).",
+  parameters: z.object({ id: z.uuid().describe("The gap id from list_gaps.") }),
+  permission: capability("knowledge.approve"),
+  describe: async (ctx, args) => `Stop raising this gap: “${await gapSummary(ctx.clientId, args.id)}”`,
+  async apply(ctx, args) {
+    await gapSummary(ctx.clientId, args.id);
+    await query("update pronto_ai_gaps set status='dismissed',updated_at=now() where client_id=$1 and id=$2", [ctx.clientId, args.id]);
+    return "Okay, I won’t raise that one again.";
+  },
+};
+
+const addRule: WriteTool<{ text: string; label?: string | null; gap_id?: string | null }> = {
   name: "add_rule", kind: "write",
   description: "Propose adding a business rule (the owner confirms). Rules can be facts and policies, or instructions such as \"Always hand over refund requests.\" or \"Never mention our sister outlet.\": when the owner wants to handle a kind of enquiry themselves, propose an \"Always hand over ...\" rule.",
   parameters: z.object({
     text: z.string().trim().min(3).max(2000).describe("The rule in the owner's words: one or a few short facts."),
     label: z.string().trim().min(1).max(120).nullable().optional().describe("A short source name."),
+    gap_id: z.uuid().nullable().optional().describe("The gap this rule answers, from list_gaps or a gap notice, if any."),
   }),
   permission: capability("knowledge.approve"),
   describe: async (_ctx, args) => `Add a business rule: “${args.text}”. Pronto will check it before it goes live.`,
@@ -184,6 +223,9 @@ const addRule: WriteTool<{ text: string; label?: string | null }> = {
       label: `Pronto AI: ${String(args.label ?? "added rule").slice(0, 120)}`,
       text: args.text,
     });
+    // The rule answers this gap, so stop raising it.
+    if (args.gap_id)
+      await query("update pronto_ai_gaps set status='resolved',updated_at=now() where client_id=$1 and id=$2 and status='open'", [ctx.clientId, args.gap_id]);
     return { message: "Rule added. Pronto is checking it now; it will show as live in Business rules shortly.",
       undo: { tool: "remove_source", args: { id: sourceId }, summary: "Remove this added rule" } };
   },
@@ -376,6 +418,6 @@ const recentChanges: ReadTool<Record<string, never>> = {
 
 export const prontoAiTools: HarnessTool[] = [
   listWaiting, getConversation, searchRules, findGaps, listSources, connectionStatus, recentChanges,
-  addRule, removeRuleTool, setBrandVoice, setHandoverEmails,
+  listGaps, addRule, removeRuleTool, dismissGap, setBrandVoice, setHandoverEmails,
   addSourceUrl, removeSourceTool, retrySourceTool, setRepliesPaused,
 ];

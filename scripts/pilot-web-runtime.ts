@@ -8,23 +8,28 @@ try {
   if (setup) await assertPrivatePilotStagingSetup();
   else await assertPrivatePilotEnvironment();
   await getPool().end();
-  const worker = {
-    name: "worker",
+  // Two worker processes, so a crash, hang or slow job on one side can't stop
+  // the other. Memory: web 240 + customer 96 + owner 112 + this supervisor
+  // 48 MB of heap fits Render Free's 512 MB with the measured ~300 MB peak.
+  const worker = (role: "customer" | "owner", heapMb: number) => ({
+    name: `worker-${role}`,
     args: [
-      "--max-old-space-size=112",
+      `--max-old-space-size=${heapMb}`,
       "--conditions=react-server",
       "--import",
       "tsx",
       "scripts/worker.ts",
     ],
-  };
+    env: { PRONTO_WORKER_ROLE: role },
+    restart: true,
+  });
   process.exitCode = await supervisePilotProcesses([
     {
       name: "web",
       args: ["--max-old-space-size=240", resolve("web/server.js")],
       cwd: resolve("web"),
     },
-    ...(setup ? [] : [worker]),
+    ...(setup ? [] : [worker("customer", 96), worker("owner", 112)]),
   ]);
 } catch (error) {
   console.error(

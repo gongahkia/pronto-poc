@@ -1,7 +1,11 @@
 # Pronto current architecture
 
 Pronto is one Next.js 16 application backed by PostgreSQL and pgvector, plus
-one Node worker process using the same code and database. There is no Redis,
+two Node worker processes using the same code and database: the customer
+worker (`PRONTO_WORKER_ROLE=customer`: incoming messages, replies, alerts) and
+the owner worker (`owner`: rule checking, uploads, Pronto AI's gap finder). They
+share one Groq key; a rate-limited call waits for the provider's retry-after,
+and the pilot supervisor restarts a worker that crashes, with a growing wait. There is no Redis,
 message broker, or separate agent service.
 
 ```text

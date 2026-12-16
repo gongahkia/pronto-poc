@@ -1664,6 +1664,7 @@
   gap: 12px;
 }
 .pai-bubble {
+  position: relative;
   display: grid;
   width: 56px;
   height: 56px;
@@ -1675,6 +1676,21 @@
   box-shadow: 0 8px 24px rgb(31 94 255 / 35%);
   cursor: pointer;
   transition: transform 0.15s ease;
+}
+.pai-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #e03131;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
 }
 .pai-bubble:hover {
   transform: scale(1.06);

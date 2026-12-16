@@ -29,6 +29,15 @@ Claude then has these tools:
 - `work_action`: retry a reply or staff alert, reconcile an uncertain reply,
   dismiss a stopped job, retry an upload, pause a business, or switch
   owner-chat-first.
+- `business_rules`: a business's sources and rules (live or still being
+  checked) and open conflicts between rules.
+- `handover_reasons`, `uncovered_questions`, `ai_usage_history`: why chats
+  were handed over, the gaps in a business's rules that Pronto AI found, and AI
+  calls and tokens per day. None of these show customer text.
+- `change_setup`: add or remove a rule, dismiss a gap, change the brand voice,
+  or add, remove or retry a source, for one business. Claude previews it first
+  and makes it once you agree. `list_setup_changes` and `undo_setup_change`
+  list and undo these changes, once each.
 - `admin_api`: any other `/api/operator/...` route, as you.
 
 Everything Claude changes is recorded under your name, like your own clicks.

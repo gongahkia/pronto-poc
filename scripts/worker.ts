@@ -12,9 +12,18 @@ const intervalMs = positiveNumber("PRONTO_WORKER_OUTBOX_INTERVAL_MS", 15_000);
 const batchLimit = positiveNumber("PRONTO_WORKER_OUTBOX_LIMIT", 25);
 const inboundLimit = positiveNumber("PRONTO_WORKER_INBOUND_LIMIT", 25);
 const ownerBudgetMs = ownerWorkBudgetMs();
+// PRONTO_WORKER_ROLE splits the worker into two processes so one side can't
+// stall the other: "customer" (replies, delivery, maintenance) and "owner"
+// (self-serve setup work). "all", the default, runs both in one process.
+// Both roles share the Groq key; a rate-limited job is retried later with a
+// growing wait, so the two simply queue behind the shared limit.
+const role = workerRole(process.env.PRONTO_WORKER_ROLE);
+const runsCustomer = role !== "owner", runsOwner = role !== "customer";
+const ownerIntervalMs = positiveNumber("PRONTO_WORKER_OWNER_INTERVAL_MS", 5_000);
 let shuttingDown = false;
 let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
-const heartbeat = () => getPool().query("insert into worker_heartbeats(name,updated_at) values('inbound-outbound',now()) on conflict(name) do update set updated_at=now()");
+const heartbeatName = role === "owner" ? "owner-work" : "inbound-outbound";
+const heartbeat = () => getPool().query("insert into worker_heartbeats(name,updated_at) values($1,now()) on conflict(name) do update set updated_at=now()", [heartbeatName]);
 
 // Customer work always runs first. Add maintenance as a `periodic` entry; keep
 // slow owner work in `owner` so it never delays customer replies.
@@ -37,9 +46,22 @@ const periodicTasks: WorkerTask[] = [
   { name: "retention_sweep", run: async () => { await (await import("../src/lib/privacy-erase")).runRetentionSweep(); } },
   { name: "alert_checks", run: async () => { const { runAlertChecks } = await import("../src/lib/alert-checks"); await runAlertChecks(); } },
 ];
-const ownerWork: OwnerWork | undefined = process.env.PRONTO_SELF_SERVE_ENABLED === "1" ? {
+// Owner-side upkeep: Pronto AI's gap finder, at most once a minute. It calls
+// the model only when a business has new uncovered questions.
+let gapsCheckedAt = 0;
+const ownerPeriodicTasks: WorkerTask[] = process.env.PRONTO_SELF_SERVE_ENABLED === "1" ? [
+  { name: "pronto_ai_gaps", run: async () => {
+    if (Date.now() - gapsCheckedAt < 60_000) return;
+    gapsCheckedAt = Date.now();
+    const { refreshDueGaps } = await import("../src/lib/pronto-ai/notices");
+    await refreshDueGaps();
+  } },
+] : [];
+const ownerWork: OwnerWork | undefined = runsOwner && process.env.PRONTO_SELF_SERVE_ENABLED === "1" ? {
   budgetMs: ownerBudgetMs,
-  customerWaiting: customerWorkWaiting,
+  // In its own process owner work no longer waits for customer jobs: the
+  // customer worker serves them in parallel.
+  customerWaiting: role === "owner" ? async () => false : customerWorkWaiting,
   step: async () => {
     const { processNextSelfServeWorkspace } = await import("../src/lib/self-serve/jobs");
     const result = await processNextSelfServeWorkspace();
@@ -51,6 +73,7 @@ async function main() {
   console.log(
     JSON.stringify({
       event: "worker.started",
+      role,
       outboxIntervalMs: intervalMs,
       outboxLimit: batchLimit,
       inboundLimit,
@@ -66,8 +89,9 @@ async function main() {
   while (!shuttingDown) {
     const startedAt = Date.now();
     try {
-      const report = await runWorkerPass({ customer: customerTasks, periodic: periodicTasks, owner: ownerWork,
-        stopping: () => shuttingDown });
+      const report = await runWorkerPass({ customer: runsCustomer ? customerTasks : [],
+        periodic: [...(runsCustomer ? periodicTasks : []), ...(runsOwner ? ownerPeriodicTasks : [])],
+        owner: ownerWork, stopping: () => shuttingDown });
       if (report.ownerSteps > 0 || report.ownerStop === "budget") {
         console.log(JSON.stringify({ event: "worker.owner_work", steps: report.ownerSteps, stop: report.ownerStop, elapsedMs: report.ownerMs }));
       }
@@ -80,7 +104,7 @@ async function main() {
         }),
       );
     }
-    await sleep(Math.max(1_000, intervalMs - (Date.now() - startedAt)));
+    await sleep(Math.max(1_000, (role === "owner" ? ownerIntervalMs : intervalMs) - (Date.now() - startedAt)));
   }
 
   clearInterval(heartbeatTimer);
@@ -94,6 +118,12 @@ function shutdown() {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function workerRole(value: string | undefined): "customer" | "owner" | "all" {
+  if (value === "customer" || value === "owner") return value;
+  if (value && value !== "all") throw new Error("PRONTO_WORKER_ROLE must be customer, owner or all.");
+  return "all";
 }
 
 function positiveNumber(name: string, fallback: number): number {

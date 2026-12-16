@@ -24,7 +24,8 @@ export const toolSpecs = (tools: HarnessTool[]): ToolSpec[] => tools.map(tool =>
 /** The tenant is fixed by the session, never by the model: a mismatched user is refused before any call. */
 function assertTenant(ctx: HarnessContext) {
   if (!ctx.clientId) throw new HarnessToolError("A business is required.", 403);
-  if (ctx.user && (ctx.user.role !== "client" || ctx.user.clientId !== ctx.clientId))
+  // Operators act for any business (the ops MCP); each tool still checks its own permission.
+  if (ctx.user && ctx.user.role !== "operator" && (ctx.user.role !== "client" || ctx.user.clientId !== ctx.clientId))
     throw new HarnessToolError("This account cannot act for that business.", 403);
 }
 
