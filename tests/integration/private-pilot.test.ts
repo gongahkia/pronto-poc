@@ -89,6 +89,19 @@ suite("private tenant inference and reply controls", () => {
     // A single owner request larger than the owner share can never fit.
     await expect(reservePilotModelCall(client, 4500, "owner_work")).rejects.toMatchObject({ resetAt: null, purpose: "owner_work" });
   });
+  it("lets an operator change the allowance of a live workspace but not provision one with active channels", async () => {
+    const { encryptedChannelCredentialValues } = await import("@/lib/channels/credentials");
+    const encrypted = encryptedChannelCredentialValues({ accessToken: "fixture-only", appSecret: "fixture-only" });
+    for (const id of [client, other])
+      await query(`insert into channels(id,client_id,kind,name,status,settings,encrypted_credentials,credentials_encryption_nonce,credentials_encryption_tag)
+        values($1,$2,'instagram','Private fixture','active','{"privatePilot":true}',$3,$4,$5)`,
+        [randomUUID(), id, encrypted.encryptedCredentials, encrypted.nonce, encrypted.tag]);
+    await configurePrivatePilot(actor, { clientId: client, dailyCallLimit: 200, dailyTokenLimit: 150000 });
+    expect((await query("select daily_call_limit,daily_token_limit from private_pilot_settings where client_id=$1", [client])).rows[0])
+      .toMatchObject({ daily_call_limit: 200, daily_token_limit: "150000" });
+    await expect(configurePrivatePilot(actor, { clientId: other, dailyCallLimit: 10, dailyTokenLimit: 10000 }))
+      .rejects.toThrow("Pause existing customer channels");
+  });
   it("persists paused ingestion and suppresses queued/stale answers after resume without dispatch", async () => {
     await query("insert into channels(id,client_id,kind,name,status) values($1,$2,'instagram','Pilot','active')", [channel, client]);
     const inbound = await ingestInboundMessage({ channelId: channel, channelKind: "instagram", externalMessageId: "message", externalThreadId: "customer", customerHandle: "customer", text: "Hours?", raw: {} });

@@ -45,7 +45,11 @@ export async function configurePrivatePilot(actor: SessionUser, input: unknown, 
   const data = z.object({ clientId: z.uuid(), dailyCallLimit: z.number().int().min(1).max(10000),
     dailyTokenLimit: z.number().int().min(1000).max(100000000) }).parse(input);
   const save = async (db: Queryable) => {
-    const channels = await db.query("select id from channels where client_id=$1 and status='active'", [data.clientId]);
+    // Provisioning needs paused channels. Once a workspace is set up, an
+    // operator may still change its daily allowances while Instagram is live.
+    const existing = await db.query("select 1 from private_pilot_settings where client_id=$1", [data.clientId]);
+    const channels = existing.rowCount ? { rowCount: 0 }
+      : await db.query("select id from channels where client_id=$1 and status='active'", [data.clientId]);
     if (channels.rowCount) throw new Error("Pause existing customer channels before provisioning the private pilot.");
     await db.query(`insert into private_pilot_settings(client_id,daily_call_limit,daily_token_limit) values($1,$2,$3)
       on conflict(client_id) do update set daily_call_limit=$2,daily_token_limit=$3,updated_at=now()`, [data.clientId, data.dailyCallLimit, data.dailyTokenLimit]);
