@@ -224,7 +224,7 @@ export async function buildConversationLog(
     "",
     `Exported ${iso(new Date())} for the last ${input.days} days. ${count} conversations${truncated ? ` (the most recent ${MAX_CONVERSATIONS} only)` : ""}; up to ${MAX_MESSAGES_PER_CONVERSATION} recent messages each.`,
     "",
-    "Customer names, handles, emails and phone numbers are replaced with placeholders. Pronto is an AI assistant that answers a restaurant's Instagram messages from the owner's business rules and silently hands a conversation to the business team when the rules don't cover it, the rules conflict, or the owner's Do's and Don'ts say so. \"Pronto\" lines are AI replies; \"Business team\" lines are the owner's own replies. Costs are estimates in US dollars.",
+    "Customer names, handles, emails and phone numbers are replaced with placeholders. Pronto is an AI assistant that answers a restaurant's Instagram messages from the owner's business rules and silently hands a conversation to the business team when the rules don't cover it, the rules conflict, or a rule says to hand over. \"Pronto\" lines are AI replies; \"Business team\" lines are the owner's own replies. Costs are estimates in US dollars.",
     "",
     "## Summary",
     `- Conversations: ${count}`,

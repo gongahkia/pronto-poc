@@ -13,7 +13,7 @@ describe("agent registry", () => {
   it("lists the owner agent's tools, with every change as a confirm-first proposal", () => {
     const owner = agentTools("assistant");
     expect(owner.read).toEqual(expect.arrayContaining(["list_waiting", "get_conversation", "search_rules", "find_gaps"]));
-    expect(owner.write).toEqual(expect.arrayContaining(["add_rule", "add_dos_and_donts_line", "remove_rule"]));
+    expect(owner.write).toEqual(expect.arrayContaining(["add_rule", "remove_rule"]));
     const names = agentRegistry.flatMap(agent => [agent.name]);
     expect(new Set(names).size).toBe(names.length);
   });

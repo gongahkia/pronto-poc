@@ -554,7 +554,7 @@ async function runAgentTurn(input: AgentRunInput): Promise<AgentRunResult> {
     timeoutMs: agentTimeoutMs(),
     maxPromptTokens: agentMaxPromptTokens(),
     conversationalTurn,
-    escalationRules: selfserve?{selfServe:true,dosAndDonts:selfserve.settings.dos_and_donts}:config.escalation_rules,
+    escalationRules: selfserve?{selfServe:true}:config.escalation_rules,
     channelKind: input.channelKind,
     reservationContext: !!reservationContext,
   };

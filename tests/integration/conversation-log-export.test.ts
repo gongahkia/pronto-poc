@@ -56,7 +56,7 @@ dbDescribe("conversation log export", () => {
     expect(log.markdown).toContain("Pronto: Yes, we open at 10am on Mondays.");
     expect(log.markdown).toContain("Outcome: Pronto answered");
     expect(log.markdown).toContain("Outcome: Handed over; no team reply recorded");
-    expect(log.markdown).toContain("Handover reasons: Matches your Do’s and Don’ts 1");
+    expect(log.markdown).toContain("Handover reasons: Matches one of your business rules 1");
     expect(log.markdown).toContain("est. US$0.0012");
     expect(log.markdown).not.toMatch(/Jasmine|jas\.tan|91234567/);
     const audit = await getPool().query(

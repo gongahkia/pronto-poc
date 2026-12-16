@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { getPool } from "../../src/lib/db";
 import { encodeSession } from "../../src/lib/session-token";
-import { defaultDosAndDonts } from "../../src/lib/self-serve/catalog";
 import { verifyTestDatabase } from "../../scripts/test-db-safety";
 test.skip(
   process.env.PRONTO_SELF_SERVE_ENABLED !== "1",
@@ -28,7 +27,7 @@ test.beforeAll(async () => {
     [client, actor],
   );
   await db.query(
-    "insert into selfserve_settings(client_id,enabled,voice,dos_and_donts,alerts) values($1,true,$2,$3,$4)",
+    "insert into selfserve_settings(client_id,enabled,voice,alerts) values($1,true,$2,$3)",
     [
       client,
       {
@@ -41,7 +40,6 @@ test.beforeAll(async () => {
         ],
         custom_origin: "existing",
       },
-      defaultDosAndDonts,
       {
         whatsapp_enabled: false,
         email_enabled: false,
@@ -69,7 +67,7 @@ test.afterAll(async () => {
   await getPool().query("delete from clients where id=$1", [client]);
   await getPool().end();
 });
-test("shared persisted state, editable voice, Do’s and Don’ts, source errors and mobile layout", async ({
+test("shared persisted state, editable voice, source errors and mobile layout", async ({
   page,
   context,
 }) => {

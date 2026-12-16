@@ -247,7 +247,7 @@ export async function consoleBusiness(actor: SessionUser, clientId: string) {
     stages,
     channels: connections,
     invitations: invitations.rows,
-    // Open handovers say why, quoting the owner's Do's and Don'ts line (never the model's reasoning).
+    // Open handovers say why, quoting the owner's business rule (never the model's reasoning).
     conversations: conversations.rows.map(({ reason_code, reason_detail, ...row }) => ({
       ...row,
       handover: reason_code ? handoverWhy(reason_code, reason_detail) : null,

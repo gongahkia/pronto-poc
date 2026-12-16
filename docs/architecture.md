@@ -150,8 +150,8 @@ refuses any run that carries write tools without a signed-in owner. Call them
 
 | Agent | Where | Shape | Allowance |
 | --- | --- | --- | --- |
-| Pronto AI (owner chat) | `src/lib/pronto-ai/assistant.ts`, `tools.ts` | 7 read tools (incl. sources, Instagram status, its own change list), 10 proposed writes (rules, Do's and Don'ts, voice, sources, pause replies); confirmed changes record an undo, listed at `GET /api/pronto-ai/changes` and undone at `POST /api/pronto-ai/changes/:id/undo`; 4 steps, 2 lookups, 1 malformed retry | owner_work |
-| Self-serve triage | `src/lib/self-serve/triage-agent.ts` | structured: Do's and Don'ts line or conflict | joins the customer turn |
+| Pronto AI (owner chat) | `src/lib/pronto-ai/assistant.ts`, `tools.ts` | 7 read tools (incl. sources, Instagram status, its own change list), 8 proposed writes (rules, voice, sources, pause replies); confirmed changes record an undo, listed at `GET /api/pronto-ai/changes` and undone at `POST /api/pronto-ai/changes/:id/undo`; 4 steps, 2 lookups, 1 malformed retry | owner_work |
+| Self-serve triage | `src/lib/self-serve/triage-agent.ts` | structured: the business rule that says to hand over, or a conflict | joins the customer turn |
 | Owner configuration jobs | `selfServeModel` in `src/lib/self-serve/model.ts` | structured (rules, faithfulness, conflicts, voice) | owner_work |
 | Analytics synthesis | `src/lib/analytics/synthesis.ts` | structured, one call through `callModel`, usage tagged with the snapshot | owner_work |
 | Customer reply | `src/lib/agent/reply-agent.ts` | structured grounded decision, same wire format as the Groq adapter | joins the customer turn |

@@ -52,16 +52,16 @@ export const voicePresets = [
       "Use calm, patient and clear wording. Acknowledge concerns without guaranteeing medical, service or safety outcomes.",
   },
 ] as const;
-// Starting Do's and Don'ts for a new workspace. A question the business rules
-// do not cover, or two rules that disagree, always hands over silently; these
-// lines are the deliberate extras an owner can edit or remove.
-export const defaultDosAndDonts = [
-  "- Always hand over complaints and unhappy customers.",
-  "- Always hand over when a customer asks for the owner, a manager or a staff member.",
-  "- Always hand over refund requests, payment actions and deposit disputes.",
-  "- Always hand over serious allergy or food-safety questions.",
-].join("\n");
-export const DOS_AND_DONTS_MAX = 10000;
+// Starting business rules for a new workspace. A question the rules do not
+// cover, or two rules that disagree, always hands over silently; these are
+// ordinary rules the owner can edit or delete like any other.
+export const defaultHandoverRules = [
+  "Always hand over complaints and unhappy customers.",
+  "Always hand over when a customer asks for the owner, a manager or a staff member.",
+  "Always hand over refund requests, payment actions and deposit disputes.",
+  "Always hand over serious allergy or food-safety questions.",
+];
+export const DEFAULT_RULES_LABEL = "Handover rules";
 export type Industry = "restaurant" | "dental";
 export type PresetId = (typeof voicePresets)[number]["id"];
 export type Voice = {

@@ -28,7 +28,7 @@ export type RegisteredAgent = {
 
 export const agentRegistry: RegisteredAgent[] = [
   { side: "customer", name: triageAgent.name, purpose: triageAgent.purpose, tools: [],
-    job: "Decides whether a customer's message goes to the team, from the owner's Do's and Don'ts." },
+    job: "Decides whether a customer's message goes to the team, from the owner's business rules." },
   { side: "customer", name: REPLY_AGENT.name, purpose: REPLY_AGENT.purpose, tools: [],
     job: "Answers the customer from the business's rules and knowledge, then passes Pronto's grounding and guardrail checks." },
   { side: "owner", name: prontoAiAgent.name, purpose: prontoAiAgent.purpose, tools: prontoAiAgent.tools,

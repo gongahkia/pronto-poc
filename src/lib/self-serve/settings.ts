@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { transaction } from "@/lib/db";
 import { recordAuditLog } from "@/lib/audit";
-import { DOS_AND_DONTS_MAX } from "./catalog";
 import {
   lockSettings,
   checkRevision,
@@ -28,18 +27,7 @@ export async function updateSettings(
   return transaction(async (db) => {
     const current = await lockSettings(db, clientId);
     checkRevision(current, input.version);
-    if (input.dos_and_donts !== undefined) {
-      const text = z
-        .string()
-        .max(DOS_AND_DONTS_MAX)
-        .parse(input.dos_and_donts)
-        .replace(/\r\n?/g, "\n")
-        .trim();
-      await db.query(
-        "update selfserve_settings set dos_and_donts=$2 where client_id=$1",
-        [clientId, text],
-      );
-    } else if (input.owner_email_alerts !== undefined) {
+    if (input.owner_email_alerts !== undefined) {
       const enabled = z.boolean().parse(input.owner_email_alerts);
       await db.query(
         "update selfserve_settings set alerts=alerts||jsonb_build_object('owner_email_enabled',$2::boolean) where client_id=$1",
@@ -95,11 +83,9 @@ export async function updateSettings(
         action: "selfserve.settings_saved",
         targetType: "client",
         targetId: clientId,
-        metadata: input.dos_and_donts !== undefined
-          ? { section: "dos_and_donts" }
-          : input.owner_email_alerts !== undefined
-            ? { section: "owner_email_alerts", enabled: input.owner_email_alerts }
-            : { section: "alerts" },
+        metadata: input.owner_email_alerts !== undefined
+          ? { section: "owner_email_alerts", enabled: input.owner_email_alerts }
+          : { section: "alerts" },
       },
       db,
     );

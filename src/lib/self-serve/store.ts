@@ -6,7 +6,8 @@ import { sourceProgress } from "./progress";
 import { ownerAlertView } from "./alerts";
 import {
   voicePresets,
-  defaultDosAndDonts,
+  defaultHandoverRules,
+  DEFAULT_RULES_LABEL,
   type Voice,
   type Alerts,
   type Industry,
@@ -27,7 +28,6 @@ export type Settings = {
   version: string;
   rules_revision: string;
   voice: Voice;
-  dos_and_donts: string;
   alerts: Alerts;
 };
 export type Source = {
@@ -115,6 +115,31 @@ export async function queueJob(
     )
   ).rows[0].id;
 }
+/**
+ * Adds owner-worded rules as one ready text source, already checked, with no
+ * model call: each line is kept exactly as written. Used for a new
+ * workspace's starting rules.
+ */
+export async function addCheckedTextRules(
+  db: Queryable,
+  clientId: string,
+  label: string,
+  lines: string[],
+  topic: string | null = null,
+) {
+  if (!lines.length) return null;
+  const id = randomUUID(), text = lines.join("\n");
+  await db.query(
+    `insert into selfserve_sources(id,client_id,type,label,status,raw_text,extracted_text,segments) values($1,$2,'text',$3,'ready',$4,$4,$5)`,
+    [id, clientId, label, text, JSON.stringify([{ ref: "your text", text }])],
+  );
+  for (const [position, line] of lines.entries())
+    await db.query(
+      `insert into selfserve_rules(client_id,source_id,text,ref,topic,position,checked,evidence) values($1,$2,$3,'your text',$4,$5,true,$3)`,
+      [clientId, id, line, topic, position],
+    );
+  return id;
+}
 export async function initializeSelfServe(clientId: string, actorId: string, connection?: Queryable) {
   const save = async (db: Queryable) => {
     const client = (
@@ -144,12 +169,11 @@ export async function initializeSelfServe(clientId: string, actorId: string, con
         }
       : { mode: "preset", preset_id: "small", custom_notes: [] };
     await db.query(
-      `insert into selfserve_settings(client_id,industry,voice,dos_and_donts,alerts) values($1,$2,$3,$4,$5)`,
+      `insert into selfserve_settings(client_id,industry,voice,alerts) values($1,$2,$3,$4)`,
       [
         clientId,
         client.business_profile.industry === "dental" ? "dental" : "restaurant",
         profile,
-        defaultDosAndDonts,
         {
           whatsapp_enabled: false,
           email_enabled: false,
@@ -170,6 +194,7 @@ export async function initializeSelfServe(clientId: string, actorId: string, con
         [clientId],
       )
     ).rows;
+    await addCheckedTextRules(db, clientId, DEFAULT_RULES_LABEL, defaultHandoverRules, "handover");
     for (const source of sources) {
       const id = randomUUID();
       await db.query(

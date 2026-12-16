@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { SessionUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { hasStaffCapability, canViewBusinessConversation, type StaffCapability } from "@/lib/staff-permissions";
-import { voicePresets, DOS_AND_DONTS_MAX } from "@/lib/self-serve/catalog";
+import { voicePresets } from "@/lib/self-serve/catalog";
 import { getSettings, saveVoice, removeRule, removeSource, SelfServeError } from "@/lib/self-serve/store";
 import { addSource, retrySource, updateSettings } from "@/lib/self-serve/settings";
 import { ownerExternalAlertsEnabled } from "@/lib/self-serve/alerts";
@@ -21,8 +21,6 @@ import type { HarnessContext, HarnessTool, ReadTool, ToolPermission, WriteTool }
 export const readTools = ["list_waiting", "get_conversation", "search_rules", "find_gaps", "list_sources", "connection_status", "recent_changes"] as const;
 export const writeTools = [
   "add_rule",
-  "add_dos_and_donts_line",
-  "remove_dos_and_donts_line",
   "remove_rule",
   "set_brand_voice",
   "set_handover_emails",
@@ -168,11 +166,10 @@ async function workspace(clientId: string) {
   if (!settings) throw new SelfServeError("Set up your workspace first.", 409);
   return settings;
 }
-const bullet = (text: string) => text.replace(/^[-*•]\s*/, "");
 
 const addRule: WriteTool<{ text: string; label?: string | null }> = {
   name: "add_rule", kind: "write",
-  description: "Propose adding a business rule (the owner confirms).",
+  description: "Propose adding a business rule (the owner confirms). Rules can be facts and policies, or instructions such as \"Always hand over refund requests.\" or \"Never mention our sister outlet.\": when the owner wants to handle a kind of enquiry themselves, propose an \"Always hand over ...\" rule.",
   parameters: z.object({
     text: z.string().trim().min(3).max(2000).describe("The rule in the owner's words: one or a few short facts."),
     label: z.string().trim().min(1).max(120).nullable().optional().describe("A short source name."),
@@ -189,26 +186,6 @@ const addRule: WriteTool<{ text: string; label?: string | null }> = {
     });
     return { message: "Rule added. Pronto is checking it now; it will show as live in Business rules shortly.",
       undo: { tool: "remove_source", args: { id: sourceId }, summary: "Remove this added rule" } };
-  },
-};
-
-const addDosAndDontsLine: WriteTool<{ text: string }> = {
-  name: "add_dos_and_donts_line", kind: "write",
-  description: "Propose adding one Do's and Don'ts line (the owner confirms). When the owner wants to handle or be alerted about a kind of enquiry themselves, propose an \"Always hand over ...\" line: a matching message is handed to them and they get an alert quoting the line.",
-  parameters: z.object({
-    text: z.string().trim().min(3).max(300)
-      .describe("e.g. 'Always hand over refund requests.' or 'Never mention our sister outlet.'"),
-  }),
-  permission: capability("escalation.policy.manage"),
-  describe: async (_ctx, args) => `Add to Do’s and Don’ts: “${bullet(args.text)}”`,
-  async apply(ctx, args) {
-    const settings = await workspace(ctx.clientId);
-    const next = [settings.dos_and_donts.trim(), "- " + bullet(args.text)].filter(Boolean).join("\n");
-    if (next.length > DOS_AND_DONTS_MAX)
-      throw new SelfServeError("Your Do’s and Don’ts list is full. Remove a line first.");
-    await updateSettings(ctx.clientId, user(ctx).userId, { version: settings.version, dos_and_donts: next });
-    return { message: "Added to your Do’s and Don’ts.",
-      undo: { tool: "remove_dos_and_donts_line", args: { text: bullet(args.text) }, summary: "Remove this line again" } };
   },
 };
 
@@ -263,28 +240,6 @@ const setHandoverEmails: WriteTool<{ enabled: boolean }> = {
     const settings = await workspace(ctx.clientId);
     await updateSettings(ctx.clientId, user(ctx).userId, { version: settings.version, owner_email_alerts: args.enabled });
     return args.enabled ? "Handover emails are on." : "Handover emails are off.";
-  },
-};
-
-const removeDosAndDontsLine: WriteTool<{ text: string }> = {
-  name: "remove_dos_and_donts_line", kind: "write",
-  description: "Propose removing one Do's and Don'ts line, quoted exactly as it appears (the owner confirms).",
-  parameters: z.object({ text: z.string().trim().min(3).max(300).describe("The line's text, without the leading dash.") }),
-  permission: capability("escalation.policy.manage"),
-  async describe(ctx, args) {
-    const lines = (await workspace(ctx.clientId)).dos_and_donts.split("\n").map(line => bullet(line.trim()));
-    if (!lines.includes(bullet(args.text))) throw new HarnessToolError("That line is not in your Do’s and Don’ts.");
-    return `Remove from Do’s and Don’ts: “${bullet(args.text)}”`;
-  },
-  async apply(ctx, args) {
-    const settings = await workspace(ctx.clientId);
-    const lines = settings.dos_and_donts.split("\n");
-    const index = lines.findIndex(line => bullet(line.trim()) === bullet(args.text));
-    if (index < 0) throw new HarnessToolError("That line is not in your Do’s and Don’ts.");
-    lines.splice(index, 1);
-    await updateSettings(ctx.clientId, user(ctx).userId, { version: settings.version, dos_and_donts: lines.join("\n") });
-    return { message: "Removed from your Do’s and Don’ts.",
-      undo: { tool: "add_dos_and_donts_line", args: { text: bullet(args.text) }, summary: "Add this line back" } };
   },
 };
 
@@ -421,6 +376,6 @@ const recentChanges: ReadTool<Record<string, never>> = {
 
 export const prontoAiTools: HarnessTool[] = [
   listWaiting, getConversation, searchRules, findGaps, listSources, connectionStatus, recentChanges,
-  addRule, addDosAndDontsLine, removeDosAndDontsLine, removeRuleTool, setBrandVoice, setHandoverEmails,
+  addRule, removeRuleTool, setBrandVoice, setHandoverEmails,
   addSourceUrl, removeSourceTool, retrySourceTool, setRepliesPaused,
 ];

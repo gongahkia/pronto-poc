@@ -134,13 +134,13 @@ describe("owner handover alert content", () => {
     expect(reminder.text).toContain("Reminder: a customer on Cafe IG is still waiting for you (61 minutes so far).");
   });
 
-  it("says why: quotes the owner's matched Do's and Don'ts line, never the model's reasoning", () => {
+  it("says why: quotes the owner's matched business rule, never the model's reasoning", () => {
     const { text } = handoverAlertText({
       conversation_id: "conv-1", customer_handle: "jasmine.eats", channel_kind: "instagram", channel_name: "Cafe IG",
       reason_code: "selfserve_handover",
-      reason_detail: "Do's and Don'ts line 3 (- Always hand over bookings over 8 people.): MODEL REASONING CANARY",
+      reason_detail: "Business rule 3 (Always hand over bookings over 8 people.): MODEL REASONING CANARY",
     }, "owner_handover");
-    expect(text).toContain("Why: Matches your Do’s and Don’ts: “Always hand over bookings over 8 people.”");
+    expect(text).toContain("Why: Matches your business rule: “Always hand over bookings over 8 people.”");
     expect(text).not.toContain("CANARY");
     const other = handoverAlertText({ conversation_id: "conv-1", customer_handle: "x", channel_kind: "instagram",
       channel_name: "Cafe IG", reason_code: "human_handoff_requested", reason_detail: "raw detail" }, "owner_handover");

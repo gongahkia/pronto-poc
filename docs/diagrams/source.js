@@ -83,7 +83,7 @@ function customer() {
   d.box("n1", 80, 80, "Customer DM arrives\nsaved with an inbound job", C.blue, W);
   d.box("n2", 80, 230, "Worker claims the job\none at a time per chat,\nfair across businesses", C.orange, W);
   d.box("n3", 80, 380, "Is the owner already\nhandling this chat?", C.grey, W);
-  d.box("n4", 80, 530, "Triage agent\nDoes it match a line in\nthe owner's Do's and Don'ts?", C.green, W);
+  d.box("n4", 80, 530, "Triage agent\nDoes a business rule say\nto hand this over?", C.green, W);
   d.box("n5", 80, 680, "Find knowledge\nthis business's own rules\nand sources", C.grey, W);
   d.box("n6", 80, 830, "Reply agent\nanswer that cites\nthe business's sources", C.green, W);
   d.box("n7", 80, 980, "Checks\ncitations · facts match sources\nguardrails · self-check", C.grey, W);
@@ -112,7 +112,7 @@ function owner() {
   d.box("o3", 420, 390, "Harness loop (runAgent)\nup to 4 model steps\nbudget · allowance (owner work)\nusage metering", C.yellow, 360, 140);
   d.box("groq", 940, 410, "Groq\nopenai/gpt-oss-20b", C.grey, 260);
   d.box("read", 20, 640, "Read tools: run straight away\nlist_waiting · get_conversation\nsearch_rules · find_gaps\nlist_sources · connection_status\nrecent_changes", C.green, 340, 190);
-  d.box("write", 420, 640, "Change tools: become a proposal\nadd_rule · remove_rule\nadd / remove Do's and Don'ts line\nset_brand_voice\nadd / remove / retry source\nset_replies_paused", C.violet, 360, 220);
+  d.box("write", 420, 640, "Change tools: become a proposal\nadd_rule · remove_rule\n(rules can be facts or instructions)\nset_brand_voice\nadd / remove / retry source\nset_replies_paused", C.violet, 360, 220);
   d.box("answer", 860, 640, "Answer shown\nin the chat", C.blue, 280);
   d.box("confirm", 420, 940, "Owner presses Confirm\nnothing changes before this", C.blue, 360);
   d.box("apply", 420, 1090, "confirmProposal\nre-checks permission, applies,\nsaves an undo in the audit log", C.yellow, 360, 130);

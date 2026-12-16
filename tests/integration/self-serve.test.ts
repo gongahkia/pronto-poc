@@ -55,8 +55,9 @@ import {
   GET as configurationGet,
 } from "@/app/api/self-serve/[[...path]]/route";
 import { createEscalation } from "@/lib/agent/engine";
-import { selfServeTriage, dosAndDontsLines } from "@/lib/self-serve/runtime";
+import { selfServeTriage, triageRules } from "@/lib/self-serve/runtime";
 import { PilotModelAllowanceError } from "@/lib/private-pilot";
+import { defaultHandoverRules } from "@/lib/self-serve/catalog";
 const auth = vi.hoisted(() => ({
   user: null as import("@/lib/auth").SessionUser | null,
 }));
@@ -75,6 +76,7 @@ const dbDescribe =
   process.env.PRONTO_RUN_DB_TESTS === "1" ? describe : describe.skip;
 dbDescribe("self-serve configuration on owned PostgreSQL", () => {
   let client: string, actor: string, channel: string;
+  let startingRules: Array<{ text: string; checked: boolean; topic: string; label: string; status: string }>;
   beforeEach(async () => {
     vi.stubEnv("PRONTO_SELF_SERVE_ENABLED", "1");
     enterTenantContext({ role: "operator", clientId: null });
@@ -98,6 +100,16 @@ dbDescribe("self-serve configuration on owned PostgreSQL", () => {
       [channel, client],
     );
     await initializeSelfServe(client, actor);
+    // A new workspace starts with a few handover rules. Record them for the
+    // test that checks them, then start every other test from no rules.
+    startingRules = (
+      await getPool().query(
+        `select r.text,r.checked,r.topic,s.label,s.status from selfserve_rules r join selfserve_sources s on s.id=r.source_id
+         where r.client_id=$1 order by r.position`,
+        [client],
+      )
+    ).rows;
+    await getPool().query("delete from selfserve_sources where client_id=$1", [client]);
     auth.user = {
       userId: actor,
       clientId: client,
@@ -447,7 +459,12 @@ dbDescribe("self-serve configuration on owned PostgreSQL", () => {
     expect(state.conflicts).toHaveLength(0);
     expect(state.rules.every((r) => r.live)).toBe(true);
   });
-  it("rejects stale settings, oversized Do’s and Don’ts and unverified alert destinations", async () => {
+  it("starts a new workspace with checked handover rules the owner can edit like any other", async () => {
+    expect(startingRules.map((r) => r.text)).toEqual(defaultHandoverRules);
+    expect(startingRules.every((r) => r.checked && r.topic === "handover" && r.label === "Handover rules" && r.status === "ready")).toBe(true);
+    expect(model).not.toHaveBeenCalled();
+  });
+  it("rejects stale settings and unverified alert destinations", async () => {
     const initial = (await current()).settings!;
     await saveVoice(client, actor, {
       version: initial.version,
@@ -461,26 +478,18 @@ dbDescribe("self-serve configuration on owned PostgreSQL", () => {
         preset_id: "formal",
       }),
     ).rejects.toThrow(/changed/);
-    const settings = (await current()).settings!;
     await expect(
       updateSettings(client, actor, {
-        version: settings.version,
-        dos_and_donts: "x".repeat(10001),
-      }),
-    ).rejects.toThrow();
-    await updateSettings(client, actor, {
-      version: settings.version,
-      dos_and_donts: "- Always hand over wedding enquiries.\r\n",
-    });
-    expect((await current()).settings!.dos_and_donts).toBe(
-      "- Always hand over wedding enquiries.",
-    );
-    await expect(
-      updateSettings(client, actor, {
-        version: settings.version,
-        dos_and_donts: "- Stale edit.",
+        version: initial.version,
+        owner_email_alerts: true,
       }),
     ).rejects.toThrow(/changed/);
+    await expect(
+      updateSettings(client, actor, {
+        version: (await current()).settings!.version,
+        dos_and_donts: "- Always hand over wedding enquiries.",
+      }),
+    ).rejects.toThrow(/Choose settings/);
     await expect(
       updateSettings(client, actor, {
         version: (await current()).settings!.version,
@@ -493,29 +502,43 @@ dbDescribe("self-serve configuration on owned PostgreSQL", () => {
       }),
     ).rejects.toThrow(/verify/);
   });
-  it("hands over by Do’s and Don’ts line and skips the model when there is nothing to match", async () => {
-    await getPool().query("update selfserve_settings set enabled=true,dos_and_donts='' where client_id=$1", [client]);
+  it("hands over by business rule and skips the model when there are no rules", async () => {
+    await getPool().query("update selfserve_settings set enabled=true where client_id=$1", [client]);
     expect(await selfServeTriage(client, "Do you cater weddings?", [])).toBeNull();
     expect(model.mock.calls.filter((call) => call[1] === "triage")).toHaveLength(0);
-    await getPool().query(
-      "update selfserve_settings set dos_and_donts=$2 where client_id=$1",
-      [client, "- Never mention our sister outlet.\n- Always hand over wedding enquiries."],
-    );
+    const { addCheckedTextRules } = await import("@/lib/self-serve/store");
+    await addCheckedTextRules(getPool(), client, "Fixture rules", [
+      "We open Tuesday to Sunday, 10am to 10pm.",
+      "Never mention our sister outlet.",
+      "Always hand over wedding enquiries.",
+    ]);
     model.mockImplementationOnce(async (_client, purpose, _instructions, data) => {
       expect(purpose).toBe("triage");
-      expect(data.dosAndDonts).toEqual([
-        { line: 1, text: "Never mention our sister outlet." },
-        { line: 2, text: "Always hand over wedding enquiries." },
+      expect(data.businessRules).toEqual([
+        { number: 1, text: "We open Tuesday to Sunday, 10am to 10pm." },
+        { number: 2, text: "Never mention our sister outlet." },
+        { number: 3, text: "Always hand over wedding enquiries." },
       ]);
-      return { model: "canned-test", value: { match: 2, reason: "Wedding catering." } };
+      return { model: "canned-test", value: { match: "3", reason: "Wedding catering." } };
     });
     expect(await selfServeTriage(client, "Do you cater weddings?", [])).toMatchObject({
       reasonCode: "selfserve_handover",
-      reasonDetail: expect.stringContaining("line 2"),
+      reasonDetail: expect.stringMatching(/^Business rule 3 \(Always hand over wedding enquiries\.\): /),
     });
-    model.mockImplementationOnce(async () => ({ model: "canned-test", value: { match: 9, reason: "?" } }));
+    model.mockImplementationOnce(async () => ({ model: "canned-test", value: { match: "9", reason: "?" } }));
     await expect(selfServeTriage(client, "Hello", [])).rejects.toThrow(/Invalid handover/);
-    expect(dosAndDontsLines("1. One\n\n* Two\n•  Three")).toEqual(["One", "Two", "Three"]);
+  });
+  it("sends triage the rules most relevant to the message when there are too many to send", async () => {
+    await getPool().query("update selfserve_settings set enabled=true where client_id=$1", [client]);
+    const { addCheckedTextRules } = await import("@/lib/self-serve/store");
+    const filler = Array.from({ length: 60 }, (_, i) => `Dish ${i} is a set lunch item served with rice and a drink, ${"x".repeat(120)}.`);
+    await addCheckedTextRules(getPool(), client, "Menu", filler);
+    await addCheckedTextRules(getPool(), client, "Handover", ["Always hand over wedding enquiries."]);
+    const config = (await runtimeConfig(client))!;
+    const picked = await triageRules(client, config.rules, "wedding enquiries");
+    expect(picked.reduce((n, r) => n + r.content.length, 0)).toBeLessThanOrEqual(8000);
+    expect(picked[0].content).toBe("Always hand over wedding enquiries.");
+    expect(picked.length).toBeLessThan(config.rules.length);
   });
   it("keeps custom notes while switching presets and validates the private voice session", async () => {
     let state = await current();

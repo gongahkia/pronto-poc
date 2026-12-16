@@ -95,12 +95,25 @@ export function runtimeVoice(config: Runtime) {
     examples: [],
   };
 }
-/** The non-empty lines of an owner's Do's and Don'ts document. */
-export function dosAndDontsLines(text: string) {
-  return text
-    .split("\n")
-    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim())
-    .filter(Boolean);
+// The most rule text triage reads per message. Past this, the rules most
+// relevant to the message go first and the rest wait for the reply step.
+const TRIAGE_RULE_CHARACTERS = 8000;
+
+/** The business rules triage reads for one message, most relevant first. */
+export async function triageRules(clientId: string, rules: KnowledgeChunk[], message: string) {
+  const total = rules.reduce((n, r) => n + r.content.length, 0);
+  if (total <= TRIAGE_RULE_CHARACTERS) return rules;
+  const ranked = await selfServeKnowledge(clientId, message, 20).catch(() => []);
+  const order = [...(ranked ?? []).map((r) => r.id), ...rules.map((r) => r.id)];
+  const picked: KnowledgeChunk[] = [];
+  let used = 0;
+  for (const id of new Set(order)) {
+    const rule = rules.find((r) => r.id === id)!;
+    if (used + rule.content.length > TRIAGE_RULE_CHARACTERS) continue;
+    picked.push(rule);
+    used += rule.content.length;
+  }
+  return picked;
 }
 export async function selfServeTriage(
   clientId: string,
@@ -109,20 +122,20 @@ export async function selfServeTriage(
 ) {
   const config = await runtimeConfig(clientId);
   if (!config) return null;
-  const lines = dosAndDontsLines(config.settings.dos_and_donts ?? "");
+  const rules = await triageRules(clientId, config.rules, message);
   // Nothing to match: skip the model call. Uncovered questions still hand
   // over later, when the reply step finds no supporting rule.
-  if (!lines.length && !config.conflicts.length) return null;
+  if (!rules.length && !config.conflicts.length) return null;
   // Loaded lazily: the harness imports the provider adapters, which import this module.
   const [{ runStructuredAgent }, { triageAgent, readTriageMatch }] = await Promise.all([import("@/lib/harness/run"), import("./triage-agent")]);
   const output = await runStructuredAgent(triageAgent, { clientId }, {
     message,
     history,
-    dosAndDonts: lines.map((text, index) => ({ line: index + 1, text })),
+    businessRules: rules.map((rule, index) => ({ number: index + 1, text: rule.content })),
     conflictedTopics: config.conflicts,
   });
   // The harness returns a schema-valid value; these checks keep the answer
-  // inside the owner's actual lines and conflicts.
+  // inside the owner's actual rules and conflicts.
   const match = readTriageMatch(output.value.match);
   if (match === undefined) throw new Error("Invalid handover classification.");
   if (match === null) return null;
@@ -134,10 +147,10 @@ export async function selfServeTriage(
       reasonDetail: `Unresolved rules: ${output.value.reason}`,
     };
   }
-  const line = lines[match - 1];
-  if (!line) throw new Error("Invalid handover classification.");
+  const rule = rules[match - 1];
+  if (!rule) throw new Error("Invalid handover classification.");
   return {
     reasonCode: "selfserve_handover",
-    reasonDetail: `Do's and Don'ts line ${match} (${line.slice(0, 160)}): ${output.value.reason}`,
+    reasonDetail: `Business rule ${match} (${rule.content.slice(0, 160)}): ${output.value.reason}`,
   };
 }

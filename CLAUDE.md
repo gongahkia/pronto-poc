@@ -18,7 +18,7 @@ Every other doc is listed in [docs/README.md](docs/README.md).
 
 - Next.js 16 App Router and React 19. **This Next.js has breaking changes from
   older versions:** read `node_modules/next/dist/docs/` before writing Next code.
-- PostgreSQL (Neon when hosted), plain `pg`, no ORM. Migrations are in `db/migrations/` (now up to 080).
+- PostgreSQL (Neon when hosted), plain `pg`, no ORM. Migrations are in `db/migrations/` (now up to 082).
 - One Node worker (`pnpm worker`) runs on the same code and database. There's no Redis or queue service.
 - AI: Groq `openai/gpt-oss-20b` (free tier) for everything hosted.
 - Hosting: Render Free. Staging is https://pronto-staging.onrender.com (branch
@@ -30,7 +30,7 @@ Every other doc is listed in [docs/README.md](docs/README.md).
 | Agent | Talks to | Does | Code |
 | --- | --- | --- | --- |
 | **Customer agent** | the business's customers on Instagram | Triage (hand over or not), then reply from the business's knowledge. Read-only; it can never change setup. | `src/lib/self-serve/triage-agent.ts`, `src/lib/agent/reply-agent.ts`, `src/lib/agent/engine.ts` |
-| **Owner agent** (Pronto AI) | the owner and staff, in the business site | Answers questions about their account and proposes changes (rules, Do's and Don'ts, voice, sources, pausing replies). Nothing changes until the owner presses Confirm. Every change can be listed and undone. | `src/lib/pronto-ai/` |
+| **Owner agent** (Pronto AI) | the owner and staff, in the business site | Answers questions about their account and proposes changes (business rules, voice, sources, pausing replies). Nothing changes until the owner presses Confirm. Every change can be listed and undone. | `src/lib/pronto-ai/` |
 
 Both run on one **agent harness** in `src/lib/harness/`. Every model call goes
 through it, and it handles the turn budget, usage metering, the daily

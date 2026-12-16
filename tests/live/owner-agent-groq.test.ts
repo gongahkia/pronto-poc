@@ -21,9 +21,9 @@ const owner = { userId: "00000000-0000-4000-8000-0000000000f1", role: "client", 
   email: "owner@synthetic-kopitiam.test", name: "Synthetic owner" } as unknown as SessionUser;
 const waiting = [
   { id: "00000000-0000-4000-8000-0000000000c1", last_message_at: new Date(), body: "Can I get a refund for yesterday's order?",
-    reason_code: "dos_and_donts", reason_detail: "Do's and Don'ts line 1 (Always hand over refund requests.): refund" },
+    reason_code: "selfserve_handover", reason_detail: "Business rule 1 (Always hand over refund requests.): refund" },
   { id: "00000000-0000-4000-8000-0000000000c2", last_message_at: new Date(), body: "Table for 12 on Saturday?",
-    reason_code: "dos_and_donts", reason_detail: "Do's and Don'ts line 2 (Always hand over bookings over 8 people.): group of 12" },
+    reason_code: "selfserve_handover", reason_detail: "Business rule 2 (Always hand over bookings over 8 people.): group of 12" },
 ];
 const rules = [
   { id: "00000000-0000-4000-8000-0000000000a1", text: "We open Tuesday to Sunday, 10am to 10pm.", source: "Opening hours", checked: true },

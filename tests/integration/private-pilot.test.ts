@@ -130,7 +130,8 @@ suite("private tenant inference and reply controls", () => {
     expect(a?.every(r => r.client_id === client)).toBe(true); expect(b?.every(r => r.client_id === other)).toBe(true);
     const { buildClientOffboardingExport } = await import("@/lib/offboarding");
     const exported = await buildClientOffboardingExport(client);
-    expect(exported.privatePilot?.businessRules).toHaveLength(1);
+    // The hours rule plus the workspace's four starting handover rules.
+    expect(exported.privatePilot?.businessRules).toHaveLength(5);
     expect(JSON.stringify(exported.privatePilot)).toContain("Opening hours are 10 am to 6 pm.");
     expect(JSON.stringify(exported)).not.toContain("Opening hours are 2 pm to 11 pm.");
     expect(JSON.stringify(exported.privatePilot)).not.toContain("transient_file");

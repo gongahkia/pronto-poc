@@ -19,7 +19,7 @@ export const userGuide: GuideSection[] = [
     href: "/client/home",
     linkLabel: "Open Home",
     keywords: ["pronto", "how it works", "start", "overview", "ai", "assistant", "instagram"],
-    body: `Pronto answers your customers' Instagram messages for you, using only what your business rules say and in your brand voice. When a question isn't covered by your rules, when two rules disagree, or when your Do's and Don'ts say so, Pronto stops and quietly hands the conversation to you. The customer isn't told; you reply in Instagram as usual. Home shows what Pronto knows, how it sounds, and anything that needs your attention.`,
+    body: `Pronto answers your customers' Instagram messages for you, using only what your business rules say and in your brand voice. When a question isn't covered by your rules, when two rules disagree, or when a rule says to hand over, Pronto stops and quietly hands the conversation to you. The customer isn't told; you reply in Instagram as usual. Home shows what Pronto knows, how it sounds, and anything that needs your attention.`,
   },
   {
     id: "add-business-rules",
@@ -54,12 +54,12 @@ export const userGuide: GuideSection[] = [
     body: `When two rules disagree (for example "open every day" and "closed Mondays"), Pronto marks both for review and hands over any question about that topic instead of guessing. In Business rules, filter to conflicts, then edit or remove one of the rules, or keep both if they don't really disagree.`,
   },
   {
-    id: "dos-and-donts",
-    title: "Do's and Don'ts: what Pronto must always hand over or never say",
-    href: "/client/rules#ss-dos-and-donts",
-    linkLabel: "Open Do's and Don'ts",
-    keywords: ["handover", "hand over", "hand off", "stop", "don't answer", "never", "always", "refund", "complaint", "allergy", "wedding", "event", "group", "escalate", "dos", "donts", "situation"],
-    body: `Do's and Don'ts is a short list at the bottom of Business rules, one line per instruction. Use "Always hand over ..." lines for anything you want to handle yourself, such as refunds, complaints, allergies, weddings or bookings above a group size. Use "Never ..." lines for things Pronto must not say, such as "Never mention our sister outlet." Questions your rules don't cover already hand over automatically, so you don't need a line for those. Example: to stop Pronto answering refund questions, add "- Always hand over refund requests; our team handles refunds."`,
+    id: "handover-rules",
+    title: "Rules that tell Pronto to hand over or never say something",
+    href: "/client/rules",
+    linkLabel: "Open Business rules",
+    keywords: ["handover", "hand over", "hand off", "stop", "don't answer", "never", "always", "refund", "complaint", "allergy", "wedding", "event", "group", "escalate", "dos", "donts", "do's and don'ts", "situation"],
+    body: `Business rules can be instructions as well as facts. Add an "Always hand over ..." rule for anything you want to handle yourself, such as refunds, complaints, allergies, weddings or bookings above a group size. Add a "Never ..." rule for things Pronto must not say, such as "Never mention our sister outlet." Add them like any other rule, by typing them or in a file you upload. New businesses start with a few handover rules you can edit or delete. Questions your rules don't cover already hand over automatically, so you don't need a rule for those. Example: to stop Pronto answering refund questions, add "Always hand over refund requests; our team handles refunds."`,
   },
   {
     id: "handover-replies",
@@ -75,7 +75,7 @@ export const userGuide: GuideSection[] = [
     href: "/client/conversations",
     linkLabel: "Open Conversations",
     keywords: ["conversation", "chat", "history", "transcript", "thread", "message", "what did pronto say", "review", "decision"],
-    body: `Conversations lists your customer chats from connected accounts. Open one to read its messages, see why Pronto handed it over, and check which rules a reply used. If you don't like a reply, copy the conversation link and ask Pronto AI for help; it can suggest the rule or Do's and Don'ts line that would fix it.`,
+    body: `Conversations lists your customer chats from connected accounts. Open one to read its messages, see why Pronto handed it over, and check which rules a reply used. If you don't like a reply, copy the conversation link and ask Pronto AI for help; it can suggest the business rule that would fix it.`,
   },
   {
     id: "brand-voice",
@@ -91,7 +91,7 @@ export const userGuide: GuideSection[] = [
     href: "/client/setup",
     linkLabel: "Open setup",
     keywords: ["connect", "instagram", "account", "setup", "start", "go live", "activate", "link", "meta"],
-    body: `Set up Pronto connects your Instagram professional account, asks you to review your business rules, Do's and Don'ts and brand voice, and lets you choose when replies start. Your Pronto contact completes the final activation. Settings shows whether Instagram is connected and whether customer replies are on.`,
+    body: `Set up Pronto connects your Instagram professional account, asks you to review your business rules and brand voice, and lets you choose when replies start. Your Pronto contact completes the final activation. Settings shows whether Instagram is connected and whether customer replies are on.`,
   },
   {
     id: "pause-replies",
@@ -99,7 +99,7 @@ export const userGuide: GuideSection[] = [
     href: "/client/settings",
     linkLabel: "Open Settings",
     keywords: ["pause", "stop", "turn off", "disable", "holiday", "off"],
-    body: `To stop all automatic replies, ask your Pronto contact to pause your workspace; Settings shows whether replies are on. To stop Pronto on one topic only, add an "Always hand over ..." line to Do's and Don'ts instead.`,
+    body: `To stop all automatic replies, ask your Pronto contact to pause your workspace; Settings shows whether replies are on. To stop Pronto on one topic only, add an "Always hand over ..." business rule instead.`,
   },
   {
     id: "usage",

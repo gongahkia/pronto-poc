@@ -22,7 +22,7 @@ from both agents, goes through the **agent harness** to Groq.
 ![Customer agent flow](docs/diagrams/customer-agent.svg)
 
 The customer agent never changes a business's setup. When it shouldn't reply,
-because the owner is already in the chat, a Do's and Don'ts line matches, the
+because the owner is already in the chat, a business rule says to hand over, the
 knowledge doesn't cover the question, or a check fails, the chat is handed over
 silently. It then waits in Conversations with the reason why.
 
