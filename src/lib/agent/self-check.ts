@@ -69,6 +69,25 @@ const forbiddenMutationPatterns = [
   /(?:உங்கள்|உங்களுக்கு)[^.!?\n]{0,30}?முன்பதிவு\s*(?:வெற்றிகரமாக\s*)?(?:முடிந்தது|வெற்றி)/,
 ];
 
+// Freebies, discounts and compensation. Pronto may mention one only when a
+// cited business rule offers it: brand voice notes and examples can't create
+// offers. Matched per wording, so a rule about a discount doesn't authorise
+// a reply saying the next round is on us.
+export const OFFER_PATTERN =
+  /\bon\s+(?:us|the\s+house)\b|(?<!-)\bfree\s+of\s+charge\b|\bfor\s+free\b|(?<!-)\bfree\s+(?:dessert|drink|coffee|meal|round|item|dish|cake|top-?up)s?\b|\bcomplimentary\b|\bdiscount(?:ed|s)?\b|\bvouchers?\b|\bcompensat(?:e|ion|ing)\b|\bmake\s+it\s+up\s+to\s+you\b/gi;
+
+/** An offer in the answer that no cited source makes; negated mentions ("we can't offer a discount") pass. */
+export function unsupportedOffer(answer: string, sources: string[]): string | null {
+  const sourceText = sources.join("\n").toLowerCase();
+  for (const match of answer.matchAll(OFFER_PATTERN)) {
+    const before = answer.slice(Math.max(0, match.index! - 40), match.index);
+    if (/(?<!\boh\s)\b(?:cannot|can['’]?t|do not|don['’]t|does not|doesn['’]t|no|not|never|unable to|won['’]?t)\b[^.!?\n]*$/i.test(before)) continue;
+    const word = match[0].toLowerCase().replace(/\s+/g, " ").replace(/^(compensat|discount|voucher).*/, "$1");
+    if (!sourceText.includes(word)) return match[0];
+  }
+  return null;
+}
+
 const stopwords = new Set([
   "about",
   "after",
@@ -140,6 +159,9 @@ export function evaluatePostGenerationSelfCheck(input: {
       "The answer appears to promise a booking, refund, payment, order change, or other system mutation.",
     );
   }
+
+  const offer = unsupportedOffer(input.decision.answer, citedChunks.map((chunk) => chunk.content));
+  if (offer) return failed("post_check_unsupported_offer", `The answer offers "${offer}", which no cited business rule offers.`);
 
   if (input.clarificationContext && input.requireQuestion !== false && !/[?？]/.test(input.decision.answer)) {
     return failed("post_check_missing_question", "The handoff intake did not ask a clarification question.");

@@ -13,6 +13,7 @@ New here? Start with [CLAUDE.md](../CLAUDE.md), then the diagrams in the
 - [Private pilot operations](ops/private-instagram-pilot.md) and [pilot scope](product/private-instagram-pilot.md)
 - [Admin console](ops/pilot-admin-console.md) and [operator CLI](ops/operator-cli.md)
 - [Sleeping free runtime](ops/private-pilot-free-runtime.md) and [staging env checklist](setup/staging-env.md)
+- [Groq free-tier limits](ops/groq-free-tier.md): 100 requests a day, shared by staging and local live runs
 - [Team board](../board/README.md) (a separate app in `board/`) and [connecting Claude to the Pronto admin](ops/connect-claude-to-pronto-admin.md)
 - [Incident response](ops/incident-response.md) and [postmortem template](ops/postmortem-template.md)
 
