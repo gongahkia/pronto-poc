@@ -218,7 +218,23 @@ through the agent harness:
 - **Owner agent, Pronto AI** (4): proposes a rule, looks up who is waiting,
   refuses to change anything without Confirm, proposes pausing replies.
 
+- **Brand voice** (`tests/live/brand-voice-groq.test.ts`): three fictional
+  businesses with clearly different voices (formal fine dining, a Singlish
+  kopitiam, a bubbly café, in `evals/brand-voice-cases.ts`). Their sample
+  owner replies go through the real voice-notes prompt; the reply agent then
+  answers the same four questions for each. It checks that the notes copy no
+  names, prices or promises from the samples; facts and routing; offers no
+  rule makes; complaint tone; and model-free style measures
+  (`src/lib/evals/voice-measures.ts`). Tone itself is graded by a reviewer,
+  not another model call: the report in `output/brand-voice/` (ignored) puts
+  every reply side by side with a rubric, and Claude Code in your session (or
+  a person) grades it. Run it alone with
+  `pnpm test:live tests/live/brand-voice-groq.test.ts` (about 4 minutes).
+
 It needs only `GROQ_API_KEY` in `.env.local` (nothing else from that file is
 loaded). There is no database: every query is faked, so nothing is written
-anywhere. It pauses between calls to stay under Groq's free-tier per-minute
-limit, so a run takes about 5 minutes. Without a key the checks are skipped.
+anywhere except the brand-voice report. It pauses between calls to stay under
+Groq's free-tier per-minute limit, so a full run takes about 8 minutes. Without
+a key the checks are skipped. Never put a hosted environment's whole env file
+in `.env.local`: copy only the Groq key line. With staging's key, live runs
+spend staging's 100 Groq requests a day: see [Groq free-tier limits](../ops/groq-free-tier.md).

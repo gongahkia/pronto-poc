@@ -22,7 +22,9 @@ Every other doc is listed in [docs/README.md](docs/README.md).
 - Two Node workers run on the same code and database: `PRONTO_WORKER_ROLE=customer`
   (customer messages and replies) and `owner` (rule checking, uploads, gap finding).
   `pnpm worker` alone runs both roles in one process. There's no Redis or queue service.
-- AI: Groq `openai/gpt-oss-20b` (free tier) for everything hosted.
+- AI: Groq `openai/gpt-oss-20b` (free tier) for everything hosted. The free tier allows
+  only 100 requests a day per Groq account, shared by staging and local live runs:
+  see [docs/ops/groq-free-tier.md](docs/ops/groq-free-tier.md).
 - Hosting: Render Free. Staging is https://pronto-staging.onrender.com (branch
   `feat/pilot-admin-console`, deployed by hand). Production is not live yet.
 - Tests: Vitest (`tests/unit`, `tests/integration`), Playwright (`tests/e2e`).

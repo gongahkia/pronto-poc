@@ -14,12 +14,16 @@ import {
   previewSchema,
 } from "./model";
 import { updateJob, cancel, assertJobLease, type Job } from "./jobs";
+import { OFFER_PATTERN } from "@/lib/agent/self-check";
 import {
   openFile,
   extractFile,
   extractChatArchive,
   type PrivateFile,
 } from "./files";
+/** How the owner's sample replies become editable voice notes. Exported for the brand-voice evals. */
+export const VOICE_NOTES_INSTRUCTIONS =
+  "Describe only OBSERVABLE writing style in the business-side samples. Output 3–8 short, specific, editable notes, each written as an instruction for new replies (for example: Use lowercase and Singlish particles such as lah and hor.). Cover what the samples support: length, greetings and sign-offs (as options, not something to use in every reply), casing, emoji, punctuation, signature words, slang or local particles, and how the tone changes for complaints or bad news. You may name single signature words, such as a greeting word, exclamation or particle (for example: Yay, lah), but never quote longer phrases or sentences from the samples. Do not infer unsupported traits; when the samples never use something, such as emoji or slang, say not to use it. Never describe or turn into instructions anything the samples say about prices, fees, policies, bookings, offers, discounts, freebies, compensation or other promises. No person names, numbers, contact information or medical/customer details. Do not manufacture a voice when evidence is insufficient.";
 type Reply = { round: number; customer_message: string; owner_reply: string };
 export type VoiceSession = {
   id: string;
@@ -295,6 +299,27 @@ export async function discardVoice(
     [clientId, id, actorId],
   );
 }
+/**
+ * Turns the owner's sample replies into editable voice notes. The guided
+ * conversation's sample customer name never reaches the model or the notes;
+ * uploads were already redacted at review. Also used by the brand-voice evals.
+ */
+export async function draftVoiceNotes(clientId: string, industry: Industry, samples: string[]) {
+  const names = [scenarios[industry].customer];
+  const output = await selfServeModel(
+    clientId,
+    "voice",
+    VOICE_NOTES_INSTRUCTIONS,
+    { industry, samples: samples.map((sample) => redactSamples(sample, names)) },
+    notesSchema,
+  );
+  // The model doesn't always keep offers and prices out of the notes, and a
+  // note like "offer compensation" would reach every customer reply.
+  const notes = output.value.notes
+    .map((note) => redactSamples(note, names))
+    .filter((note) => !/[$€£]|\bS\$/.test(note) && !note.match(OFFER_PATTERN));
+  return { notes, model: output.model };
+}
 export async function processVoiceJob(job: Job) {
   if (job.kind === "preview") {
     const settings = await getSettings(job.client_id);
@@ -383,18 +408,12 @@ export async function processVoiceJob(job: Job) {
     });
     return;
   }
-  const messages =
+  const samples =
     session.method === "conversation"
       ? session.replies.map((r) => r.owner_reply)
       : [session.review_text ?? ""];
-  const output = await selfServeModel(
-    job.client_id,
-    "voice",
-    "Describe only OBSERVABLE writing style in the business-side samples. Output 3–8 short, specific, editable notes covering supported evidence for length, greetings, casing, emoji, punctuation, local shorthand and complaint tone. Do not infer unsupported traits; never turn sample policies, prices, booking actions or customer facts into instructions. No person names, numbers, contact information, medical/customer details or quotes from private conversations. Do not manufacture a voice when evidence is insufficient.",
-    { industry: session.industry, samples: messages },
-    notesSchema,
-  );
-  const cleaned = output.value.notes.map((note) => redactSamples(note));
+  const output = await draftVoiceNotes(job.client_id, session.industry, samples);
+  const cleaned = output.notes;
   await transaction(async (db) => {
     await lockSettings(db, job.client_id);
     await assertJobLease(db, job);
