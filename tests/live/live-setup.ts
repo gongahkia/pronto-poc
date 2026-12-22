@@ -25,11 +25,33 @@ export function fakeDatabase(route: (sql: string, params: unknown[]) => unknown[
   const writes: string[] = [];
   const impl = async (sql: string, params: unknown[] = []) => {
     // Business data writes only; the harness's own usage metering is expected.
-    if (/^\s*(insert|update|delete)\b/i.test(sql) && !/agent_usage_events|usage_events|provider_cooldowns/i.test(sql))
+    if (/^\s*(insert|update|delete)\b/i.test(sql) && !/agent_usage_events|usage_events|provider_cooldowns|provider_account_limits/i.test(sql))
       writes.push(sql.trim().split(/\s+/).slice(0, 3).join(" "));
     if (/shobj_description/i.test(sql)) return { rows: [{ safe: true }] };
     if (/from agent_configs/i.test(sql)) return { rows: [{ response_provider: "groq", response_model: "openai/gpt-oss-20b" }] };
     return { rows: route(sql, params) ?? [] };
   };
   return { impl, writes };
+}
+
+/**
+ * Groq's free tier often answers 429 between calls, and now and then rejects
+ * its own JSON. The product retries these as durable jobs; the eval waits and
+ * tries again (up to 3 attempts) so one busy minute doesn't fail the run.
+ */
+export async function retrying<T>(call: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await call();
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (attempt >= 3 || (code !== "rate_limited" && code !== "malformed_response")) throw error;
+      const after = Number((error as { retryAfterSeconds?: number }).retryAfterSeconds ?? 0);
+      // A long wait means the free tier's daily or per-hour allowance is used up:
+      // stop rather than sit past the test timeout.
+      if (after > 60) throw new Error(`Groq's free-tier allowance is used up; try again in about ${Math.ceil(after / 60)} minutes.`);
+      console.info(`[live] ${code}, retrying (attempt ${attempt + 1})`);
+      await pause(Math.max(after * 1000, 15_000));
+    }
+  }
 }

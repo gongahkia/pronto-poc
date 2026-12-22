@@ -218,6 +218,12 @@ through the agent harness:
 - **Owner agent, Pronto AI** (4): proposes a rule, looks up who is waiting,
   refuses to change anything without Confirm, proposes pausing replies.
 
+- **Triage** (`tests/live/triage-groq.test.ts`): 15 messages from
+  `evals/triage-cases.ts` that should or shouldn't reach a person, including
+  near misses, Singlish and Chinese.
+- **Preset voices** (`tests/live/voice-presets-groq.test.ts`): the six voices
+  owners can pick, each answering one question and one complaint. The report
+  goes next to the brand-voice ones, for a reviewer to grade.
 - **Brand voice** (`tests/live/brand-voice-groq.test.ts`): three fictional
   businesses with clearly different voices (formal fine dining, a Singlish
   kopitiam, a bubbly café, in `evals/brand-voice-cases.ts`). Their sample

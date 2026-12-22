@@ -51,6 +51,14 @@ const normal = () => ({
   errors: [],
 });
 describe("lean admin dashboard", () => {
+  it("warns when the shared AI requests run low", async () => {
+    mocks.operations.mockResolvedValue({ ...normal(), aiAccounts: [{ provider: "groq", model: "fixture", limit: 100, remaining: 20,
+      observedAt: new Date(), blockedUntil: null, fresh: true, state: "low", keptForCustomers: 30 }] });
+    mocks.work.mockResolvedValue([]);
+    render(await AdminPage({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByText("AI requests running low")).toBeTruthy();
+    expect(screen.getByText(/20 of 100/)).toBeTruthy();
+  });
   it("has no attention card or creation/team navigation when healthy", async () => {
     mocks.operations.mockResolvedValue(normal());
     mocks.work.mockResolvedValue([]);

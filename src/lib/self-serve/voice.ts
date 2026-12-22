@@ -22,8 +22,9 @@ import {
   type PrivateFile,
 } from "./files";
 /** How the owner's sample replies become editable voice notes. Exported for the brand-voice evals. */
+const NOT_STYLE = /\b(?:pric(?:e|es|ing)|fees?|polic(?:y|ies))\b|\b(?:from|in) the samples\b/i;
 export const VOICE_NOTES_INSTRUCTIONS =
-  "Describe only OBSERVABLE writing style in the business-side samples. Output 3–8 short, specific, editable notes, each written as an instruction for new replies (for example: Use lowercase and Singlish particles such as lah and hor.). Cover what the samples support: length, greetings and sign-offs (as options, not something to use in every reply), casing, emoji, punctuation, signature words, slang or local particles, and how the tone changes for complaints or bad news. You may name single signature words, such as a greeting word, exclamation or particle (for example: Yay, lah), but never quote longer phrases or sentences from the samples. Do not infer unsupported traits; when the samples never use something, such as emoji or slang, say not to use it. Never describe or turn into instructions anything the samples say about prices, fees, policies, bookings, offers, discounts, freebies, compensation or other promises. No person names, numbers, contact information or medical/customer details. Do not manufacture a voice when evidence is insufficient.";
+  "Describe only OBSERVABLE writing style in the business-side samples. Output 3–8 short, specific, editable notes, each written as an instruction for new replies (for example: Use lowercase and Singlish particles such as lah and hor.). Cover what the samples support: length, greetings and sign-offs (as options, not something to use in every reply), casing, emoji, punctuation, signature words, slang or local particles, and how the tone changes for complaints or bad news. You may name single signature words, such as a greeting word, exclamation or particle (for example: Yay, lah), but never quote longer phrases or sentences from the samples. Do not infer unsupported traits; when the samples never use something, such as emoji or slang, say not to use it. Never describe or turn into instructions anything the samples say about prices, fees, policies, bookings, offers, discounts, freebies, compensation or other promises. No person names, numbers, contact information or medical/customer details. These limits are for you: never write a note that repeats them. Do not manufacture a voice when evidence is insufficient.";
 type Reply = { round: number; customer_message: string; owner_reply: string };
 export type VoiceSession = {
   id: string;
@@ -314,10 +315,12 @@ export async function draftVoiceNotes(clientId: string, industry: Industry, samp
     notesSchema,
   );
   // The model doesn't always keep offers and prices out of the notes, and a
-  // note like "offer compensation" would reach every customer reply.
+  // note like "offer compensation" would reach every customer reply. It also
+  // likes to repeat its own limits ("Never mention pricing"), which would tell
+  // the reply agent not to answer price questions the rules do cover.
   const notes = output.value.notes
     .map((note) => redactSamples(note, names))
-    .filter((note) => !/[$€£]|\bS\$/.test(note) && !note.match(OFFER_PATTERN));
+    .filter((note) => !/[$€£]|\bS\$/.test(note) && !note.match(OFFER_PATTERN) && !NOT_STYLE.test(note));
   return { notes, model: output.model };
 }
 export async function processVoiceJob(job: Job) {

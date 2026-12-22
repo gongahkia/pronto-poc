@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { query, transaction, type Queryable } from "@/lib/db";
 import { recordAuditLog } from "@/lib/audit";
 import { ProviderRequestError } from "@/lib/llm/errors";
-import { PilotModelAllowanceError } from "@/lib/private-pilot";
+import { PilotModelAllowanceError, ProviderAccountReserveError } from "@/lib/private-pilot";
 import { extractUrlSource } from "@/lib/knowledge/source-extract";
 import { chunkText } from "@/lib/knowledge/chunk";
 import { hasStaffCapability } from "@/lib/staff-permissions";
@@ -170,7 +170,9 @@ async function processOne(clientId: string) {
       error.retryable &&
       job.attempts < 5);
     const message =
-      error instanceof PilotModelAllowanceError
+      error instanceof ProviderAccountReserveError
+        ? "Pronto is short of AI requests right now and is keeping the rest for customer replies. Processing will resume by itself."
+        : error instanceof PilotModelAllowanceError
         ? resetAt
           ? "The workspace has used today's share of its daily AI allowance for setup work; the rest is kept for customer replies. Processing will resume after it resets."
           : "This processing step exceeds the workspace's daily AI allowance for setup work. Ask your Pronto operator to review the limit."

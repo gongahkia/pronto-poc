@@ -35,6 +35,14 @@ describe("drafting voice notes", () => {
     expect(notes).toEqual(["Use exclamation marks and emoji.", "Keep it short."]);
   });
 
+  it("drops notes that repeat the drafting limits instead of describing style", async () => {
+    mocks.selfServeModel.mockResolvedValue({ model: "test-model", value: { notes: [
+      "Never mention pricing or policies; focus on service updates.", "Do not use any fee details in the reply.",
+      "Do not use full sentences from the samples.", "Use \"lah\" and \"hor\".", "Do not add emoji, as not seen in samples." ] } });
+    const { notes } = await draftVoiceNotes("tenant", "restaurant", ["can can lah"]);
+    expect(notes).toEqual(["Use \"lah\" and \"hor\".", "Do not add emoji, as not seen in samples."]);
+  });
+
   it("uses the dental scenario's customer name for dental workspaces", async () => {
     await draftVoiceNotes("tenant", "dental", ["Hi Marcus, sorry to hear that."]);
     const data = mocks.selfServeModel.mock.calls[0][3] as { samples: string[] };

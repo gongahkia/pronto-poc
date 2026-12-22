@@ -50,6 +50,8 @@ const MAX_RATE_LIMIT_WAITS = 4;
 
 const PROPOSAL_NOTE = "The owner now sees a confirmation card for this change and decides. Reply briefly saying what you suggest and that they can confirm it below; never claim it is done. Do not call more tools.";
 
+const PROMISE_NOTE = "Your last reply tells the owner there is a change to confirm, but you called no write tool, so they see no confirmation card. If the owner asked for this change or agreed to it, call the matching write tool now. Otherwise, reply again without mentioning anything to confirm.";
+
 /**
  * Runs one agent turn: model steps with native tool calls until the model
  * answers, within step, tool-call, token and deadline budgets. Read tools run
@@ -77,20 +79,25 @@ export async function runAgent(agent: Agent, ctx: HarnessContext, conversation: 
     return finish(await withAgentTurn(async () => {
       const session: ModelSession = {};
       const specs = toolSpecs(agent.tools);
+      const writeSpecs = toolSpecs(agent.tools.filter(tool => tool.kind === "write"));
       const messages: ModelMessage[] = [
         { role: "system", content: options.context ? `${agent.instructions}\n\n${options.context}` : agent.instructions },
         ...conversation,
       ];
       let reads = 0, retries = 0, waits = 0, waitedMs = 0;
       let proposal: Proposal | null = null;
+      // Set once the model has been asked to turn a promised change into a real proposal.
+      let promiseChecked = false;
       while (steps < agent.budget.maxSteps) {
-        const last = steps === agent.budget.maxSteps - 1;
+        // A proposal ends the turn, so the promise check may still use a tool on the last step.
+        const last = steps === agent.budget.maxSteps - 1 && !promiseChecked;
+        const offered = promiseChecked ? writeSpecs : specs;
         let response;
         try {
           calls++;
           response = await callModel({
             clientId: ctx.clientId, purpose: agent.purpose, stage: agent.name, promptVersion: agent.promptVersion, messages,
-            ...(specs.length ? { tools: specs, toolChoice: last || proposal ? "none" as const : "auto" as const } : {}),
+            ...(offered.length ? { tools: offered, toolChoice: last || proposal ? "none" as const : "auto" as const } : {}),
             maxOutputTokens: agent.budget.maxOutputTokens,
           }, session);
         } catch (error) {
@@ -115,7 +122,16 @@ export async function runAgent(agent: Agent, ctx: HarnessContext, conversation: 
         steps++;
         // A tool call after we asked for none (or on the last step) is ignored: answer with what we have.
         const toolCalls = last || proposal ? [] : response.toolCalls;
-        if (!toolCalls.length) return { status: "ok" as const, text: response.content ?? "", proposal, steps, calls, tools };
+        if (!toolCalls.length) {
+          const text = response.content ?? "";
+          if (proposal || !agent.promiseGuard?.promises(text)) return { status: "ok" as const, text, proposal, steps, calls, tools };
+          const retry = !promiseChecked && steps < agent.budget.maxSteps && writeSpecs.length > 0;
+          logWarn("harness.promise_without_proposal", { agent: agent.name, clientId: ctx.clientId, step: steps, retry });
+          if (!retry) return { status: "ok" as const, text: agent.promiseGuard.fallback, proposal, steps, calls, tools };
+          promiseChecked = true;
+          messages.push({ role: "assistant", content: text }, { role: "system", content: PROMISE_NOTE });
+          continue;
+        }
         messages.push({ role: "assistant", content: response.content, tool_calls: toolCalls });
         for (const call of toolCalls) {
           const t0 = Date.now();
@@ -131,6 +147,8 @@ export async function runAgent(agent: Agent, ctx: HarnessContext, conversation: 
           return { status: "ok" as const, text: response.content, proposal, steps, calls, tools };
       }
       if (proposal) return { status: "ok" as const, text: "", proposal, steps, calls, tools };
+      if (promiseChecked && agent.promiseGuard)
+        return { status: "ok" as const, text: agent.promiseGuard.fallback, proposal, steps, calls, tools };
       return { status: "budget" as const, error: new TurnBudgetExceededError("calls"), steps, calls, tools };
     }, { clientId: ctx.clientId, timeoutMs: agent.budget.timeoutMs, maxCalls: agent.budget.maxSteps + agent.retryMalformed + (agent.rateLimitWaitMs ? MAX_RATE_LIMIT_WAITS : 0),
       maxTokens: agent.budget.maxTokens, purpose: agent.allowance }));

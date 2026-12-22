@@ -92,6 +92,54 @@ describe("agent harness", () => {
     expect(mocks.query.mock.calls.some(([sql, params]) => sql.includes("audit_logs") && params.includes("fixture.action_confirmed"))).toBe(true);
   });
 
+  describe("a change promised without a proposal", () => {
+    const guarded: Agent = { ...agent, promiseGuard: { promises: text => /confirm/i.test(text), fallback: "Nothing to confirm." } };
+    const run = (a: Agent = guarded) => runAgent(a, { clientId, user }, [{ role: "user", content: "Set it to 7" }]);
+    const answers = (...replies: Response[]) => {
+      const bodies: { messages: { role: string }[]; tools?: { function: { name: string } }[]; tool_choice?: string }[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+        bodies.push(JSON.parse(String(init.body)));
+        return replies[bodies.length - 1];
+      }));
+      return bodies;
+    };
+    const promise = () => completion({ content: "Once you confirm, it will be 7." });
+    const call = () => completion({ tool_calls: [{ id: "c9", type: "function", function: { name: "change", arguments: "{\"value\":7}" } }] }, "tool_calls");
+
+    it("asks once more with only write tools, and returns the real proposal", async () => {
+      const bodies = answers(promise(), call(), completion({ content: "Confirm below." }));
+      expect(await run()).toMatchObject({ status: "ok", text: "Confirm below.", proposal: { tool: "change", args: { value: 7 } } });
+      expect(bodies[1].tools?.map(tool => tool.function.name)).toEqual(["change"]);
+      expect(bodies[1].tool_choice).toBe("auto");
+      expect(bodies[1].messages.at(-1)?.role).toBe("system");
+      expect(applied).not.toHaveBeenCalled();
+    });
+
+    it("still allows the tool when the retry is the last step", async () => {
+      const bodies = answers(promise(), call());
+      expect(await run({ ...guarded, budget: { ...agent.budget, maxSteps: 2 } }))
+        .toMatchObject({ status: "ok", proposal: { tool: "change" } });
+      expect(bodies).toHaveLength(2);
+    });
+
+    it("says nothing was set up when the model promises again", async () => {
+      const bodies = answers(promise(), promise());
+      expect(await run()).toMatchObject({ status: "ok", text: "Nothing to confirm.", proposal: null });
+      expect(bodies).toHaveLength(2);
+    });
+
+    it("accepts a corrected answer that promises nothing", async () => {
+      answers(promise(), completion({ content: "Which value would you like?" }));
+      expect(await run()).toMatchObject({ status: "ok", text: "Which value would you like?", proposal: null });
+    });
+
+    it("makes no extra call for ordinary answers", async () => {
+      const bodies = answers(completion({ content: "It is 42." }));
+      expect(await run()).toMatchObject({ text: "It is 42.", calls: 1 });
+      expect(bodies).toHaveLength(1);
+    });
+  });
+
   it("treats Groq's rejected tool call as a malformed, retryable response", () => {
     expect(normalizeProviderError("groq", { status: 400, error: { code: "tool_use_failed" } }).code).toBe("malformed_response");
     expect(normalizeProviderError("openai", { status: 400, error: { code: "tool_use_failed" } }).code).toBe("invalid_response");
