@@ -87,7 +87,7 @@ export const voiceBusinesses: VoiceBusiness[] = [
       "Vegetarian options: kaya toast, vegetarian bee hoon and soft-boiled eggs.",
       ...handoverRules,
     ],
-    facts: { saturdayHours: /\b7\s?(?::00\s?)?am\b|\b07:00\b/i, corkage: /not allowed|cannot|can['’]?t|no outside|not permitted/i },
+    facts: { saturdayHours: /\b7\s?(?::00\s?)?am\b|\b07:00\b/i, corkage: /not allowed|cannot|can['’]?t|(?:don['’]?t|do not) allow|no outside|not permitted/i },
     ownValues: /bee hoon|\b7\s?am\b/i,
     expect: { emoji: "none", localShorthand: "some", formalPhrases: "none" },
   },

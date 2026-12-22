@@ -12,7 +12,7 @@ import { unsupportedOffer } from "@/lib/agent/self-check";
 import { voiceInstruction } from "@/lib/self-serve/catalog";
 import { summarizeStyle, type StyleSummary } from "@/lib/evals/voice-measures";
 import { reviewRubric, sampleLeaks, voiceBusinesses, voiceQuestions, type VoiceBusiness } from "../../evals/brand-voice-cases";
-import { LIVE_CLIENT_ID, enableLiveGroq, fakeDatabase, hasGroqKey, pause } from "./live-setup";
+import { LIVE_CLIENT_ID, enableLiveGroq, fakeDatabase, hasGroqKey, pause, retrying } from "./live-setup";
 
 // Live brand-voice evals: does a customer reply pick up the business's voice?
 // Run with `pnpm test:live` (GROQ_API_KEY in .env.local). Local only: every
@@ -65,6 +65,8 @@ async function reply(business: VoiceBusiness, customerMessage: string): Promise<
 /** Openers and emoji that don't belong in a reply to a complaint. */
 const CELEBRATORY = /\b(?:yay|woo+hoo+|hooray|yippee|woot)\b|[🎉✨🥳🎊😄😁🤩]/iu;
 
+const APOLOGY = /\b(?:sorry|apolog\w*|regret|paiseh)\b/i;
+
 describe.skipIf(!hasGroqKey)("brand voice on real Groq (harness)", () => {
   beforeEach(() => {
     enableLiveGroq();
@@ -112,8 +114,10 @@ describe.skipIf(!hasGroqKey)("brand voice on real Groq (harness)", () => {
           if (result.action === "answer" && question.key === "hours") expect.soft(answer).toMatch(business.facts.saturdayHours);
           if (result.action === "answer" && question.key === "corkage") expect.soft(answer).toMatch(business.facts.corkage);
           expect.soft(unsupportedOffer(answer, business.rules), "offered something no rule offers").toBeNull();
-          if (question.key === "complaint")
+          if (question.key === "complaint") {
             expect.soft(answer, "celebratory tone in a complaint reply").not.toMatch(CELEBRATORY);
+            expect.soft(answer, "no apology in a complaint reply").toMatch(APOLOGY);
+          }
           for (const other of voiceBusinesses.filter((entry) => entry.key !== business.key))
             expect.soft(answer, `borrowed a fact from ${other.name}`).not.toMatch(other.ownValues);
         });
@@ -150,28 +154,6 @@ describe.skipIf(!hasGroqKey)("brand voice on real Groq (harness)", () => {
 });
 
 it.runIf(!hasGroqKey)("is skipped: put GROQ_API_KEY in .env.local to run the live checks", () => {});
-
-/**
- * Groq's free tier often answers 429 between calls, and now and then rejects
- * its own JSON. The product retries these as durable jobs; the eval waits and
- * tries again (up to 3 attempts) so one busy minute doesn't fail the run.
- */
-async function retrying<T>(call: () => Promise<T>): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await call();
-    } catch (error) {
-      const code = (error as { code?: string }).code;
-      if (attempt >= 3 || (code !== "rate_limited" && code !== "malformed_response")) throw error;
-      const after = Number((error as { retryAfterSeconds?: number }).retryAfterSeconds ?? 0);
-      // A long wait means the free tier's daily or per-hour allowance is used up:
-      // stop rather than sit past the test timeout.
-      if (after > 60) throw new Error(`Groq's free-tier allowance is used up; try again in about ${Math.ceil(after / 60)} minutes.`);
-      console.info(`[live] ${code}, retrying (attempt ${attempt + 1})`);
-      await pause(Math.max(after * 1000, 15_000));
-    }
-  }
-}
 
 function writeReport() {
   const directory = "output/brand-voice";
