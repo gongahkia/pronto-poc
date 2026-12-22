@@ -70,14 +70,14 @@ describe("refusals before any database access", () => {
 });
 
 describe("retention setting", () => {
-  it("is disabled when unset, empty, zero or invalid", async () => {
-    expect(retentionDays({})).toBeNull();
-    expect(retentionDays({ PRONTO_RETENTION_DAYS: "" })).toBeNull();
+  it("defaults to 180 days, and is off for zero or an unreadable value", async () => {
+    expect(retentionDays({})).toBe(180);
+    expect(retentionDays({ PRONTO_RETENTION_DAYS: "" })).toBe(180);
     expect(retentionDays({ PRONTO_RETENTION_DAYS: "0" })).toBeNull();
     expect(retentionDays({ PRONTO_RETENTION_DAYS: "-5" })).toBeNull();
     expect(retentionDays({ PRONTO_RETENTION_DAYS: "thirty" })).toBeNull();
     expect(retentionDays({ PRONTO_RETENTION_DAYS: " 90 " })).toBe(90);
-    vi.stubEnv("PRONTO_RETENTION_DAYS", "");
+    vi.stubEnv("PRONTO_RETENTION_DAYS", "0");
     expect(await runRetentionSweep()).toEqual({ status: "disabled" });
     vi.stubEnv("PRONTO_RETENTION_DAYS", "30");
     vi.stubEnv("PRONTO_DEPLOYMENT_PROFILE", "protected-demo");
@@ -96,7 +96,7 @@ describe("data deletion page", () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { default: Page } = await import("@/app/(pilot-legal)/data-deletion/page");
     vi.stubEnv("PRONTO_PRIVACY_DELETION_TIMEFRAME", "");
-    vi.stubEnv("PRONTO_RETENTION_DAYS", "");
+    vi.stubEnv("PRONTO_RETENTION_DAYS", "0");
     const unset = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
     expect(unset).toContain("tell you the expected timeframe when we acknowledge");
     expect(unset).toContain("permanently deletes");

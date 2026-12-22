@@ -13,6 +13,7 @@ import {
   consoleWork,
   readSupportTranscript,
 } from "@/lib/operator-console";
+import { getChatRetention, MAX_RETENTION_DAYS, MIN_RETENTION_DAYS, setChatRetention } from "@/lib/chat-retention";
 import { query } from "@/lib/db";
 import { handoverWhy } from "@/lib/escalation-reasons";
 import { UNCOVERED_REASONS } from "@/lib/pronto-ai/notices";
@@ -56,6 +57,17 @@ export const adminTools: Record<string, AdminTool> = {
       const [business, work] = await Promise.all([consoleBusiness(user, args.clientId), consoleWork(user, args.clientId)]);
       return { ...business, work };
     },
+  },
+  chat_retention: {
+    description: "How many days a business keeps customer chats before they are deleted, whether that is Pronto's default, and whether Pronto has locked it.",
+    input: z.object({ clientId }),
+    run: async (_ctx, args: { clientId: string }) => getChatRetention(args.clientId),
+  },
+  set_chat_retention: {
+    description:
+      "Set how many days a business keeps customer chats (30 to 730; null for Pronto's default). Older chats are permanently deleted, starting 24 hours after the change. locked true stops the business changing it. Confirm with your user first.",
+    input: z.object({ clientId, days: z.number().int().min(MIN_RETENTION_DAYS).max(MAX_RETENTION_DAYS).nullable(), locked: z.boolean().optional() }),
+    run: ({ user }, { clientId, ...value }: { clientId: string; days: number | null; locked?: boolean }) => setChatRetention(user, clientId, value),
   },
   service_log: {
     description: "Recent service events (errors, deliveries, setup changes, operator actions) without message payloads.",

@@ -6,6 +6,7 @@ import { enterTenantContext } from "@/lib/tenant-context";
 import { hasStaffCapability } from "@/lib/staff-permissions";
 import { assertSameOrigin } from "@/lib/http/csrf";
 import { query, transaction } from "@/lib/db";
+import { ChatRetentionError, getChatRetention, setChatRetention } from "@/lib/chat-retention";
 import { logInfo, logWarn } from "@/lib/logger";
 import { voicePresets } from "@/lib/self-serve/catalog";
 import {
@@ -62,7 +63,7 @@ async function handle(request: Request, context: Context) {
   const path = (await context.params).path ?? [];
   const [section, id, action] = path;
   const required =
-    section === "settings"
+    section === "settings" || section === "chat-retention"
       ? "escalation.policy.manage"
       : "knowledge.approve";
   if (!(await hasStaffCapability(actor, clientId, required)))
@@ -76,6 +77,7 @@ async function handle(request: Request, context: Context) {
   try {
     if (request.method === "GET") {
       if (!section) return json(await snapshot(clientId));
+      if (section === "chat-retention") return json(await getChatRetention(clientId));
       if (section === "voice-sessions" && id)
         return json(
           await voiceSession(clientId, actor.userId, z.uuid().parse(id)),
@@ -92,6 +94,8 @@ async function handle(request: Request, context: Context) {
       }
       throw new SelfServeError("Not found.", 404);
     }
+    if (section === "chat-retention" && request.method === "PATCH")
+      return json(await setChatRetention(actor, clientId, await request.json()));
     if (section === "process" && request.method === "POST") {
       const { processSelfServeJobs } = await import("@/lib/self-serve/jobs");
       return json(await processSelfServeJobs(clientId));
@@ -341,6 +345,7 @@ async function handle(request: Request, context: Context) {
   } catch (error) {
     // Rejected requests were silent before, which hid upload problems such as
     // an unsupported file type; log what was rejected without its content.
+    if (error instanceof ChatRetentionError) return json({ error: error.message }, error.status);
     if (error instanceof SelfServeError) {
       logInfo("selfserve.request_rejected", {
         clientId,

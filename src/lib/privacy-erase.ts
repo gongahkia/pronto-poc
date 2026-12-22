@@ -401,12 +401,19 @@ export async function eraseCustomer(
 
 const RETENTION_LOCK_NAME = "privacy-retention-sweep";
 
-/** PRONTO_RETENTION_DAYS: unset, empty or 0 disables the sweep. */
+export const DEFAULT_RETENTION_DAYS = 180;
+
+/**
+ * The period for businesses that haven't chosen one: PRONTO_RETENTION_DAYS, or
+ * 180 days when unset. 0 switches automatic deletion off for every business,
+ * and so does a value that can't be read, rather than deleting on a typo.
+ */
 export function retentionDays(
   env: Record<string, string | undefined> = process.env,
 ): number | null {
   const raw = env.PRONTO_RETENTION_DAYS?.trim();
-  if (!raw || raw === "0") return null;
+  if (!raw) return DEFAULT_RETENTION_DAYS;
+  if (Number(raw) === 0) return null;
   if (!/^\d{1,5}$/.test(raw)) {
     logWarn("privacy.retention_invalid_setting", {});
     return null;
@@ -419,7 +426,9 @@ export type RetentionSweepResult =
   | { status: "completed"; retentionDays: number; cutoff: string; conversations: number; batches: number };
 
 /**
- * Erases conversations whose last activity is older than PRONTO_RETENTION_DAYS.
+ * Erases conversations whose last activity is older than their business keeps
+ * chats (see chat-retention.ts), or the default period. A changed period waits
+ * 24 hours before it deletes anything, so a mistake can be put right.
  * Runs at most once per `intervalMs` across all worker processes (claimed via
  * a named row in worker_heartbeats), in bounded batches, each its own
  * transaction, audited in aggregate per business. Never throws.
@@ -440,7 +449,8 @@ export async function runRetentionSweep(
       [RETENTION_LOCK_NAME, now, intervalMs],
     );
     if (!claimed.rowCount) return { status: "throttled" };
-    const cutoff = new Date(now.getTime() - days * 86_400_000);
+    const cutoffFor = (kept: number) => new Date(now.getTime() - kept * 86_400_000);
+    const cutoff = cutoffFor(days);
     let erased = 0;
     let batches = 0;
     while (batches < maxBatches) {
@@ -451,13 +461,16 @@ export async function runRetentionSweep(
           client_id: string;
           channel_id: string;
           external_thread_id: string;
+          days: number;
         }>(
-          `select c.id,c.client_id,c.channel_id,c.external_thread_id from conversations c
-           where c.last_message_at<$1 and c.created_at<$1
+          `select c.id,c.client_id,c.channel_id,c.external_thread_id,coalesce(r.days,$1::int) days from conversations c
+           left join chat_retention_settings r on r.client_id=c.client_id
+           where greatest(c.last_message_at,c.created_at)<$3::timestamptz-make_interval(days=>coalesce(r.days,$1::int))
+             and (r.updated_at is null or r.updated_at<$3::timestamptz-interval '24 hours')
              and not exists(select 1 from inbound_jobs j where j.conversation_id=c.id and j.status in ('pending','processing'))
              and not exists(select 1 from outbound_messages o where o.conversation_id=c.id and o.status in ('pending','sending'))
            order by c.last_message_at,c.id limit $2 for update of c skip locked`,
-          [cutoff, batchSize],
+          [days, batchSize, now],
         );
         const byClient = new Map<string, typeof due.rows>();
         for (const row of due.rows) byClient.set(row.client_id, [...(byClient.get(row.client_id) ?? []), row]);
@@ -466,7 +479,7 @@ export async function runRetentionSweep(
             clientId,
             conversationIds: rows.map((row) => row.id),
             threads: rows.map((row) => ({ channelId: row.channel_id, threadId: row.external_thread_id })),
-            threadRowsBefore: cutoff,
+            threadRowsBefore: cutoffFor(rows[0].days),
           });
           await recordAuditLog(
             {
@@ -474,7 +487,7 @@ export async function runRetentionSweep(
               actorUserId: null,
               action: "customer.retention_erased",
               targetType: "customer_erasure",
-              metadata: { trigger: "retention", retentionDays: days, cutoff: cutoff.toISOString(), counts },
+              metadata: { trigger: "retention", retentionDays: rows[0].days, cutoff: cutoffFor(rows[0].days).toISOString(), counts },
             },
             db,
           );

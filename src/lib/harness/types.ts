@@ -18,7 +18,9 @@ export type HarnessContext = {
 export type ToolCallRequest = { id: string; name: string; arguments: string };
 
 export type ModelMessage =
-  | { role: "system" | "user"; content: string }
+  | { role: "system"; content: string }
+  /** images: base64 JPEGs, for a model that reads pictures. Never logged or stored. */
+  | { role: "user"; content: string; images?: string[] }
   | { role: "assistant"; content: string | null; tool_calls?: ToolCallRequest[] }
   | { role: "tool"; tool_call_id: string; content: string };
 
