@@ -344,7 +344,7 @@ The existing operator offboarding export includes private-pilot configuration,
 self-serve source references/extracted text, rules, conflicts and active voice/
 handover settings. It excludes invitation/OAuth secrets and temporary style-upload
 samples; it is not a full physical database backup or a promise to erase backups. No automatic retention deadline
-is invented here: `PRONTO_RETENTION_DAYS` is unset by default (see below), and the public demo's history/feedback
+is invented here: `PRONTO_RETENTION_DAYS` defaults to 180 days (see below), and the public demo's history/feedback
 must remain untouched.
 
 ### Privacy and deletion requests
@@ -433,9 +433,14 @@ late provider redelivery of an erased message can create a new conversation.
 
 #### Retention
 
-`PRONTO_RETENTION_DAYS` (whole days; unset, empty or `0` disables) enables an
-automatic sweep in the worker. Founders choose the period and must reflect it
-in the privacy policy and merchant terms before enabling it; the
+Pronto deletes chats 180 days after their last message by default.
+`PRONTO_RETENTION_DAYS` changes that default; `0` switches deletion off everywhere.
+Each business can choose 30 to 730 days: owners with the escalation policy
+permission through `GET`/`PATCH /api/self-serve/chat-retention` (`{"days": 90}`), and operators through
+`/api/operator/chat-retention` or the `chat_retention` and `set_chat_retention` ops
+tools. Operators can lock the period so the business can't change it. A change
+starts deleting 24 hours later. The privacy policy and merchant terms must say
+the same; the
 `/data-deletion` page states it automatically when set. Optional
 `PRONTO_PRIVACY_DELETION_TIMEFRAME` (free text such as `30 days`) is shown on
 that page as the committed request timeframe; leave it unset until agreed.

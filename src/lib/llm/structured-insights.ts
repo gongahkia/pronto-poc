@@ -1,3 +1,4 @@
+import { IMAGE_MODEL } from "@/lib/llm/image-model";
 import OpenAI from 'openai';
 import { envApiKeyForProvider } from './credentials';
 import { freeProviderApiKey } from './free-providers';
@@ -11,7 +12,8 @@ type Input = { signal?: AbortSignal; clientId: string; provider: string; model: 
 export function openAiCompatibleClient(provider: string, model: string, clientId: string, timeout = 45000): OpenAI {
   const free = provider==='groq' || provider==='gemini';
   if(!['openai','azure','groq','gemini'].includes(provider))throw new LlmConfigurationError(provider,'This provider has no OpenAI-compatible endpoint in Pronto.');
-  if(free&&!demoModelChoices.some(choice=>choice.provider===provider&&choice.model===model))throw new Error('Unsupported analytics model.');
+  const image = provider===IMAGE_MODEL.provider&&model===IMAGE_MODEL.model;
+  if(free&&!image&&!demoModelChoices.some(choice=>choice.provider===provider&&choice.model===model))throw new Error('Unsupported analytics model.');
   const key = free ? freeProviderApiKey(provider as 'groq'|'gemini',clientId) : envApiKeyForProvider(provider);
   if(!key)throw new LlmConfigurationError(provider,'The analytics model has no configured API key.');
   const azure=process.env.AZURE_OPENAI_ENDPOINT?.trim().replace(/\/+$/,'');

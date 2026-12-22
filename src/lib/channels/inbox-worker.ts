@@ -25,6 +25,7 @@ import { shouldUseMockAi } from "@/lib/env";
 import { withAgentTurn, assertTurnActive } from "@/lib/agent/turn-budget";
 import { instagramTestAiProfile } from "./instagram-test-ai";
 import { isDemoInstagramChannel } from "./instagram-demo";
+import { readInboundMedia } from "./inbound-media";
 import { stagingInstagramTesterAllows } from "./instagram-staging-test";
 import { CONFIGURATION_CHANGED_REASON, OPERATIONAL_FAILURE_REASON } from "./operational-handover";
 import { ownerQuietResumeMinutes } from "./reply-timing";
@@ -126,6 +127,8 @@ async function executeMessage(job: InboundJob, channel: Channel, message: Messag
   );
   if (!active.rows[0]) return "skipped";
 
+  if (channel.kind === "instagram" && channel.settings.privatePilot === true && await readInboundMedia(job))
+    message = (await query<Message>("select * from messages where id = $1 and client_id = $2", [message.id, job.client_id])).rows[0] ?? message;
   const unsupported = typeof message.metadata.unsupportedMediaType === "string"
     ? message.metadata.unsupportedMediaType : null;
   let demoMode: AiExecutionMode | undefined;
@@ -154,7 +157,9 @@ async function executeMessage(job: InboundJob, channel: Channel, message: Messag
         clientId: job.client_id, channelId: job.channel_id, conversationId: job.conversation_id,
         customerMessageId: message.id, customerMessage: message.body, confidence: 1, requestId,
         ...(unsupported
-          ? { reasonCode: "unsupported_media", reasonDetail: `Customer sent unsupported ${channel.kind} content.` }
+          ? { reasonCode: "unsupported_media", reasonDetail: unsupported === "private_document"
+            ? "Customer sent a picture of a payment, bank card or identity document. Open it in Instagram."
+            : `Customer sent unsupported ${channel.kind} content.` }
           : { reasonCode: "sender_message_limit", reasonDetail: "This customer reached the hourly limit of assistant replies." }),
       })
     : await runAgentForMessage({

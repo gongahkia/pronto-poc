@@ -57,7 +57,7 @@ export async function resolveModelProfile(clientId: string): Promise<Profile> {
 }
 
 const requestText = (request: ModelRequest) =>
-  JSON.stringify(request.messages) + (request.tools ? JSON.stringify(request.tools) : "") +
+  JSON.stringify(request.messages.map(message => "images" in message ? { ...message, images: undefined } : message)) + (request.tools ? JSON.stringify(request.tools) : "") +
   (request.schema ? JSON.stringify(request.schema.schema) : "");
 
 /**
@@ -108,6 +108,7 @@ export async function callModel(request: ModelRequest, session: ModelSession = {
 }
 
 function transport(request: ModelRequest, provider: string, model: string): Promise<ModelResponse> {
+  if (request.messages.some(message => "images" in message && message.images?.length)) return chatWithImages(request, provider, model);
   if (request.tools?.length && nativeToolProviders.has(provider)) return chatWithTools(request, provider, model);
   if (!request.tools?.length && request.structuredTransport === "chat") return chatJson(request, provider, model);
   if (request.tools?.length) return structuredToolFallback(request, provider, model);
@@ -171,6 +172,29 @@ async function chatJson(request: ModelRequest, provider: string, model: string):
     if (!choice.message.content) throw new ProviderRequestError(provider, "malformed_response");
     return { content: choice.message.content, toolCalls: [], responseId: response.id, model: response.model.replace(/^models\//, ""),
       transport: "structured", ...usageOf(response.usage) };
+  } catch (error) { throw normalizeProviderError(provider, error); }
+}
+
+/** Pictures plus text, answered as JSON. The caller validates the shape: this model has no strict schema mode. */
+async function chatWithImages(request: ModelRequest, provider: string, model: string): Promise<ModelResponse> {
+  const client = openAiCompatibleClient(provider, model, request.clientId, request.timeoutMs ?? 25000);
+  try {
+    const response = await client.chat.completions.create({
+      model,
+      messages: request.messages.map(message => message.role === "user" && message.images?.length
+        ? { role: "user" as const, content: [{ type: "text" as const, text: message.content },
+          ...message.images.map(image => ({ type: "image_url" as const, image_url: { url: `data:image/jpeg;base64,${image}` } }))] }
+        : toChatMessage(message)),
+      max_completion_tokens: request.maxOutputTokens,
+      reasoning_effort: "none",
+      response_format: { type: "json_object" },
+    }, { signal: request.signal });
+    const choice = response.choices[0];
+    if (choice?.finish_reason === "length") throw new ProviderRequestError(provider, "output_truncated");
+    if (!choice?.message.content || choice.message.refusal) throw new ProviderRequestError(provider, "invalid_response");
+    let value: unknown;
+    try { value = JSON.parse(choice.message.content); } catch { throw new ProviderRequestError(provider, "malformed_response"); }
+    return { content: null, toolCalls: [], value, responseId: response.id, model: response.model, transport: "structured", ...usageOf(response.usage) };
   } catch (error) { throw normalizeProviderError(provider, error); }
 }
 

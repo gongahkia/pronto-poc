@@ -22,6 +22,11 @@ Groq's response headers for `openai/gpt-oss-20b` on staging's Groq account:
   much, look at the `x-ratelimit-*` headers on any response, or at
   https://console.groq.com/settings/limits.
 
+**Customer photos** use a second model, `qwen/qwen3.8-27b`, with its own 100
+requests a day (measured 22 December 2026), so reading pictures doesn't use up
+reply requests. `PRONTO_IMAGE_READING=0` switches it off, and pictures then go
+to the owner.
+
 ## How much one thing costs
 
 | What | Groq requests |

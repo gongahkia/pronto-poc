@@ -63,7 +63,7 @@ export default async function PilotDataDeletionPage({ searchParams }: { searchPa
         </p>
         {retention ? (
           <p>
-            Separately from requests, Pronto automatically deletes pilot conversations {retention} days after their last message.
+            Separately from requests, Pronto automatically deletes pilot conversations {retention} days after their last message, unless the business has set a different period with Pronto.
           </p>
         ) : null}
         <p>
