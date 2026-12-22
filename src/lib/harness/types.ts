@@ -138,6 +138,13 @@ export type Agent = {
   allowance: PilotModelPurpose;
   /** Audit action for confirmed writes, e.g. pronto_ai.action_confirmed. */
   auditAction?: string;
+  /**
+   * Guards against a reply that promises a change to confirm without calling a
+   * write tool, which leaves the person with nothing to press. The harness asks
+   * the model once more, with only its write tools; if there is still no
+   * proposal, the person gets `fallback` instead of the empty promise.
+   */
+  promiseGuard?: { promises: (text: string) => boolean; fallback: string };
 };
 
 export type Proposal = { tool: string; args: Record<string, unknown>; summary: string };
