@@ -32,7 +32,7 @@ const API_PREFIXES = ["/api/operator/", "/api/escalations"];
 export const adminTools: Record<string, AdminTool> = {
   admin_overview: {
     description:
-      "Start here when triaging. Queue counts, worker freshness, unacknowledged errors, every stopped job across businesses (with why it stopped) and queued work.",
+      "Start here when triaging. Queue counts, worker freshness, the AI account's daily requests left (shared by every business), unacknowledged errors, every stopped job across businesses (with why it stopped) and queued work.",
     input: z.object({}),
     run: async ({ user }) => {
       const [operations, attention, work] = await Promise.all([

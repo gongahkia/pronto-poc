@@ -3,6 +3,7 @@ import { envApiKeyForProvider } from './credentials';
 import { freeProviderApiKey } from './free-providers';
 import { demoModelChoices } from './demo-models';
 import { LlmConfigurationError, normalizeProviderError } from './errors';
+import { accountObservingFetch } from './account-limits';
 import type { LlmTokenUsage } from './types';
 
 type Input = { signal?: AbortSignal; clientId: string; provider: string; model: string; instructions: string; data: string; schema: Record<string,unknown> };
@@ -17,7 +18,7 @@ export function openAiCompatibleClient(provider: string, model: string, clientId
   if(provider==='azure'&&!azure)throw new LlmConfigurationError('azure','Azure endpoint is missing.');
   const baseURL=provider==='groq'?'https://api.groq.com/openai/v1/' : provider==='gemini'?'https://generativelanguage.googleapis.com/v1beta/openai/'
     :provider==='azure'?`${azure}${azure?.endsWith('/openai/v1')?'':'/openai/v1'}/`:process.env.OPENAI_BASE_URL;
-  return new OpenAI({apiKey:key,baseURL,maxRetries:0,timeout});
+  return new OpenAI({apiKey:key,baseURL,maxRetries:0,timeout,...(provider==='groq'?{fetch:accountObservingFetch(provider,model)}:{})});
 }
 export async function generateStructuredInsights(input: Input): Promise<{ value: unknown; usage?: LlmTokenUsage; responseId: string; actualModel: string }> {
   const free = input.provider==='groq' || input.provider==='gemini';
@@ -40,7 +41,7 @@ export async function generateStructuredInsights(input: Input): Promise<{ value:
     if(input.provider==='azure'&&!azure)throw new LlmConfigurationError('azure','Azure endpoint is missing.');
     const baseURL=input.provider==='groq'?'https://api.groq.com/openai/v1/' : input.provider==='gemini'?'https://generativelanguage.googleapis.com/v1beta/openai/'
       :input.provider==='azure'?`${azure}${azure?.endsWith('/openai/v1')?'':'/openai/v1'}/`:process.env.OPENAI_BASE_URL;
-    const client=new OpenAI({apiKey:key,baseURL,maxRetries:0,timeout:45000});
+    const client=new OpenAI({apiKey:key,baseURL,maxRetries:0,timeout:45000,...(input.provider==='groq'?{fetch:accountObservingFetch(input.provider,input.model)}:{})});
     if(free){
       const response=await client.chat.completions.create({model:input.model,messages:[{role:'system',content:input.instructions},{role:'user',content:input.data}],
         ...(input.provider==='gemini'?{max_tokens:4000}:{max_completion_tokens:4000}),reasoning_effort:'low',

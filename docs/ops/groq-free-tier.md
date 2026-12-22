@@ -29,11 +29,30 @@ Groq's response headers for `openai/gpt-oss-20b` on staging's Groq account:
 | One customer message (triage + reply, more on a retry) | about 2–3 |
 | One Pronto AI chat turn | 1–4 |
 | Rule checking, voice notes, gap finding | 1 per step |
-| `pnpm test:live`, all live checks | about 40 |
+| `pnpm test:live`, all live checks | about 65–70: don't run it all in one day |
+| Triage evals alone (`tests/live/triage-groq.test.ts`) | 15 |
+| Preset voices alone (`tests/live/voice-presets-groq.test.ts`) | 12 |
 | Brand-voice suite alone (`tests/live/brand-voice-groq.test.ts`) | about 15–20 |
 
 So 100 a day is roughly **30–50 customer messages a day across every business
 on staging**, less whatever owners, background jobs and local live runs use.
+
+## How Pronto shares the account's requests
+
+Groq reports what is left on every response. Pronto saves the latest figure in
+`provider_account_limits` (migration 084), so every business and both workers
+see the same number, including what local live runs used
+(`src/lib/llm/account-limits.ts`):
+
+- **The last 30% is kept for customer replies.** Below that, Pronto AI, rule
+  checking, voice notes and gap finding stop. Pronto AI answers from the user
+  guide and says why; setup jobs resume by themselves.
+- **Once Groq asks for a wait of over a minute, every business stops calling it**
+  until then, instead of each one finding out separately.
+- A figure older than 15 minutes is ignored, because requests keep freeing up.
+- The admin dashboard shows the requests left and warns when they run low;
+  `admin_overview` returns the same as `aiAccounts`.
+- If the figure can't be read, calls go ahead as before.
 
 ## What happens when the requests run out
 
@@ -55,8 +74,8 @@ no automatic reply and waits for the owner to answer by hand.
 ## Rules for working with the limit
 
 - **Local live runs share staging's allowance** while `.env.local` holds
-  staging's Groq key. A full `pnpm test:live` uses about 40% of the day. Prefer
-  the brand-voice suite alone, and don't run live checks before a staging demo.
+  staging's Groq key. A full `pnpm test:live` uses about two thirds of the day.
+  Run one file at a time, and don't run live checks before a staging demo.
 - A separate free Groq **account** (not just another key) gives local evals
   their own 100 a day.
 - Before real customers use staging, check the limit against expected volume.

@@ -6,7 +6,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { query, getPool } from "@/lib/db";
 import { enterTenantContext } from "@/lib/tenant-context";
-import { assertPilotActivation, configurePrivatePilot, pilotExecutionProfile, reservePilotModelCall, setPilotPaused } from "@/lib/private-pilot";
+import { assertAccountCapacity, readAccountLimits, recordAccountLimit } from "@/lib/llm/account-limits";
+import { assertPilotActivation, configurePrivatePilot, pilotExecutionProfile, ProviderAccountReserveError, reservePilotModelCall, setPilotPaused } from "@/lib/private-pilot";
 import { aiExecutionProfile, withAiExecutionProfile } from "@/lib/llm/execution-mode";
 import { freeProviderApiKey } from "@/lib/llm/free-providers";
 import { withAgentTurn, runTurnModelCall } from "@/lib/agent/turn-budget";
@@ -88,6 +89,27 @@ suite("private tenant inference and reply controls", () => {
       .toMatchObject({ calls: 10, reserved_tokens: "2520", owner_calls: 4, owner_reserved_tokens: "2000" });
     // A single owner request larger than the owner share can never fit.
     await expect(reservePilotModelCall(client, 4500, "owner_work")).rejects.toMatchObject({ resetAt: null, purpose: "owner_work" });
+  });
+  it("shares the provider account's reported limit across businesses and keeps a reserve for customers", async () => {
+    const model = "account-limit-fixture";
+    const report = (status: number, headers: Record<string, string>) => recordAccountLimit("groq", model, status, new Headers(headers));
+    const attempt = (clientId: string, purpose: "owner_work" | "customer_reply") =>
+      withAgentTurn(() => assertAccountCapacity("groq", model), { clientId, purpose });
+    try {
+      await report(200, { "x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "20" });
+      for (const id of [client, other]) {
+        await expect(attempt(id, "owner_work")).rejects.toBeInstanceOf(ProviderAccountReserveError);
+        await expect(attempt(id, "customer_reply")).resolves.toBeUndefined();
+      }
+      await report(429, { "retry-after": "864" });
+      for (const id of [client, other])
+        await expect(attempt(id, "customer_reply")).rejects.toMatchObject({ name: "ProviderCooldownError" });
+      expect((await readAccountLimits()).find(row => row.model === model)).toMatchObject({ limit: 100, remaining: 20, blockedUntil: expect.any(Date) });
+      await report(200, { "x-ratelimit-remaining-requests": "60" });
+      await expect(attempt(client, "owner_work")).resolves.toBeUndefined();
+      await query("update provider_account_limits set remaining_requests=0,observed_at=now()-interval '16 minutes' where model=$1", [model]);
+      await expect(attempt(client, "owner_work")).resolves.toBeUndefined();
+    } finally { await query("delete from provider_account_limits where model=$1", [model]); }
   });
   it("lets an operator change the allowance of a live workspace but not provision one with active channels", async () => {
     const { encryptedChannelCredentialValues } = await import("@/lib/channels/credentials");

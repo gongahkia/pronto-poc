@@ -55,6 +55,7 @@ export default async function AdminPage({
     queues: [...operations.inbound, ...operations.outbound, ...operations.staff],
     disabled: stagingSetup,
   });
+  const aiLow = (operations.aiAccounts ?? []).filter((a) => a.state !== "ok");
   const readinessFailing = services.rows.some((r) => r.key === "readiness" && r.tone === "fail");
   return (
     <>
@@ -63,6 +64,7 @@ export default async function AdminPage({
         operations.unacknowledgedErrors > 0 ||
         operations.stalledInbound > 0 ||
         workerNeedsAttention ||
+        aiLow.length > 0 ||
         readinessFailing ||
         connections.some(
           (c) =>
@@ -85,6 +87,11 @@ export default async function AdminPage({
             {workerNeedsAttention && (
               <a className="tap-target" href="#services">Check processing</a>
             )}
+            {aiLow.map((a) => (
+              <a className="tap-target" key={a.model} href="#ai-requests">
+                {a.state === "used_up" ? "AI requests used up" : "AI requests running low"}
+              </a>
+            ))}
             {readinessFailing && <a className="tap-target" href="#services">Readiness failing</a>}
             {stopped > 0 && <a className="tap-target" href="#stopped">{stopped} stopped jobs</a>}
             {operations.stalledInbound > 0 && (
@@ -166,6 +173,21 @@ export default async function AdminPage({
           </div>
         }>
           <ServicesTable rows={services.rows} checkedAt={services.checkedAt} />
+          {(operations.aiAccounts ?? []).map((a) => (
+            <p key={a.model} id="ai-requests" className="scroll-mt-6 text-sm">
+              Groq requests left today, shared by every business:{" "}
+              {a.limit === null || a.remaining === null
+                ? "not reported"
+                : `${a.remaining} of ${a.limit}`}{" "}
+              (as of {dateLabel(a.observedAt)}).
+              {a.state === "low" &&
+                " Pronto AI and setup work are paused to keep the rest for customer replies."}
+              {a.state === "used_up" &&
+                (a.blockedUntil
+                  ? ` Used up until about ${dateLabel(a.blockedUntil)}; customer messages waiting over 15 minutes go to the owner.`
+                  : " Used up; customer messages waiting over 15 minutes go to the owner.")}
+            </p>
+          ))}
         </Panel>
       </section>
       <Panel id="businesses" title="Businesses" actions={<OnboardBusinessButton/>}>

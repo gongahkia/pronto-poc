@@ -11,6 +11,7 @@ import { selectModel } from "@/lib/llm/catalog";
 import { recordAgentUsageEvent, estimateGenerationCost, estimateGenerationCostFromTokens } from "@/lib/costing";
 import { runTurnModelCall } from "@/lib/agent/turn-budget";
 import { withProviderRecovery } from "@/lib/llm/recovery";
+import { assertAccountCapacity } from "@/lib/llm/account-limits";
 import { estimateTokens } from "@/lib/knowledge/chunk";
 import type { ModelMessage, ModelRequest, ModelResponse, ToolCallRequest } from "./types";
 
@@ -68,6 +69,8 @@ export async function callModel(request: ModelRequest, session: ModelSession = {
   const selected = session.profile ??= await resolveModelProfile(request.clientId);
   const { provider, model } = selected;
   const call = async () => {
+    // Before the business's own allowance is reserved: a refused call costs it nothing.
+    await assertAccountCapacity(provider, model);
     const response = await runTurnModelCall(request.stage, request.inputTokenEstimate ?? estimateTokens(requestText(request)),
       request.maxOutputTokens, control => {
         const perform = async () => {

@@ -22,6 +22,14 @@ export class PilotModelAllowanceError extends LlmConfigurationError {
   }
 }
 
+/**
+ * Owner work refused because the provider account all businesses share is low,
+ * not because of this workspace's own limit: raising that limit won't help.
+ */
+export class ProviderAccountReserveError extends PilotModelAllowanceError {
+  constructor(resetAt: Date) { super(resetAt, "owner_work"); }
+}
+
 /** Fraction of the daily call/token limits that owner work may use (default 0.4). */
 export function pilotOwnerWorkShare(): number {
   const value = Number(process.env.PRONTO_PILOT_OWNER_WORK_SHARE);

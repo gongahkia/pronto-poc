@@ -1,3 +1,4 @@
+import { accountState, customerReserve, readAccountLimits } from "@/lib/llm/account-limits";
 import { supportNotes } from "@/lib/business-support-notes";
 import { z } from "zod";
 import type { SessionUser } from "@/lib/auth";
@@ -71,7 +72,13 @@ export async function consoleOperations(actor: SessionUser) {
   }>(
     "select status,count(*)::text count,min(created_at) oldest_at from selfserve_sources where deleted_at is null and status in ('processing','failed') group by status",
   );
+  const aiAccounts = (await readAccountLimits()).map((row) => ({
+    ...row,
+    state: accountState(row),
+    keptForCustomers: row.limit === null ? null : customerReserve(row.limit),
+  }));
   return {
+    aiAccounts,
     sources: sources.rows,
     inbound: report.inbound,
     outbound: report.outbound,
