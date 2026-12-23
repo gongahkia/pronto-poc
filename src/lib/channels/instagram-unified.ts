@@ -1,3 +1,4 @@
+import { logWarn } from "@/lib/logger";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { appBaseUrl, metaGraphVersion } from "@/lib/env";
@@ -105,4 +106,11 @@ export async function ensureUnifiedSubscription(accountId: string, token: string
     if (response.success !== true) throw new Error("Meta subscription acceptance is uncertain. Check before retrying.");
     if (!(await inspect()).includes("messages")) throw new Error("Meta subscription could not be confirmed.");
   }
+  // Edited messages have their own field. It is a bonus: the app may not offer
+  // it, and connecting must still work without it.
+  try {
+    const current = await inspect();
+    if (!current.includes("message_edit")) await unifiedGraph(`${accountId}/subscribed_apps`, token,
+      { method: "POST", form: { subscribed_fields: [...new Set([...current, "messages", "message_edit"])].join(",") }, fetchFn });
+  } catch { logWarn("instagram.message_edit_not_subscribed", {}); }
 }

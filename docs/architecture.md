@@ -47,6 +47,8 @@ the conversation becomes human-owned, staff are notified and no holding reply
 is sent. A dead job no longer blocks later jobs; those messages are stored and
 skipped under the normal human-ownership rules. An operator retry of the dead
 job resolves only that unclaimed operational handover before running.
+After an AI outage the worker does the same by itself for recent messages
+(`outage-recovery.ts`), unless a person or another handover has the chat.
 Customer-simulator (`console`) sessions keep their explicit retry controls and
 get no staff handover.
 

@@ -30,7 +30,7 @@ import { stagingInstagramTesterAllows } from "./instagram-staging-test";
 import { CONFIGURATION_CHANGED_REASON, OPERATIONAL_FAILURE_REASON } from "./operational-handover";
 import { ownerQuietResumeMinutes } from "./reply-timing";
 import { prepareCustomerTurn } from "./inbound-coalesce";
-import { anyUnsent, keptMessagesInTurn } from "./inbound-unsend";
+import { keptMessagesInTurn, turnChanged } from "./inbound-unsend";
 
 export async function processInboundJob(input: { jobId?: string; requestId?: string; clientId?: string; channelId?: string;
   reservationConnector?: ReservationConnector } = {}): Promise<
@@ -97,7 +97,8 @@ async function executeMessage(job: InboundJob, channel: Channel, message: Messag
   if (answer.rows[0]) {
     const turn = (await query<{ id: string }>(`select message_id id from inbound_jobs where client_id = $1 and (id = $2 or coalesced_into = $2)`,
       [job.client_id, job.id])).rows.map((row) => row.id);
-    await queueAnswer(job, conversation, answer.rows[0], turn);
+    // Edited or unsent since: this throws the saved answer away and writes a new one.
+    await queueAnswer(job, conversation, answer.rows[0], turn, 0);
     return "answered";
   }
   // Operational handovers record that automation stopped; they are not an
@@ -181,7 +182,8 @@ async function executeMessage(job: InboundJob, channel: Channel, message: Messag
       [job.client_id, conversation.id, message.id],
     );
     if (!recorded.rows[0]) throw new Error("Agent answer was not persisted.");
-    await queueAnswer(job, conversation, recorded.rows[0], burst?.kind === "turn" ? burst.messageIds : [message.id]);
+    await queueAnswer(job, conversation, recorded.rows[0], burst?.kind === "turn" ? burst.messageIds : [message.id],
+      burst?.kind === "turn" ? burst.edits : Number(message.metadata.edits ?? 0));
     return "answered";
   }
   if (!result.escalationId) throw new Error("Agent escalation was not persisted.");
@@ -214,18 +216,18 @@ async function releaseOwnOperationalHandover(job: InboundJob): Promise<void> {
     [job.conversation_id, job.client_id, job.message_id, OPERATIONAL_FAILURE_REASON]);
 }
 
-/** `turnMessageIds` are the customer messages this answer was written for. */
-async function queueAnswer(job: InboundJob, conversation: Conversation, answer: Message, turnMessageIds: string[]): Promise<void> {
+/** `turnMessageIds` are the customer messages this answer was written for, `turnEdits` how often they had been edited. */
+async function queueAnswer(job: InboundJob, conversation: Conversation, answer: Message, turnMessageIds: string[], turnEdits: number): Promise<void> {
   assertTurnActive();
   if (process.env.NODE_ENV !== "test" && !shouldUseMockAi() &&
       (answer.metadata.generationMode !== "real" || answer.metadata.responseProvider === "mock"))
     throw new Error("Only genuine model responses can be delivered.");
-  const unsent = await transaction(async (db) => {
+  const changed = await transaction(async (db) => {
     const owner = await db.query<Conversation>(
       "select * from conversations where id = $1 and client_id = $2 for update",
       [conversation.id, job.client_id],
     );
-    if (await anyUnsent(db, job.client_id, turnMessageIds)) {
+    if (await turnChanged(db, job.client_id, turnMessageIds, turnEdits)) {
       await db.query("delete from messages where id = $1 and client_id = $2 and sender_role = 'agent'", [answer.id, job.client_id]);
       return true;
     }
@@ -241,13 +243,13 @@ async function queueAnswer(job: InboundJob, conversation: Conversation, answer: 
       externalThreadId: conversation.external_thread_id,
       body: answer.body,
       idempotencyKey: `agent-answer:${job.message_id}`,
-      metadata: { purpose: "agent_answer", customerMessageId: job.message_id, turnMessageIds,
+      metadata: { purpose: "agent_answer", customerMessageId: job.message_id, turnMessageIds, turnEdits,
         agentMessageId: answer.id, pilotVersion: answer.metadata.pilotVersion ?? null, selfServeVersion:answer.metadata.selfServeVersion??null, reasonCode: answer.metadata.reasonCode },
     });
     return false;
   }, { isolationLevel: "serializable", retries: 2 });
-  // The retry answers whatever the customer kept, or skips when nothing is left.
-  if (unsent) throw new Error("The customer unsent a message while its reply was being written.");
+  // The retry answers what the customer's messages say now, or skips when nothing is left.
+  if (changed) throw new Error("The customer unsent or edited a message while its reply was being written.");
 }
 
 async function queueHandoff(

@@ -49,6 +49,7 @@ import {
   buildGroundedAnswerUserInput,
 } from "@/lib/llm/prompt";
 import { logInfo, logWarn, redactErrorMessage } from "@/lib/logger";
+import { OPERATIONAL_FAILURE_REASON } from "@/lib/channels/operational-handover";
 import type { GroundedAnswerDecision } from "@/lib/llm/types";
 import type { AgentConfig, ChannelKind, Client, KnowledgeChunk } from "@/lib/types";
 import type { ReservationConnector } from "@/lib/reservations/types";
@@ -945,9 +946,11 @@ export async function createEscalation(input: {
     );
 
     const existing = await client.query<{ id: string }>(
+      // A closed outage handover isn't this decision: reusing it would leave the owner nothing open.
       `select id from escalations where client_id = $1 and conversation_id = $2 and message_id = $3
+         and not (status = 'resolved' and reason_code = $4)
        order by created_at, id limit 1`,
-      [input.clientId, input.conversationId, input.customerMessageId],
+      [input.clientId, input.conversationId, input.customerMessageId, OPERATIONAL_FAILURE_REASON],
     );
     const escalation = existing.rows[0] ? existing : await client.query<{ id: string }>(
       `

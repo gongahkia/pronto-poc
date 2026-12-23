@@ -313,7 +313,8 @@ Apply migration **070** and grant the runtime role access to
   `PRONTO_HANDOVER_OWNER_REMINDER_MINUTES` (60), owners get one reminder (if
   their email is on). After `PRONTO_HANDOVER_OPERATOR_ALERT_MINUTES` (180) the
   operator addresses get one alert naming the business and linking `/admin`. The AI
-  stays paused throughout; only a verified owner reply resumes it. Handovers
+  stays paused until a verified owner reply, except after an AI outage (see
+  "After an AI outage" below). Handovers
   older than seven days are not alerted retroactively.
 - **Operator health.** For private-pilot workspaces, at most one email per
   condition per `PRONTO_OPERATOR_ALERT_THROTTLE_MINUTES` (60): dead inbound jobs,
@@ -467,6 +468,31 @@ hasn't gone out is cancelled; if it also covered messages the customer kept,
 those are answered again. Replies already sent and open handovers stay. This
 relies on Meta sending `is_deleted: true` for the message, which developers
 report doesn't always happen when a message is unsent from a computer.
+
+#### Edited messages
+
+When a customer edits an Instagram message, Pronto updates its copy and rewrites
+a reply that hasn't gone out; the new text is checked against the owner's
+handover rules like any message. A reply already sent stays, and the edit isn't
+answered or flagged. Meta sends edits in their own webhook field,
+`message_edit`, so add that field in the Meta app's Instagram webhook settings.
+New connections subscribe to it; an account connected before this change must be
+reconnected. Meta doesn't say whether an edit keeps the message's ID: watch for
+`inbox.edit_unknown_message` in the worker log when testing.
+
+#### After an AI outage
+
+A message Pronto couldn't process because the AI provider was down or out of
+requests goes to the owner. Once the provider works again, the worker
+(`src/lib/channels/outage-recovery.ts`) retries it, with anything else the
+customer sent meanwhile. Each one runs from the start, so the owner's handover
+rules are checked before any answer. Pronto leaves the chat with the owner when:
+
+- any other handover is open in the chat, or someone has claimed this one;
+- the owner has replied, or replies were paused, since the message;
+- the message is older than `PRONTO_OUTAGE_RESUME_MINUTES` (default 120, at most
+  720, `0` turns this off); or
+- three retries have failed.
 
 #### Operator reads
 

@@ -123,7 +123,7 @@ export async function sendOperatorStuckAlerts(options: AlertCheckOptions = {}): 
       subject: `Pronto operator alert: handover waiting ${handover.minutes_waiting} minutes`,
       text: [
         `A ${handover.channel_kind} handover for ${business} has waited ${handover.minutes_waiting} minutes without an owner reply.`,
-        "Pronto remains paused in that conversation; it will not resume by itself.",
+        "Pronto is still paused in that conversation.",
         "The owner has been reminded if handover emails are on. Contact the business if needed.",
         `Business: ${appBaseUrl()}/admin/businesses/${handover.client_id}`,
       ].join("\n"),

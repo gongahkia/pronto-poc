@@ -74,7 +74,9 @@ A customer message does **not** wait until Groq is ready again. In
    only sees it in the dashboard (external owner alerts are off).
 
 With a long `retry-after` (minutes, not seconds), that means the customer gets
-no automatic reply and waits for the owner to answer by hand.
+no automatic reply and waits for the owner to answer by hand. If Groq recovers
+within two hours and the owner hasn't stepped in, Pronto answers it then (see
+[After an AI outage](private-instagram-pilot.md#after-an-ai-outage)).
 
 ## Rules for working with the limit
 

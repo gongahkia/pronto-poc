@@ -1,0 +1,31 @@
+# Tells the team when Pronto itself is down. OFF until the repository variable
+# PRONTO_DOWN_ALERT is "on"; see docs/ops/down-alert.md.
+name: Down alert
+on:
+  schedule:
+    # Hourly on purpose: every check wakes a sleeping free server and its
+    # database, and checking more often would use up their free monthly hours.
+    - cron: "23 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency: down-alert
+jobs:
+  check:
+    if: vars.PRONTO_DOWN_ALERT == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Pronto
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_URL: ${{ vars.PRONTO_DOWN_ALERT_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.PRONTO_DOWN_ALERT_TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.PRONTO_DOWN_ALERT_TELEGRAM_CHAT }}
+        run: |
+          PREVIOUS=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow down-alert.yml --limit 20 --json conclusion \
+            --jq 'map(select(.conclusion == "success" or .conclusion == "failure"))[0].conclusion // ""')
+          export PREVIOUS
+          deploy/down-alert/check.sh
