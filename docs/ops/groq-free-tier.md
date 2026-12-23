@@ -52,6 +52,12 @@ see the same number, including what local live runs used
 - **The last 30% is kept for customer replies.** Below that, Pronto AI, rule
   checking, voice notes and gap finding stop. Pronto AI answers from the user
   guide and says why; setup jobs resume by themselves.
+- **Half the limit is guaranteed, split evenly between live businesses**
+  (replies on, Instagram active). With two live businesses each is sure of 25
+  requests a day; the other 50 go to whoever needs them. A business that has had
+  its part waits when what remains is only enough for the others. Its messages
+  then follow the same path as when requests run out, below. This shares the
+  limit; it doesn't add to it.
 - **Once Groq asks for a wait of over a minute, every business stops calling it**
   until then, instead of each one finding out separately.
 - A figure older than 15 minutes is ignored, because requests keep freeing up.

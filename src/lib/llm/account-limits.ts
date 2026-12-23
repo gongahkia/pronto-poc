@@ -4,17 +4,24 @@ import { currentTurnPurpose } from "@/lib/agent/turn-budget";
 import { ProviderCooldownError } from "@/lib/agent/processing-error";
 import { ProviderAccountReserveError } from "@/lib/private-pilot";
 import { providerRetryAfter } from "@/lib/llm/errors";
+import { withSystemContext } from "@/lib/tenant-context";
 
 // Groq's daily request limit covers the whole account: every business, both
 // workers and local live runs. Our own counters can't see all of that, so this
 // keeps the figure Groq reports on each response and uses it to
 // - stop calling once the account is used up, for every business at once, and
-// - keep the last part of the day's requests for customer replies.
+// - keep the last part of the day's requests for customer replies, and
+// - keep part of the day for each live business, so one busy business can't
+//   use up every other one's replies.
 // Everything here is best-effort: if the figure can't be read or saved, the
 // call goes ahead and Groq has the final say.
 
 /** Share of the account's daily requests that owner work must leave for customers. */
 export const CUSTOMER_RESERVE_SHARE = 0.3;
+/** Share of the account's daily requests split evenly between live businesses and kept for them. */
+export const GUARANTEED_SHARE = 0.5;
+/** How long a message waits before trying again when its business is over its share. */
+const SHARE_WAIT_SECONDS = 300;
 /** The limit rolls over 24 hours, so an old figure understates what is left. */
 const FRESH_MINUTES = 15;
 /** Shorter waits are the per-minute limit, which each caller already handles. */
@@ -35,6 +42,32 @@ export function accountState(row: AccountLimit | null): AccountState {
   return row.remaining === 0 ? "used_up" : row.remaining <= customerReserve(row.limit) ? "low" : "ok";
 }
 
+export type BusinessUse = { clientId: string; used: number };
+
+/**
+ * Whether a business must leave what remains to the others. Each live business
+ * is guaranteed an equal part of half the limit; the rest goes to whoever needs
+ * it. Below its own guarantee, a business is never held back.
+ */
+export function overFairShare(row: Pick<AccountLimit, "limit" | "remaining" | "fresh">, live: BusinessUse[], clientId: string): boolean {
+  if (!row.fresh || row.limit === null || row.remaining === null || !live.length) return false;
+  const guarantee = Math.floor(row.limit * GUARANTEED_SHARE / live.length);
+  const own = live.find(business => business.clientId === clientId);
+  if (own && own.used < guarantee) return false;
+  const keptForOthers = live.reduce((sum, business) =>
+    business.clientId === clientId ? sum : sum + Math.max(0, guarantee - business.used), 0);
+  return keptForOthers > 0 && row.remaining <= keptForOthers;
+}
+
+/** Requests each business with replies on has made in the last 24 hours, the window Groq counts. */
+export async function liveBusinessUse(provider: string, model: string): Promise<BusinessUse[]> {
+  return withSystemContext(async () => (await query<BusinessUse>(
+    `select s.client_id "clientId", (select count(*)::int from agent_usage_events u where u.client_id=s.client_id
+        and u.provider=$1 and u.model=$2 and u.created_at>now()-interval '24 hours') used
+       from private_pilot_settings s where not s.paused and exists (select 1 from channels c where c.client_id=s.client_id
+        and c.kind='instagram' and c.status='active' and c.settings->>'privatePilot'='true')`, [provider, model])).rows);
+}
+
 export async function readAccountLimits(provider = "groq"): Promise<AccountLimit[]> {
   return (await query<AccountLimit>(
     `select provider,model,limit_requests "limit",remaining_requests remaining,observed_at "observedAt",
@@ -44,7 +77,7 @@ export async function readAccountLimits(provider = "groq"): Promise<AccountLimit
 }
 
 /** Refuses a call the account can't afford. Customer replies may use everything that is left. */
-export async function assertAccountCapacity(provider: string, model: string): Promise<void> {
+export async function assertAccountCapacity(provider: string, model: string, clientId?: string): Promise<void> {
   if (provider !== "groq") return;
   let row: AccountLimit | undefined;
   try { row = (await readAccountLimits(provider)).find(entry => entry.model === model); }
@@ -59,6 +92,16 @@ export async function assertAccountCapacity(provider: string, model: string): Pr
   if (!customer && accountState(row) !== "ok") {
     logWarn("llm.account_reserved_for_customers", { provider, model, remaining: row.remaining, limit: row.limit });
     throw new ProviderAccountReserveError(new Date(row.observedAt.getTime() + FRESH_MINUTES * 60_000));
+  }
+  if (!customer || !clientId || !row.fresh || row.limit === null || row.remaining === null ||
+      row.remaining > row.limit * GUARANTEED_SHARE) return;
+  let live: BusinessUse[];
+  try { live = await liveBusinessUse(provider, model); }
+  catch (error) { logWarn("llm.business_share_unread", { provider, error }); return; }
+  if (overFairShare(row, live, clientId)) {
+    logWarn("llm.business_share_reached", { clientId, provider, model, remaining: row.remaining, limit: row.limit,
+      used: live.find(business => business.clientId === clientId)?.used ?? null, liveBusinesses: live.length });
+    throw new ProviderCooldownError(provider, SHARE_WAIT_SECONDS);
   }
 }
 

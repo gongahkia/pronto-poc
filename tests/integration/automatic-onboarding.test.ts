@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth";
 import { activateConnectedInstagram } from "@/lib/channel-activation";
-import { completePilotInstagram, disconnectPilotInstagram, recheckPilotSubscription, startCustomerReplies, startPilotInstagram } from "@/lib/channels/instagram-pilot";
+import { completePilotInstagram, disconnectPilotInstagram, recheckPilotSubscription, retryBlockedActivations, startCustomerReplies, startPilotInstagram } from "@/lib/channels/instagram-pilot";
 import { getPool, query } from "@/lib/db";
 import { consoleServiceLog } from "@/lib/operator-console";
 import { onboardBusiness } from "@/lib/operator-onboarding";
@@ -106,6 +106,42 @@ suite("onboarding after the invitation", () => {
     await expect(start()).rejects.toThrow("conflicting rules");
     expect((await channel()).status).toBe("draft");
     expect(await consoleServiceLog(operator)).toContainEqual(expect.objectContaining({ client_id: client, event: "instagram.activation_blocked", level: "warning" }));
+  });
+
+  it("switches a blocked account on by itself once its rules are sorted out", async () => {
+    await addRule(); await addRule("We are closed on Sundays.");
+    const rules = (await query<{ id: string }>("select id from selfserve_rules where client_id=$1 order by id", [client])).rows;
+    for (const rule of rules.slice(1)) await query(`insert into selfserve_conflicts(client_id,rule_a,rule_b,topic,status) values($1,$2,$3,'hours','open')`, [client, rules[0].id, rule.id]);
+    await connect();
+    const retry = () => retryBlockedActivations({ force: true, fetchFn });
+    const calls = fetchFn.mock.calls.length;
+    expect(await retry()).toBe(0);
+    expect(fetchFn.mock.calls).toHaveLength(calls); // Meta isn't asked while the rules still conflict
+    await query("update selfserve_conflicts set status='resolved' where client_id=$1", [client]);
+    expect(await retry()).toBe(1);
+    expect((await channel()).status).toBe("active");
+    expect(await paused()).toBe(true);
+    expect(await retry()).toBe(0);
+  });
+
+  it("retries unconfirmed message delivery hourly, and leaves other blocks and disconnected accounts alone", async () => {
+    const retry = () => retryBlockedActivations({ force: true, fetchFn });
+    const age = () => query("update audit_logs set created_at=created_at-interval '61 minutes' where client_id=$1", [client]);
+    delivers = false; await connect();
+    expect(await retry()).toBe(0);
+    await age(); expect(await retry()).toBe(0); // still failing: recorded, so the next try is an hour away
+    delivers = true; expect(await retry()).toBe(0);
+    await age(); expect(await retry()).toBe(1);
+    expect((await channel()).status).toBe("active");
+
+    await disconnectPilotInstagram(owner, (await channel()).id);
+    delivers = false; await connect(); delivers = true; await age();
+    await query("update audit_logs set metadata='{\"reason\":\"not_ready\"}' where client_id=$1 and action='instagram.activation_blocked'", [client]);
+    expect(await retry()).toBe(0);
+    await query("update audit_logs set metadata='{\"reason\":\"message_delivery\"}' where client_id=$1 and action='instagram.activation_blocked'", [client]);
+    await query("delete from staff_permission_grants where client_id=$1 and permission='channel.activate'", [client]);
+    expect(await retry()).toBe(0);
+    expect((await channel()).status).toBe("draft");
   });
 
   it("explains why an account can't be connected", async () => {

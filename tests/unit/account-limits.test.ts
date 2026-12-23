@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("@/lib/db", () => ({ query: mocks.query, transaction: vi.fn() }));
-import { accountObservingFetch, accountState, assertAccountCapacity, recordAccountLimit, type AccountLimit } from "@/lib/llm/account-limits";
+import { accountObservingFetch, accountState, assertAccountCapacity, overFairShare, recordAccountLimit, type AccountLimit } from "@/lib/llm/account-limits";
 import { withAgentTurn } from "@/lib/agent/turn-budget";
 import { processingFailure } from "@/lib/agent/processing-error";
 import { ProviderAccountReserveError, type PilotModelPurpose } from "@/lib/private-pilot";
@@ -47,6 +47,31 @@ describe("the provider account's shared daily limit", () => {
     mocks.query.mockClear();
     await assertAccountCapacity("openai", "gpt-fixture");
     expect(mocks.query).not.toHaveBeenCalled();
+  });
+
+  it("keeps a guaranteed part for each live business and lets the rest go to whoever is busy", () => {
+    const over = (remaining: number, used: Record<string, number>, clientId = "busy", change: Partial<AccountLimit> = {}) =>
+      overFairShare(row({ remaining, ...change }), Object.entries(used).map(([id, count]) => ({ clientId: id, used: count })), clientId);
+    // Two live businesses: 25 guaranteed each.
+    expect(over(26, { busy: 74, quiet: 0 })).toBe(false);
+    expect(over(25, { busy: 75, quiet: 0 })).toBe(true);
+    expect(over(25, { busy: 75, quiet: 0 }, "quiet")).toBe(false);
+    expect(over(10, { busy: 75, quiet: 15 })).toBe(true);
+    expect(over(5, { busy: 60, quiet: 25 })).toBe(false); // the quiet one has had its part
+    expect(over(20, { busy: 24, quiet: 0 })).toBe(false); // below its own guarantee
+    expect(over(1, { busy: 99 })).toBe(false);
+    expect(over(25, { quiet: 0 }, "practice")).toBe(true); // not live, so it has no guarantee
+    expect(over(1, { busy: 99, quiet: 0 }, "busy", { fresh: false })).toBe(false);
+  });
+
+  it("makes a business over its share wait, without losing attempts, and never blocks on a failed read", async () => {
+    const attempt = () => withAgentTurn(() => assertAccountCapacity("groq", model, "busy"), { purpose: "customer_reply" });
+    mocks.query.mockResolvedValueOnce({ rows: [row({ remaining: 20 })] }).mockResolvedValueOnce({ rows: [{ clientId: "busy", used: 80 }, { clientId: "quiet", used: 0 }] });
+    expect(processingFailure(await attempt().catch(error => error))).toMatchObject({ code: "provider_cooldown", deferred: true, delaySeconds: 300 });
+    mocks.query.mockResolvedValueOnce({ rows: [row({ remaining: 20 })] }).mockRejectedValueOnce(new Error("down"));
+    await expect(attempt()).resolves.toBeUndefined();
+    mocks.query.mockClear().mockResolvedValue({ rows: [row({ remaining: 80 })] });
+    await attempt(); expect(mocks.query).toHaveBeenCalledTimes(1); // plenty left, so nothing to work out
   });
 
   it("records what the provider reports, on successes and on long refusals", async () => {

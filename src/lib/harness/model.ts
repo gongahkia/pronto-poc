@@ -70,7 +70,7 @@ export async function callModel(request: ModelRequest, session: ModelSession = {
   const { provider, model } = selected;
   const call = async () => {
     // Before the business's own allowance is reserved: a refused call costs it nothing.
-    await assertAccountCapacity(provider, model);
+    await assertAccountCapacity(provider, model, request.clientId);
     const response = await runTurnModelCall(request.stage, request.inputTokenEstimate ?? estimateTokens(requestText(request)),
       request.maxOutputTokens, control => {
         const perform = async () => {

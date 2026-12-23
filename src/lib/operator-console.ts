@@ -116,6 +116,8 @@ export async function consoleServiceLog(actor: SessionUser) {
     "operator.created",
     "workspace.onboarded",
     "workspace.invitation_accepted",
+    "auth.password_reset_link_created",
+    "auth.password_reset",
     "pilot.paused",
     "pilot.resumed",
     "instagram.connection_saved",

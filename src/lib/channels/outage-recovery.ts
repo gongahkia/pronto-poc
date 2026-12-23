@@ -1,6 +1,6 @@
 import { recordAuditLog } from "@/lib/audit";
 import { transaction } from "@/lib/db";
-import { readAccountLimits } from "@/lib/llm/account-limits";
+import { liveBusinessUse, overFairShare, readAccountLimits } from "@/lib/llm/account-limits";
 import { IMAGE_MODEL } from "@/lib/llm/image-model";
 import { logInfo } from "@/lib/logger";
 import { OPERATIONAL_FAILURE_REASON } from "./operational-handover";
@@ -36,7 +36,14 @@ export async function resumeAfterOutage(options: { force?: boolean } = {}): Prom
   const minutes = outageResumeMinutes();
   if (!minutes || (!options.force && Date.now() - lastRunAt < CHECK_INTERVAL_MS)) return 0;
   lastRunAt = Date.now();
-  if ((await readAccountLimits()).some((row) => row.model !== IMAGE_MODEL.model && row.blockedUntil)) return 0;
+  const accounts = (await readAccountLimits()).filter((row) => row.model !== IMAGE_MODEL.model);
+  if (accounts.some((row) => row.blockedUntil)) return 0;
+  // A business still over its share would only be turned away again, using up its retries.
+  const waiting: string[] = [];
+  for (const row of accounts) {
+    const live = await liveBusinessUse(row.provider, row.model);
+    waiting.push(...live.filter((business) => overFairShare(row, live, business.clientId)).map((business) => business.clientId));
+  }
   return transaction(async (db) => {
     const due = await db.query<{ id: string; client_id: string; conversation_id: string; message_id: string; sequence: string }>(
       `select j.id, j.client_id, j.conversation_id, j.message_id, j.sequence from inbound_jobs j
@@ -47,7 +54,7 @@ export async function resumeAfterOutage(options: { force?: boolean } = {}): Prom
        join selfserve_settings s on s.client_id = j.client_id and s.enabled
        cross join lateral (select coalesce((m.metadata->>'providerOccurredAt')::timestamptz, m.created_at) at,
          coalesce((m.metadata->>'outageResumes')::int, 0) resumes) sent
-       where j.status = 'dead' and j.failure_code = any($1::text[])
+       where j.status = 'dead' and j.failure_code = any($1::text[]) and j.client_id <> all($6::uuid[])
          and sent.at > now() - make_interval(mins => $2::int)
          and sent.resumes < $3 and j.updated_at < now() - make_interval(mins => 5 * (2 ^ sent.resumes)::int)
          and c.status = 'escalated' and c.deleted_at is null
@@ -63,7 +70,7 @@ export async function resumeAfterOutage(options: { force?: boolean } = {}): Prom
            and r.external_thread_id = c.external_thread_id and r.occurred_at >= sent.at)
          and not exists (select 1 from provider_cooldowns pc where pc.client_id = j.client_id and pc.retry_after > now())
        order by sent.at, j.sequence limit $5 for update of j, c skip locked`,
-      [OUTAGE_CODES, minutes, MAX_RESUMES, OPERATIONAL_FAILURE_REASON, BATCH]);
+      [OUTAGE_CODES, minutes, MAX_RESUMES, OPERATIONAL_FAILURE_REASON, BATCH, waiting]);
     for (const job of due.rows) {
       await db.query(
         `update messages set metadata = metadata || jsonb_build_object('outageResumes', coalesce((metadata->>'outageResumes')::int, 0) + 1)

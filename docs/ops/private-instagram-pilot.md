@@ -261,7 +261,10 @@ nothing else needs an operator unless a check fails.
    presses Start customer replies.
 
 If a check couldn't pass when connecting, Check message subscription and Start
-customer replies both check with Meta again and switch the channel on.
+customer replies both check with Meta again and switch the channel on. The
+worker also retries by itself (`retryBlockedActivations`): within a minute or
+so of conflicting rules being resolved, and hourly, 24 times at most, when Meta
+hadn't confirmed message delivery. Any other block needs a person.
 
 Automatic activation never claims that a test message was delivered, because
 none has been sent. It is audited as `channel.activated_automatically` with the
