@@ -7,6 +7,7 @@ import { voicePresets } from "@/lib/self-serve/catalog";
 import { getSettings, saveVoice, removeRule, removeSource, SelfServeError } from "@/lib/self-serve/store";
 import { addSource, retrySource, updateSettings } from "@/lib/self-serve/settings";
 import { ownerExternalAlertsEnabled } from "@/lib/self-serve/alerts";
+import { startCustomerReplies } from "@/lib/channels/instagram-pilot";
 import { pilotSettings, setPilotPaused } from "@/lib/private-pilot";
 import { listAgentChanges } from "@/lib/harness/run";
 import { handoverReason, handoverWhy } from "@/lib/escalation-reasons";
@@ -396,7 +397,7 @@ const setRepliesPaused: WriteTool<{ paused: boolean }> = {
       : "Turn Pronto’s customer replies back on for new messages.";
   },
   async apply(ctx, args) {
-    try { await setPilotPaused(user(ctx), ctx.clientId, args.paused); }
+    try { if (args.paused) await setPilotPaused(user(ctx), ctx.clientId, true); else await startCustomerReplies(user(ctx), ctx.clientId); }
     catch (error) { throw new HarnessToolError(error instanceof Error ? error.message : "Replies could not be changed."); }
     return { message: args.paused ? "Replies are paused." : "Replies are on again.",
       undo: { tool: "set_replies_paused", args: { paused: !args.paused }, summary: args.paused ? "Turn replies back on" : "Pause replies again" } };
