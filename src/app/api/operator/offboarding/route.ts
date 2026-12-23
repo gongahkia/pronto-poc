@@ -1,5 +1,6 @@
 import { assertSameOrigin } from "@/lib/http/csrf";
 import { NextResponse } from "next/server";
+import { refuseAgentKey } from "@/lib/http/agent-key";
 import { recordAuditLog } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import {
@@ -46,6 +47,8 @@ export async function POST(request: Request) {
   }
 
   if (action === "delete") {
+    const refused = refuseAgentKey(request, "delete a business");
+    if (refused) return refused;
     const confirmSlug = String(form.get("confirmSlug") ?? "");
     await deleteClientForOffboarding({
       clientId,

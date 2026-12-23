@@ -8,7 +8,6 @@ import { hashPassword } from "@/lib/password";
 import { canAccessClient } from "@/lib/rbac";
 
 const MIN_PASSWORD_LENGTH = 8;
-const VALID_ROLES = new Set(["client", "operator"]);
 
 type Context = { params: Promise<{ clientId: string }> };
 
@@ -46,8 +45,10 @@ export async function POST(request: Request, context: Context) {
   const password = String(form.get("password") ?? "");
   const role = String(form.get("role") ?? "client").trim();
 
-  if (!VALID_ROLES.has(role)) {
-    return userActionResult(clientId, "error", "Invalid role.");
+  // Operators are created only in the admin console, which asks for an authenticator code.
+  if (role !== "client") {
+    return userActionResult(clientId, "error", role === "operator"
+      ? "Create operators from Pronto Admin, which asks for your authenticator code." : "Invalid role.");
   }
   if (!name || !email || !password) {
     return userActionResult(

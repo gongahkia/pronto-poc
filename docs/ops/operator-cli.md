@@ -105,7 +105,7 @@ Do not retry a provider send merely because its delivery outcome is uncertain.
 | Task | Endpoint / fields | Existing gate retained |
 |---|---|---|
 | Create draft business | `/api/operator/clients`: `name`, optional `slug`, `vertical`, `planTier`, `brandVoice`, and all three `initialUserName`, `initialUserEmail`, `initialUserPassword` if creating staff | Operator sign-in; starts draft; password hashing; transactional audit |
-| Staff creation/removal | `/api/operator/clients/ID/users`: `name`, `email`, `password`, `role`; `/api/operator/clients/ID/users/USER_ID/delete` with an empty form object | Existing role validation and self-removal protection |
+| Staff creation/removal | `/api/operator/clients/ID/users`: `name`, `email`, `password` (business users only; operators are created in the admin); `/api/operator/clients/ID/users/USER_ID/delete` with an empty form object | Existing role validation and self-removal protection |
 | Delegate staff capabilities | `/api/operator/clients/ID/permissions`: `userId`, `capability`, `action=grant` or `revoke`, `evidence` | Explicit evidence, business membership and existing capability validation |
 | Prepare onboarding | `/api/operator/onboarding`: `clientId`, `stage`, `action=save` or `submit`, `revision`, `detail.FIELD`, `evidence.FIELD`, optional `blockers`, `responsibleUserId`, `notApplicableReason` | Current revision, required fields and preceding stages |
 | Finish activation | Same endpoint: `stage=activation`, `action=activate`, current `revision` | Business-approved stages and explicitly approved/operator-activated channel |
