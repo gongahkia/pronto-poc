@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("@/lib/db", () => ({ query: mocks.query, transaction: vi.fn() }));
 import { runStructuredAgent } from "@/lib/harness/run";
-import { readTriageMatch, triageAgent } from "@/lib/self-serve/triage-agent";
+import { isInformationOnly, readTriageMatch, triageAgent } from "@/lib/self-serve/triage-agent";
 import { conflictedTopics, triageCases, triageRules } from "../../evals/triage-cases";
 import { LIVE_CLIENT_ID, enableLiveGroq, fakeDatabase, hasGroqKey, pause, retrying } from "./live-setup";
 
@@ -15,8 +15,10 @@ import { LIVE_CLIENT_ID, enableLiveGroq, fakeDatabase, hasGroqKey, pause, retryi
 async function triage(message: string) {
   const { value } = await runStructuredAgent(triageAgent, { clientId: LIVE_CLIENT_ID },
     { message, history: [], businessRules: triageRules.map((text, index) => ({ number: index + 1, text })), conflictedTopics });
-  console.info(`[live] triage: "${message}" -> match=${JSON.stringify(value.match)} (${value.reason})`);
-  return readTriageMatch(value.match);
+  console.info(`[live] triage: "${message}" -> match=${JSON.stringify(value.match)} handover=${value.ruleAsksForHandover} (${value.reason})`);
+  // As in selfServeTriage.
+  const match = readTriageMatch(value.match);
+  return typeof match === "number" && isInformationOnly(value.ruleAsksForHandover, triageRules[match - 1] ?? "") ? null : match;
 }
 
 describe.skipIf(!hasGroqKey)("triage agent on real Groq (harness)", () => {
