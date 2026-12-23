@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { appBaseUrl } from "@/lib/env";
+import { refuseAgentKey } from "@/lib/http/agent-key";
 import { assertSameOrigin } from "@/lib/http/csrf";
 import { createPasswordResetLink } from "@/lib/password-reset";
 import { privatePilotEnabled } from "@/lib/pilot-policy";
@@ -9,7 +10,7 @@ import { privatePilotEnabled } from "@/lib/pilot-policy";
 export async function POST(request: Request) {
   const csrf = assertSameOrigin(request); if (csrf) return csrf;
   // Whoever holds a reset link can take over the account, so agent keys can't make one.
-  if (request.headers.has("authorization")) return NextResponse.json({ error: "Sign in to Pronto Admin to create a reset link." }, { status: 403 });
+  const refused = refuseAgentKey(request); if (refused) return refused;
   const actor = await requireUser("operator");
   if (!privatePilotEnabled()) return NextResponse.json({ error: "Unavailable." }, { status: 404 });
   try {

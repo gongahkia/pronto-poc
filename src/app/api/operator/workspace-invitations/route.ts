@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
+import { refuseAgentKey } from "@/lib/http/agent-key";
 import { assertSameOrigin } from "@/lib/http/csrf";
 import { inviteWorkspaceOwner, revokeWorkspaceInvitation } from "@/lib/workspace-invitations";
 import { privatePilotEnabled } from "@/lib/pilot-policy";
@@ -7,6 +8,7 @@ import { appBaseUrl } from "@/lib/env";
 
 export async function POST(request: Request) {
   const csrf = assertSameOrigin(request); if (csrf) return csrf;
+  const refused = refuseAgentKey(request); if (refused) return refused;
   const actor = await requireUser("operator");
   if (!privatePilotEnabled()) return NextResponse.json({ error: "Unavailable." }, { status: 404 });
   try {
