@@ -15,7 +15,7 @@ import { LIVE_CLIENT_ID, enableLiveGroq, fakeDatabase, hasGroqKey, pause, retryi
 async function triage(message: string) {
   const { value } = await runStructuredAgent(triageAgent, { clientId: LIVE_CLIENT_ID },
     { message, history: [], businessRules: triageRules.map((text, index) => ({ number: index + 1, text })), conflictedTopics });
-  console.info(`[live] triage: "${message}" -> match=${JSON.stringify(value.match)} handover=${value.ruleAsksForHandover} (${value.reason})`);
+  console.info(`[live] triage: "${message}" -> match=${JSON.stringify(value.match)} handover=${value.ruleAsksForHandover} is=${value.customerIs} answeredBy=${value.answeredByRule} (${value.reason})`);
   // As in selfServeTriage.
   const match = readTriageMatch(value.match);
   return typeof match === "number" && isInformationOnly(value.ruleAsksForHandover, triageRules[match - 1] ?? "") ? null : match;

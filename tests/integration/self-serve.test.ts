@@ -519,13 +519,13 @@ dbDescribe("self-serve configuration on owned PostgreSQL", () => {
         { number: 2, text: "Never mention our sister outlet." },
         { number: 3, text: "Always hand over wedding enquiries." },
       ]);
-      return { model: "canned-test", value: { match: "3", ruleAsksForHandover: true, reason: "Wedding catering." } };
+      return { model: "canned-test", value: { match: "3", customerIs: "asking_a_question", answeredByRule: "none", ruleAsksForHandover: true, reason: "Wedding catering." } };
     });
     expect(await selfServeTriage(client, "Do you cater weddings?", [])).toMatchObject({
       reasonCode: "selfserve_handover",
       reasonDetail: expect.stringMatching(/^Business rule 3 \(Always hand over wedding enquiries\.\): /),
     });
-    model.mockImplementationOnce(async () => ({ model: "canned-test", value: { match: "9", ruleAsksForHandover: true, reason: "?" } }));
+    model.mockImplementationOnce(async () => ({ model: "canned-test", value: { match: "9", customerIs: "asking_a_question", answeredByRule: "none", ruleAsksForHandover: true, reason: "?" } }));
     await expect(selfServeTriage(client, "Hello", [])).rejects.toThrow(/Invalid handover/);
   });
   it("sends triage the rules most relevant to the message when there are too many to send", async () => {

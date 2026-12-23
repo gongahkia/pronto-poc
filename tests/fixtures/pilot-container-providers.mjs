@@ -54,7 +54,7 @@ globalThis.fetch = async (input, init) => {
         throw new Error("Offline provider requires a grounded source.");
       }
       const answer = triage
-        ? { match: "none", ruleAsksForHandover: false, reason: "Opening hours are informational." }
+        ? { match: "none", customerIs: "asking_a_question", answeredByRule: "none", ruleAsksForHandover: false, reason: "Opening hours are informational." }
         : {
             action: "answer",
             answer: source[2],
