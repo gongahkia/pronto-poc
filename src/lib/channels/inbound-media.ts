@@ -210,7 +210,7 @@ export async function readInboundMedia(
     // Private documents always go to a person. So does a picture we couldn't open, unless they also wrote something.
     const unsupported = isPrivate ? "private_document" : readings.length || caption ? null : row.unsupported ?? "image";
     await query(
-      `update messages set body=$3,metadata=metadata||$4::jsonb where id=$1 and client_id=$2 and metadata->'imageReading' is null`,
+      `update messages set body=$3,metadata=metadata||$4::jsonb where id=$1 and client_id=$2 and metadata->'imageReading' is null and not metadata ? 'unsentAt'`,
       [row.id, job.client_id, [caption, ...notes].filter(Boolean).join("\n"),
         { unsupportedMediaType: unsupported, imageReading: { model: IMAGE_MODEL.model, read: readings.length,
           sent: row.images.length, privateDocument: isPrivate } }]);

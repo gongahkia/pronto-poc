@@ -30,6 +30,7 @@ import { stagingInstagramTesterAllows } from "./instagram-staging-test";
 import { CONFIGURATION_CHANGED_REASON, OPERATIONAL_FAILURE_REASON } from "./operational-handover";
 import { ownerQuietResumeMinutes } from "./reply-timing";
 import { prepareCustomerTurn } from "./inbound-coalesce";
+import { anyUnsent, keptMessagesInTurn } from "./inbound-unsend";
 
 export async function processInboundJob(input: { jobId?: string; requestId?: string; clientId?: string; channelId?: string;
   reservationConnector?: ReservationConnector } = {}): Promise<
@@ -94,7 +95,9 @@ async function executeMessage(job: InboundJob, channel: Channel, message: Messag
     [job.client_id, conversation.id, message.id],
   );
   if (answer.rows[0]) {
-    await queueAnswer(job, conversation, answer.rows[0]);
+    const turn = (await query<{ id: string }>(`select message_id id from inbound_jobs where client_id = $1 and (id = $2 or coalesced_into = $2)`,
+      [job.client_id, job.id])).rows.map((row) => row.id);
+    await queueAnswer(job, conversation, answer.rows[0], turn);
     return "answered";
   }
   // Operational handovers record that automation stopped; they are not an
@@ -129,6 +132,7 @@ async function executeMessage(job: InboundJob, channel: Channel, message: Messag
 
   if (channel.kind === "instagram" && channel.settings.privatePilot === true && await readInboundMedia(job))
     message = (await query<Message>("select * from messages where id = $1 and client_id = $2", [message.id, job.client_id])).rows[0] ?? message;
+  if (message.metadata.unsentAt && !await keptMessagesInTurn(job)) return "skipped";
   const unsupported = typeof message.metadata.unsupportedMediaType === "string"
     ? message.metadata.unsupportedMediaType : null;
   let demoMode: AiExecutionMode | undefined;
@@ -151,6 +155,7 @@ async function executeMessage(job: InboundJob, channel: Channel, message: Messag
   // Private-pilot burst control: answer a burst in one turn and hand over
   // silently (no model call) once a sender exceeds the hourly turn cap.
   const burst = !unsupported && channel.settings.privatePilot === true ? await prepareCustomerTurn(job) : null;
+  if (burst?.kind === "turn" && !burst.messageIds.length) return "skipped";
   if (burst?.kind === "limited" && !await runtimeConfig(job.client_id)) return "skipped";
   const run = async () => unsupported || burst?.kind === "limited"
     ? await createEscalation({
@@ -176,7 +181,7 @@ async function executeMessage(job: InboundJob, channel: Channel, message: Messag
       [job.client_id, conversation.id, message.id],
     );
     if (!recorded.rows[0]) throw new Error("Agent answer was not persisted.");
-    await queueAnswer(job, conversation, recorded.rows[0]);
+    await queueAnswer(job, conversation, recorded.rows[0], burst?.kind === "turn" ? burst.messageIds : [message.id]);
     return "answered";
   }
   if (!result.escalationId) throw new Error("Agent escalation was not persisted.");
@@ -209,32 +214,40 @@ async function releaseOwnOperationalHandover(job: InboundJob): Promise<void> {
     [job.conversation_id, job.client_id, job.message_id, OPERATIONAL_FAILURE_REASON]);
 }
 
-async function queueAnswer(job: InboundJob, conversation: Conversation, answer: Message): Promise<void> {
+/** `turnMessageIds` are the customer messages this answer was written for. */
+async function queueAnswer(job: InboundJob, conversation: Conversation, answer: Message, turnMessageIds: string[]): Promise<void> {
   assertTurnActive();
   if (process.env.NODE_ENV !== "test" && !shouldUseMockAi() &&
       (answer.metadata.generationMode !== "real" || answer.metadata.responseProvider === "mock"))
     throw new Error("Only genuine model responses can be delivered.");
-  await transaction(async (db) => {
+  const unsent = await transaction(async (db) => {
     const owner = await db.query<Conversation>(
       "select * from conversations where id = $1 and client_id = $2 for update",
       [conversation.id, job.client_id],
     );
-    if (owner.rows[0]?.status !== "active") return;
+    if (await anyUnsent(db, job.client_id, turnMessageIds)) {
+      await db.query("delete from messages where id = $1 and client_id = $2 and sender_role = 'agent'", [answer.id, job.client_id]);
+      return true;
+    }
+    if (owner.rows[0]?.status !== "active") return false;
     const open = await db.query<{ id: string }>(
       "select id from escalations where client_id = $1 and conversation_id = $2 and (status='claimed' or (status='open' and not allow_ai_followups)) limit 1",
       [job.client_id, conversation.id],
     );
-    if (open.rows[0]) return;
+    if (open.rows[0]) return false;
     assertTurnActive();
     await enqueueOutboundMessage(db, {
       clientId: job.client_id, channelId: job.channel_id, conversationId: conversation.id,
       externalThreadId: conversation.external_thread_id,
       body: answer.body,
       idempotencyKey: `agent-answer:${job.message_id}`,
-      metadata: { purpose: "agent_answer", customerMessageId: job.message_id,
+      metadata: { purpose: "agent_answer", customerMessageId: job.message_id, turnMessageIds,
         agentMessageId: answer.id, pilotVersion: answer.metadata.pilotVersion ?? null, selfServeVersion:answer.metadata.selfServeVersion??null, reasonCode: answer.metadata.reasonCode },
     });
+    return false;
   }, { isolationLevel: "serializable", retries: 2 });
+  // The retry answers whatever the customer kept, or skips when nothing is left.
+  if (unsent) throw new Error("The customer unsent a message while its reply was being written.");
 }
 
 async function queueHandoff(

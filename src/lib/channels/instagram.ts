@@ -52,7 +52,7 @@ export function normalizeInstagramPayload(
       const message = event.message;
       const sender = event.sender;
       if (typeof sender.id !== "string" || typeof message.mid !== "string") continue;
-      if (message.is_echo === true) continue;
+      if (message.is_echo === true || message.is_deleted === true) continue;
       if (isRecord(event.recipient) && sender.id === event.recipient.id) continue;
 
       const text = typeof message.text === "string" ? message.text : null;

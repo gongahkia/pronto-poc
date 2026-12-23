@@ -18,7 +18,7 @@ function database(turns: number, rows: Row[]) {
   db.query.mockImplementation(async (text: unknown) => {
     const sql = String(text ?? "");
     if (sql.includes("count(*)::int as turns")) return { rows: [{ turns }], rowCount: 1 };
-    if (sql.includes("select id, body from messages")) return { rows: [{ id: "m1", body: "Message 1" }], rowCount: 1 };
+    if (sql.includes("select id, body, metadata")) return { rows: [{ id: "m1", body: "Message 1" }], rowCount: 1 };
     if (sql.includes("from inbound_jobs j join messages")) return { rows, rowCount: rows.length };
     return { rows: [], rowCount: 0 };
   });

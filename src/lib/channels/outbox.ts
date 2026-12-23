@@ -1,4 +1,5 @@
 import { pilotSettings } from "@/lib/private-pilot";
+import { answeredMessageIds, anyUnsent, withdrawReply } from "@/lib/channels/inbound-unsend";
 import { privatePilotEnabled } from "@/lib/pilot-policy";
 import {selfServeUIEnabled} from '@/lib/self-serve/settings';
 import {getSettings} from '@/lib/self-serve/store';
@@ -269,6 +270,12 @@ async function deliverClaimedOutbound(outbound: OutboundMessage, options: Outbou
               and r.occurred_at>=coalesce((m.metadata->>'providerOccurredAt')::timestamptz,m.created_at)-make_interval(mins=>$5::int) limit 1`,
             [outbound.client_id,outbound.channel_id,outbound.external_thread_id,String(outbound.metadata.customerMessageId??''),ownerQuietResumeMinutes()]);
           if(superseded.rowCount) return suppress('A native owner reply superseded this customer turn', 'native_owner_reply');
+        }
+        if (outbound.metadata.purpose === "agent_answer" && await anyUnsent(db, outbound.client_id, answeredMessageIds(outbound.metadata))) {
+          await withdrawReply(db, outbound);
+          outcomeRowWritten = true; finalState = "suppressed"; acceptanceState = "not_attempted";
+          logDeliveryDebug("delivery.suppressed", { reason: "message_unsent" });
+          return false;
         }
         const open = await db.query<{ id: string }>(
           "select id from escalations where conversation_id = $1 and client_id = $2 and (status='claimed' or (status='open' and not allow_ai_followups)) limit 1",
