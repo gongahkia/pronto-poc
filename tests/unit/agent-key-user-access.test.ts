@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ query: vi.fn(), createClient: vi.fn(async () => "c1"), invite: vi.fn(), revoke: vi.fn(async () => {}), link: vi.fn() }));
+const mocks = vi.hoisted(() => ({ query: vi.fn(), createClient: vi.fn(async () => "c1"), invite: vi.fn(), revoke: vi.fn(async () => {}), link: vi.fn(), erase: vi.fn(async () => ({})), exportAll: vi.fn(async () => ({ client: { slug: "sample-bistro" }, exportedAt: "2026-12-23" })) }));
 vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ userId: "op", role: "operator", clientId: null })) }));
 vi.mock("@/lib/db", () => ({ query: mocks.query }));
 vi.mock("@/lib/audit", () => ({ recordAuditLog: vi.fn() }));
@@ -8,6 +8,8 @@ vi.mock("@/lib/pilot-policy", () => ({ privatePilotEnabled: () => true }));
 vi.mock("@/lib/create-client", () => ({ createClient: mocks.createClient, ClientCreationError: class extends Error {} }));
 vi.mock("@/lib/workspace-invitations", () => ({ inviteWorkspaceOwner: mocks.invite, revokeWorkspaceInvitation: mocks.revoke }));
 vi.mock("@/lib/password-reset", () => ({ createPasswordResetLink: mocks.link }));
+vi.mock("@/lib/offboarding", () => ({ deleteClientForOffboarding: mocks.erase, buildClientOffboardingExport: mocks.exportAll }));
+import { POST as offboard } from "@/app/api/operator/offboarding/route";
 import { POST as addUser } from "@/app/api/operator/clients/[clientId]/users/route";
 import { POST as removeUser } from "@/app/api/operator/clients/[clientId]/users/[userId]/delete/route";
 import { POST as createBusiness } from "@/app/api/operator/clients/route";
@@ -40,4 +42,19 @@ it("still works for an operator signed in through the browser", async () => {
   mocks.query.mockResolvedValue({ rows: [{ id: "u1", email: "old@fixture.invalid", role: "client" }] });
   expect((await removeUser(send(browser), params)).status).toBe(200);
   expect((await createBusiness(send(browser, { name: "Sample Bistro", initialUserEmail: "new@fixture.invalid" }))).status).toBe(200);
+});
+
+it("never lets an agent key delete a business, but still lets it export one", async () => {
+  const refused = await offboard(send(agent, { action: "delete", clientId: "c1", confirmSlug: "sample-bistro" }));
+  expect(refused.status).toBe(403); expect((await refused.json()).error).toContain("delete a business"); expect(mocks.erase).not.toHaveBeenCalled();
+  expect((await offboard(send(agent, { action: "export", clientId: "c1" }))).status).toBe(200);
+  expect((await offboard(send(browser, { action: "delete", clientId: "c1", confirmSlug: "sample-bistro" }))).status).toBe(200);
+  expect(mocks.erase).toHaveBeenCalledTimes(1);
+});
+
+it("never creates an operator from a business's user list, even in the browser", async () => {
+  mocks.query.mockResolvedValue({ rows: [{ id: "c1" }] });
+  const response = await addUser(send(browser, { name: "New", email: "new@fixture.invalid", password: "fixture-password", role: "operator" }), params);
+  expect(response.status).toBe(400); expect((await response.json()).error).toContain("authenticator code");
+  expect(mocks.query.mock.calls.some(([sql]) => String(sql).includes("insert into users"))).toBe(false);
 });
