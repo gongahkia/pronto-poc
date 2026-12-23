@@ -91,7 +91,7 @@ export const userGuide: GuideSection[] = [
     href: "/client/setup",
     linkLabel: "Open setup",
     keywords: ["connect", "instagram", "account", "setup", "start", "go live", "activate", "link", "meta"],
-    body: `Set up Pronto connects your Instagram professional account, asks you to review your business rules and brand voice, and lets you choose when replies start. Your Pronto contact completes the final activation. Settings shows whether Instagram is connected and whether customer replies are on.`,
+    body: `Set up Pronto connects your Instagram professional account, asks you to review your business rules and brand voice, and lets you choose when replies start. Once you connect, Pronto checks the account and switches it on by itself; add at least one business rule, then press Start customer replies. Settings shows whether Instagram is connected and whether customer replies are on.`,
   },
   {
     id: "pause-replies",

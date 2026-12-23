@@ -1,3 +1,4 @@
+import { defaultHandoverRules } from "@/lib/self-serve/catalog";
 import { z } from "zod";
 import type { SessionUser } from "@/lib/auth";
 import { query, transaction, type Queryable } from "@/lib/db";
@@ -129,8 +130,15 @@ export async function setPilotPaused(actor: SessionUser, clientId: string, pause
     if (settings.paused === paused) return;
     if (!paused) {
       if (!await pilotExecutionProfile(clientId)) throw new Error("Configure inference first.");
-      const active = await db.query("select id from channels where client_id=$1 and status='active' and kind='instagram'", [clientId]);
-      if (!active.rowCount) throw new Error("Complete business approval and operator activation before starting replies.");
+      const active = await db.query<{ automatic: boolean }>("select settings->>'activation'='automatic' automatic from channels where client_id=$1 and status='active' and kind='instagram'", [clientId]);
+      if (!active.rowCount) throw new Error("Connect Instagram before starting replies.");
+      // The handover rules every workspace starts with can't answer anything.
+      if (active.rows.some(row => row.automatic)) {
+        const own = await db.query(`select r.id from selfserve_rules r join selfserve_sources s on s.client_id=r.client_id and s.id=r.source_id
+          where r.client_id=$1 and r.checked and r.deleted_at is null and s.deleted_at is null and r.text<>all($2::text[]) limit 1`, [clientId, defaultHandoverRules]);
+        if (!own.rowCount) throw new Error("Add at least one business rule, such as your opening hours, before starting replies.");
+        await db.query("update clients set status='live',updated_at=now() where id=$1 and status<>'live'", [clientId]);
+      }
     }
     await db.query("update private_pilot_settings set paused=$2,version=version+1,updated_at=now() where client_id=$1", [clientId, paused]);
     await db.query("update inbound_jobs set status='skipped',updated_at=now() where client_id=$1 and status in ('pending','failed')", [clientId]);

@@ -1,4 +1,5 @@
 import { logWarn } from "@/lib/logger";
+import { InstagramConnectionError } from "./instagram-connection-result";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { appBaseUrl, metaGraphVersion } from "@/lib/env";
@@ -75,7 +76,7 @@ export async function exchangeUnifiedCode(code: string, config: PilotMetaConfig,
   const debug = await unifiedGraph("debug_token", `${config.appId}|${config.appSecret}`, { query: { input_token: token }, fetchFn });
   const data = z.object({ is_valid: z.literal(true), app_id: z.literal(config.appId), user_id: z.string().regex(/^\d+$/),
     scopes: z.array(z.string()), expires_at: z.number().nonnegative(), data_access_expires_at: z.number().nonnegative().optional() }).parse(debug.data);
-  if (!["instagram_basic", "instagram_manage_messages"].every(p => data.scopes.includes(p))) throw new Error("Instagram messaging permission was not granted.");
+  if (!["instagram_basic", "instagram_manage_messages"].every(p => data.scopes.includes(p))) throw new InstagramConnectionError("permission_missing", "Instagram messaging permission was not granted.");
   if ([data.expires_at, data.data_access_expires_at].some(exp => exp && exp * 1000 <= Date.now())) throw new Error("Meta connection token is expired.");
   const business = await unifiedGraph("me", token, { query: { fields: "id,client_business_id" }, fetchFn });
   const businessId = z.string().regex(/^\d+$/).parse(business.client_business_id);
@@ -85,8 +86,9 @@ export async function exchangeUnifiedCode(code: string, config: PilotMetaConfig,
   const tokenUserId = z.string().regex(/^\d+$/).optional().catch(undefined).parse(business.id);
   const metaUserIds = [...new Set([data.user_id, ...(tokenUserId ? [tokenUserId] : [])])];
   const accounts = await unifiedGraph("me/assigned_instagram_accounts", token, { query: { fields: "id,username", limit: "2" }, fetchFn });
-  const list = z.array(z.object({ id: z.string().regex(/^\d+$/), username: z.string().min(1).max(100) })).length(1).parse(accounts.data);
-  if (accounts.paging && typeof accounts.paging === "object" && "next" in accounts.paging) throw new Error("Select exactly one Instagram account for this workspace.");
+  const list = z.array(z.object({ id: z.string().regex(/^\d+$/), username: z.string().min(1).max(100) })).parse(accounts.data);
+  if (!list.length) throw new InstagramConnectionError("no_professional_account");
+  if (list.length > 1 || accounts.paging && typeof accounts.paging === "object" && "next" in accounts.paging) throw new InstagramConnectionError("several_accounts", "Select exactly one Instagram account for this workspace.");
   return { token, businessId, account: list[0], systemUserId: data.user_id, metaUserIds, expiresAt: data.expires_at ? new Date(data.expires_at * 1000).toISOString() : null,
     dataAccessExpiresAt: data.data_access_expires_at ? new Date(data.data_access_expires_at * 1000).toISOString() : null };
 }

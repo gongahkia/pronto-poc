@@ -124,6 +124,9 @@ export async function consoleServiceLog(actor: SessionUser) {
     "instagram.revoked",
     "instagram.subscription_check_required",
     "channel.activated_by_operator",
+    "channel.activated_automatically",
+    "instagram.connection_failed",
+    "instagram.activation_blocked",
     "outbound.retry_requested",
     "outbound.uncertain_resolved",
   ];
@@ -133,7 +136,8 @@ export async function consoleServiceLog(actor: SessionUser) {
       (select id, client_id, source, event_name as event, severity as level, occurred_at
        from error_events order by occurred_at desc, id desc limit 50)
       union all
-      (select id, client_id, 'audit', action, 'info', created_at
+      (select id, client_id, 'audit', action,
+         case when action in ('instagram.connection_failed', 'instagram.activation_blocked') then 'warning' else 'info' end, created_at
        from audit_logs where action = any($1::text[]) order by created_at desc, id desc limit 50)
       union all
       (select id, client_id, 'outbound', 'outbound.sent', 'info', updated_at

@@ -244,7 +244,42 @@ Keep customer data and app credentials out of the recordings.
 Run the separate hosted cold-start check after the applicable access and
 merchant approvals, with the dashboards closed and approved channels only.
 
-## Review and activate
+## Automatic activation
+
+This is the normal path for a new business. An operator sends the invitation;
+nothing else needs an operator unless a check fails.
+
+1. The operator creates the business in the admin. That also prepares its
+   workspace and allowance and returns the invitation link.
+2. The owner accepts, then presses Connect Instagram and approves on Meta's
+   screens. Connecting is the owner's approval of the account.
+3. Pronto checks the account with Meta (owned by the person connecting, exactly
+   one professional account, messaging permission, message delivery confirmed),
+   that the workspace is ready and that its rules don't all conflict. If so, it
+   switches the channel on.
+4. Replies stay off. The owner adds at least one business rule of their own and
+   presses Start customer replies.
+
+If a check couldn't pass when connecting, Check message subscription and Start
+customer replies both check with Meta again and switch the channel on.
+
+Automatic activation never claims that a test message was delivered, because
+none has been sent. It is audited as `channel.activated_automatically` with the
+checks that passed. Failures appear as warnings in the admin service log
+(`instagram.connection_failed`, `instagram.activation_blocked`). No alert is sent.
+
+On staging, a channel only switches on automatically if an operator has already
+activated it once with a named tester; it then keeps answering only that tester.
+
+After Meta's screens, the owner returns to `/client/setup` with `connection`
+(`connected`, `subscription-check` or `failed`) and, if something went wrong,
+`reason`. The `check_subscription` action returns `activated`, `reason` and
+`message`. The text for each reason is in
+`src/lib/channels/instagram-connection-result.ts`.
+
+## Review and activate by hand
+
+Operators can still use this path, for example for the first staging test.
 
 Prepare factual sources with the merchant, let extraction/conflict checks finish,
 and have the owner review rules, voice and handovers. Use the existing onboarding

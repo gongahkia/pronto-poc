@@ -4,7 +4,8 @@ import { requireUser } from "@/lib/auth";
 import { assertSameOrigin } from "@/lib/http/csrf";
 import { privatePilotEnabled } from "@/lib/pilot-policy";
 import { setPilotPaused } from "@/lib/private-pilot";
-import { disconnectPilotInstagram, recheckPilotSubscription } from "@/lib/channels/instagram-pilot";
+import { INSTAGRAM_CONNECTION_MESSAGES } from "@/lib/channels/instagram-connection-result";
+import { disconnectPilotInstagram, recheckPilotSubscription, startCustomerReplies } from "@/lib/channels/instagram-pilot";
 import { initializeSelfServe } from "@/lib/self-serve/store";
 import { approveConfiguration } from "@/lib/managed-approvals";
 import { changeOnboardingStage, isOnboardingStage } from "@/lib/onboarding";
@@ -15,9 +16,13 @@ export async function POST(request: Request) {
   if (!privatePilotEnabled() || !actor.clientId) return NextResponse.json({ error: "Unavailable." }, { status: 404 });
   try {
     const input = await request.json();
-    if (input.action === "pause" || input.action === "resume") await setPilotPaused(actor, actor.clientId, input.action === "pause");
+    if (input.action === "pause") await setPilotPaused(actor, actor.clientId, true);
+    else if (input.action === "resume") await startCustomerReplies(actor, actor.clientId);
     else if (input.action === "disconnect") await disconnectPilotInstagram(actor, z.uuid().parse(input.channelId));
-    else if (input.action === "check_subscription") await recheckPilotSubscription(actor, z.uuid().parse(input.channelId));
+    else if (input.action === "check_subscription") {
+      const reason = await recheckPilotSubscription(actor, z.uuid().parse(input.channelId));
+      return NextResponse.json({ ok: true, activated: !reason, ...(reason && { reason, message: INSTAGRAM_CONNECTION_MESSAGES[reason] }) });
+    }
     else if (input.action === "prepare") {
       await requireStaffCapability(actor, actor.clientId, "knowledge.approve");
       await initializeSelfServe(actor.clientId, actor.userId);

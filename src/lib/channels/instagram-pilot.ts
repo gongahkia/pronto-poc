@@ -1,7 +1,7 @@
 import type { SessionUser } from "@/lib/auth";
 import { query, transaction } from "@/lib/db";
 import { recordAuditLog } from "@/lib/audit";
-import { pilotSettings } from "@/lib/private-pilot";
+import { pilotSettings, setPilotPaused } from "@/lib/private-pilot";
 import { requireStaffCapability } from "@/lib/staff-permissions";
 import { decryptChannelCredentials, encryptedChannelCredentialValues } from "@/lib/channels/credentials";
 import { privatePilotEnabled, requirePrivatePilot } from "@/lib/pilot-policy";
@@ -12,6 +12,9 @@ import { instagramPhotoUrl } from "./instagram-profile-data";
 import { receivesWhileDisconnected } from "./inbound-disconnected";
 import { formatDate } from "@/lib/date-format";
 import type { Channel } from "@/lib/types";
+import { activateConnectedInstagram } from "@/lib/channel-activation";
+import { logWarn } from "@/lib/logger";
+import { InstagramConnectionError, instagramConnectionReason, type InstagramConnectionReason } from "./instagram-connection-result";
 
 export async function pilotInstagramPhoto(channel: Channel, appId?: string) {
   const accountId = channel.external_id;
@@ -66,11 +69,11 @@ export async function completePilotInstagram(actor: SessionUser, input: { state:
   const attempt = (await query<{ channel_revision: Date }>(`update instagram_oauth_attempts set consumed_at=now()
     where client_id=$1 and nonce_hash=$2 and user_id=$3 and channel_id=$4 and consumed_at is null and expires_at>now() returning channel_revision`,
     [state.clientId, nonceHash(state.nonce), actor.userId, state.channelId])).rows[0];
-  if (!attempt) throw new Error("Instagram connection attempt expired or was already used.");
+  if (!attempt) throw new InstagramConnectionError("link_expired", "Instagram connection attempt expired or was already used.");
   const connection = await exchangeUnifiedCode(input.code, config, fetchFn);
   // A reconnect must authorise the same account; switching businesses is operator work.
   const existing = (await query<Channel>("select * from channels where client_id=$1 and id=$2", [state.clientId, state.channelId])).rows[0];
-  if (!existing || existing.external_id && existing.external_id !== connection.account.id) throw new Error("Instagram account does not match this workspace.");
+  if (!existing || existing.external_id && existing.external_id !== connection.account.id) throw new InstagramConnectionError("different_account", "Instagram account does not match this workspace.");
   let subscribed = false;
   try { await ensureUnifiedSubscription(connection.account.id, connection.token, config.appId, fetchFn); subscribed = true; } catch { /* save a draft requiring an explicit subscription check */ }
   await transaction(async db => {
@@ -91,7 +94,44 @@ export async function completePilotInstagram(actor: SessionUser, input: { state:
     await recordAuditLog({ clientId: state.clientId, actorUserId: actor.userId, action: "instagram.connection_saved", targetType: "channel", targetId: state.channelId,
       metadata: { subscribed, repliesEnabled: false } }, db);
   });
-  return { subscribed };
+  // The connection is saved whatever happens next; only switching it on can be blocked.
+  const blocked = subscribed ? await switchOn(actor, state.clientId, state.channelId) : "message_delivery" as const;
+  return { subscribed, activated: !blocked, ...(blocked && { reason: blocked }) };
+}
+
+/** Activates a connected account; records why when it can't. Replies stay off until the owner starts them. */
+async function switchOn(actor: SessionUser, clientId: string, channelId: string): Promise<InstagramConnectionReason | null> {
+  try { await activateConnectedInstagram({ actor, clientId, channelId }); return null; }
+  catch (error) {
+    const reason = instagramConnectionReason(error, "not_ready");
+    logWarn("instagram.activation_blocked", { clientId, channelId, reason, error });
+    await recordAuditLog({ clientId, actorUserId: actor.userId, action: "instagram.activation_blocked",
+      targetType: "channel", targetId: channelId, metadata: { reason } });
+    return reason;
+  }
+}
+
+/** Shows operators that an owner tried to connect and why it didn't work. */
+export async function recordInstagramConnectionFailure(actor: SessionUser | null, reason: InstagramConnectionReason) {
+  if (actor?.role !== "client" || !actor.clientId) return;
+  await recordAuditLog({ clientId: actor.clientId, actorUserId: actor.userId, action: "instagram.connection_failed",
+    targetType: "client", targetId: actor.clientId, metadata: { reason } });
+}
+
+/**
+ * Start customer replies. An account connected before its checks could pass is
+ * checked with Meta again and switched on first.
+ */
+export async function startCustomerReplies(actor: SessionUser, clientId: string, fetchFn = fetch) {
+  const waiting = (await query<{ id: string }>(`select id from channels where client_id=$1 and kind='instagram' and status='draft'
+    and settings->>'privatePilot'='true' and settings->>'authMode'='unified_login'
+    and settings->>'connectionState' in ('connected','subscription_check_required')
+    and not exists (select 1 from channels a where a.client_id=$1 and a.kind='instagram' and a.status='active')`, [clientId])).rows[0];
+  if (waiting && actor.role === "client") {
+    const reason = await recheckPilotSubscription(actor, waiting.id, fetchFn);
+    if (reason) throw new InstagramConnectionError(reason);
+  }
+  await setPilotPaused(actor, clientId, false);
 }
 export async function disconnectPilotInstagram(actor: SessionUser, channelId: string) {
   requirePrivatePilot();
@@ -110,7 +150,8 @@ export async function disconnectPilotInstagram(actor: SessionUser, channelId: st
   });
 }
 
-export async function recheckPilotSubscription(actor: SessionUser, channelId: string, fetchFn = fetch) {
+/** Confirms message delivery with Meta, then switches the account on. Returns why it couldn't be, or null. */
+export async function recheckPilotSubscription(actor: SessionUser, channelId: string, fetchFn = fetch): Promise<InstagramConnectionReason | null> {
   const config = pilotMetaConfig();
   if (!config || !actor.clientId) throw new Error("Private workspace unavailable.");
   await requireStaffCapability(actor, actor.clientId, "channel.activate");
@@ -123,6 +164,7 @@ export async function recheckPilotSubscription(actor: SessionUser, channelId: st
     last_health_status='healthy',last_health_check_at=now(),updated_at=now() where client_id=$1 and id=$2 and date_trunc('milliseconds',updated_at)=$3 and status<>'active' returning id`,
     [actor.clientId, channelId, channel.updated_at]);
   if (!updated.rowCount) throw new Error("The connection changed. Reload before checking again.");
+  return switchOn(actor, actor.clientId, channelId);
 }
 
 export async function disablePilotConnection(clientId: string, channelId: string, reason: "expired" | "revoked") {
