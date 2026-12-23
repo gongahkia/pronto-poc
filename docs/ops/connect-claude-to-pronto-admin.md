@@ -44,6 +44,11 @@ Everything Claude changes is recorded under your name, like your own clicks.
 Two things stay with you because they need your authenticator code: erasing a
 customer's data and creating operator accounts.
 
+A key also can't add, invite or remove people, or create password reset links:
+a login made with a key would still work after you revoke the key. Do those
+yourself in the admin. The one exception is setting up a new business, which
+returns the invitation link for its owner.
+
 A key also can't open admin pages, make more keys or change your account.
 Only `/api/operator/*` and `/api/escalations*` accept it. The proxy marks
 those requests with `x-pronto-agent-admin` and strips that header from anything

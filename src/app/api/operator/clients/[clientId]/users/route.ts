@@ -1,5 +1,6 @@
 import { assertSameOrigin } from "@/lib/http/csrf";
 import { NextResponse } from "next/server";
+import { refuseAgentKey } from "@/lib/http/agent-key";
 import { recordAuditLog } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
@@ -22,6 +23,8 @@ function userActionResult(
 export async function POST(request: Request, context: Context) {
   const csrf = assertSameOrigin(request);
   if (csrf) return csrf;
+  const refused = refuseAgentKey(request);
+  if (refused) return refused;
 
   const actor = await requireUser("operator");
   const { clientId } = await context.params;
