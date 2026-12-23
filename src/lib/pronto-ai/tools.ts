@@ -147,7 +147,7 @@ const findGaps: ReadTool<Record<string, never>> = {
       await query<{ conversation_id: string; body: string; reason_code: string | null }>(
         `select e.conversation_id,m.body,e.reason_code from escalations e
           join messages m on m.id=e.message_id and m.client_id=e.client_id
-         where e.client_id=$1 and e.created_at>=now()-interval '14 days'
+         where e.client_id=$1 and e.created_at>=now()-interval '14 days' and not m.metadata ? 'unsentAt'
            and (e.reason_code=any($2::text[]) or e.reason_code='knowledge_conflict')
          order by e.created_at desc limit 10`,
         [ctx.clientId, UNCOVERED_REASONS],

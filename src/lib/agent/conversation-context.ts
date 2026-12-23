@@ -20,7 +20,7 @@ export async function loadConversationContext(input: {
       and (origin.message_id = m.id or origin.message_id::text = m.metadata->>'customerMessageId')
     left join messages origin_message on origin_message.id = origin.message_id
       and origin_message.client_id = m.client_id and origin_message.conversation_id = m.conversation_id
-    where m.conversation_id = $1 and m.client_id = $2
+    where m.conversation_id = $1 and m.client_id = $2 and not m.metadata ? 'unsentAt'
       and (m.id = $3 and $5::boolean or m.id <> $3 and case
         when a.sequence is not null and origin.sequence is not null then origin.sequence < a.sequence
         else m.created_at < a.created_at end)

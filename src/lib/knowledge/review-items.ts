@@ -30,7 +30,7 @@ export async function enqueueKnowledgeReviewItem(db: Queryable, input: {
 }): Promise<void> {
   if (!knowledgeReasons.has(input.reasonCode)) return;
   const message = await db.query<{ body: string }>(
-    "select body from messages where id = $1 and client_id = $2 and conversation_id = $3",
+    "select body from messages where id = $1 and client_id = $2 and conversation_id = $3 and not metadata ? 'unsentAt'",
     [input.messageId, input.clientId, input.conversationId]);
   if (!message.rows[0]) return;
   const flagged = await db.query<{ id: string; title: string; metadata: Record<string, unknown> }>(

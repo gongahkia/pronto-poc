@@ -88,7 +88,7 @@ export async function refreshGaps(clientId: string, now = new Date()): Promise<"
       `select e.conversation_id,m.body,e.created_at from escalations e
         join messages m on m.id=e.message_id and m.client_id=e.client_id
        where e.client_id=$1 and e.created_at>=$2::timestamptz-make_interval(days=>$3) and e.reason_code=any($4::text[])
-         and length(trim(m.body))>0
+         and length(trim(m.body))>0 and not m.metadata ? 'unsentAt'
        order by e.created_at desc,e.id desc limit $5`,
       [clientId, now, GAP_WINDOW_DAYS, UNCOVERED_REASONS, MAX_QUESTIONS],
     )

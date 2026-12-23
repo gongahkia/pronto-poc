@@ -83,14 +83,14 @@ export async function prepareCustomerTurn(job: { id: string; client_id: string; 
   if (turns >= (options.turnsPerHour ?? senderTurnsPerHour())) return { kind: "limited", turns };
   const maxMessages = Math.max(1, options.maxMessages ?? MAX_COALESCED_MESSAGES);
   return transaction(async (db) => {
-    const anchor = await db.query<{ id: string; body: string }>(
-      "select id, body from messages where id = $1 and client_id = $2 and conversation_id = $3",
+    const anchor = await db.query<{ id: string; body: string; unsent: boolean }>(
+      "select id, body, metadata ? 'unsentAt' as unsent from messages where id = $1 and client_id = $2 and conversation_id = $3",
       [job.message_id, job.client_id, job.conversation_id],
     );
     if (!anchor.rows[0]) throw new Error("Inbound job message is missing.");
     const absorbed = await db.query<{ id: string; message_id: string; status: string; coalesced_into: string | null;
-      attempt_count: number; body: string; unsupported: string | null; paused: string | null }>(
-      `select j.id, j.message_id, j.status, j.coalesced_into, j.attempt_count, m.body,
+      attempt_count: number; body: string; unsent: boolean; unsupported: string | null; paused: string | null }>(
+      `select j.id, j.message_id, j.status, j.coalesced_into, j.attempt_count, m.body, m.metadata ? 'unsentAt' as unsent,
          m.metadata->>'unsupportedMediaType' as unsupported, m.metadata->>'aiPausedAtIngestion' as paused
        from inbound_jobs j join messages m on m.id = j.message_id and m.client_id = j.client_id
        where j.client_id = $1 and j.conversation_id = $2 and j.sequence > $3::bigint
@@ -115,7 +115,8 @@ export async function prepareCustomerTurn(job: { id: string; client_id: string; 
       );
       logInfo("inbox.jobs_coalesced", { clientId: job.client_id, jobId: job.id, coalescedJobIds: fresh });
     }
-    const bodies = [anchor.rows[0].body, ...included.map(row => row.body)].map(body => body.trim()).filter(Boolean);
-    return { kind: "turn", text: bodies.join("\n"), messageIds: [job.message_id, ...included.map(row => row.message_id)] };
+    const answering = [{ ...anchor.rows[0], message_id: job.message_id }, ...included].filter(row => !row.unsent);
+    return { kind: "turn", text: answering.map(row => row.body.trim()).filter(Boolean).join("\n"),
+      messageIds: answering.map(row => row.message_id) };
   });
 }

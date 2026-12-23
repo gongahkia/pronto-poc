@@ -459,6 +459,15 @@ disabled on the protected public demo profile. The sweep logs
 worker loop. Test a new period on a staging copy first: erased data cannot be
 recovered except from backups.
 
+#### Unsent messages
+
+When a customer unsends an Instagram message, Pronto deletes its copy of the
+content and shows "[Message unsent by the customer]" instead. A reply that
+hasn't gone out is cancelled; if it also covered messages the customer kept,
+those are answered again. Replies already sent and open handovers stay. This
+relies on Meta sending `is_deleted: true` for the message, which developers
+report doesn't always happen when a message is unsent from a computer.
+
 #### Operator reads
 
 Operator transcript and knowledge reads require a stated reason: console support

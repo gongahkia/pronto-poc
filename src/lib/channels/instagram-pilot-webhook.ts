@@ -2,6 +2,7 @@ import { query } from "@/lib/db";
 import { pilotMetaConfig } from "./instagram-unified";
 import { instagramPayloadMatchesChannel, normalizeInstagramPayload } from "./instagram";
 import { processInboundMessages } from "./process";
+import { instagramUnsends, removeUnsentMessage } from "./inbound-unsend";
 import { inboundDebounceSeconds } from "./inbound-coalesce";
 import { receivesWhileDisconnected, storeDisconnectedInboundMessage } from "./inbound-disconnected";
 import { instagramOwnerEchoes, recordNativeOwnerReply } from "@/lib/self-serve/owner-replies";
@@ -28,6 +29,7 @@ export async function ingestPilotInstagramPayload(payload: Record<string, unknow
         const stored = await storeDisconnectedInboundMessage(message);
         if (stored.messageId) accepted += 1; else if (stored.duplicate) duplicates += 1;
       }
+      for (const unsend of instagramUnsends(part, entry.id)) await removeUnsentMessage(channel, unsend);
       continue;
     }
     if (!instagramPayloadMatchesChannel(part, entry.id)) throw new Error("Instagram receiving account mismatch.");
@@ -44,6 +46,8 @@ export async function ingestPilotInstagramPayload(payload: Record<string, unknow
     }
     const result = await processInboundMessages(authorized, { debounceSeconds: inboundDebounceSeconds() });
     accepted += result.accepted; duplicates += result.duplicates;
+    // After storing, so a message sent and unsent in one batch is removed too.
+    for (const unsend of instagramUnsends(part, entry.id)) await removeUnsentMessage(channel, unsend);
   }
   return { ok: true, accepted, duplicates };
 }
