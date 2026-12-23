@@ -1,7 +1,7 @@
 import type { SessionUser } from "@/lib/auth";
 import { query, transaction } from "@/lib/db";
 import { recordAuditLog } from "@/lib/audit";
-import { pilotSettings, setPilotPaused } from "@/lib/private-pilot";
+import { assertPilotActivation, pilotSettings, setPilotPaused } from "@/lib/private-pilot";
 import { requireStaffCapability } from "@/lib/staff-permissions";
 import { decryptChannelCredentials, encryptedChannelCredentialValues } from "@/lib/channels/credentials";
 import { privatePilotEnabled, requirePrivatePilot } from "@/lib/pilot-policy";
@@ -96,6 +96,7 @@ export async function completePilotInstagram(actor: SessionUser, input: { state:
   });
   // The connection is saved whatever happens next; only switching it on can be blocked.
   const blocked = subscribed ? await switchOn(actor, state.clientId, state.channelId) : "message_delivery" as const;
+  if (!subscribed) await recordBlocked(actor, state.clientId, state.channelId, "message_delivery");
   return { subscribed, activated: !blocked, ...(blocked && { reason: blocked }) };
 }
 
@@ -105,10 +106,54 @@ async function switchOn(actor: SessionUser, clientId: string, channelId: string)
   catch (error) {
     const reason = instagramConnectionReason(error, "not_ready");
     logWarn("instagram.activation_blocked", { clientId, channelId, reason, error });
-    await recordAuditLog({ clientId, actorUserId: actor.userId, action: "instagram.activation_blocked",
-      targetType: "channel", targetId: channelId, metadata: { reason } });
+    await recordBlocked(actor, clientId, channelId, reason);
     return reason;
   }
+}
+const recordBlocked = (actor: SessionUser, clientId: string, channelId: string, reason: InstagramConnectionReason) =>
+  recordAuditLog({ clientId, actorUserId: actor.userId, action: "instagram.activation_blocked",
+    targetType: "channel", targetId: channelId, metadata: { reason } });
+
+/**
+ * Switches on accounts that couldn't be when their owner connected them, once
+ * what blocked them is sorted out: conflicting rules as soon as they're
+ * resolved, unconfirmed message delivery hourly, 24 times at most. Runs as the person
+ * who connected the account, who must still be allowed to. Anything else needs
+ * a person. Replies stay off until the owner starts them.
+ */
+const RETRY_INTERVAL_MS = 60_000;
+let retriedAt = 0;
+export async function retryBlockedActivations(options: { force?: boolean; fetchFn?: typeof fetch } = {}): Promise<number> {
+  if (!privatePilotEnabled() || (!options.force && Date.now() - retriedAt < RETRY_INTERVAL_MS)) return 0;
+  retriedAt = Date.now();
+  const due = (await query<{ id: string; client_id: string; settings: Record<string, unknown>; user_id: string; name: string; email: string; reason: string }>(
+    `select c.id, c.client_id, c.settings, u.id user_id, u.name, u.email, blocked.reason from channels c
+     join lateral (select created_at, actor_user_id from audit_logs a where a.client_id=c.client_id and a.target_id=c.id
+       and a.action='instagram.connection_saved' order by created_at desc limit 1) saved on true
+     join lateral (select created_at, metadata->>'reason' reason from audit_logs a where a.client_id=c.client_id and a.target_id=c.id
+       and a.action='instagram.activation_blocked' and a.created_at>=saved.created_at order by created_at desc limit 1) blocked on true
+     join users u on u.id=saved.actor_user_id and u.client_id=c.client_id and u.role='client'
+     where c.kind='instagram' and c.status='draft' and c.settings->>'privatePilot'='true' and c.settings->>'authMode'='unified_login'
+       and exists (select 1 from staff_permission_grants g where g.client_id=c.client_id and g.user_id=u.id and g.permission='channel.activate')
+       and c.settings->>'connectionState' in ('connected','subscription_check_required')
+       and not exists (select 1 from audit_logs a where a.client_id=c.client_id and a.target_id=c.id
+         and a.action in ('channel.activated_automatically','channel.activated_by_operator') and a.created_at>=saved.created_at)
+       and (blocked.reason='rules_not_ready' or blocked.reason='message_delivery'
+         and blocked.created_at<now()-interval '1 hour' and (select count(*) from audit_logs a where a.client_id=c.client_id and a.target_id=c.id
+           and a.action='instagram.activation_blocked' and a.metadata->>'reason'='message_delivery' and a.created_at>=saved.created_at)<24)
+     order by blocked.created_at limit 20`)).rows;
+  let activated = 0;
+  for (const row of due) {
+    try {
+      if (row.reason === "rules_not_ready") {
+        // Ask Meta only once the rules are ready.
+        try { await assertPilotActivation({ query }, row.client_id, { ...row.settings, connectionState: "connected" }); } catch { continue; }
+      }
+      const actor: SessionUser = { userId: row.user_id, clientId: row.client_id, role: "client", name: row.name, email: row.email };
+      if (!await recheckPilotSubscription(actor, row.id, options.fetchFn)) activated++;
+    } catch (error) { logWarn("instagram.activation_retry_failed", { clientId: row.client_id, channelId: row.id, error }); }
+  }
+  return activated;
 }
 
 /** Shows operators that an owner tried to connect and why it didn't work. */
@@ -159,7 +204,12 @@ export async function recheckPilotSubscription(actor: SessionUser, channelId: st
   if (!channel || channel.settings.privatePilot !== true || channel.status === "active" || !channel.external_id) throw new Error("Reconnect this account before checking its subscription.");
   const credentials = decryptChannelCredentials(channel).credentials;
   if (typeof credentials.accessToken !== "string") throw new Error("Reconnect this account first.");
-  await ensureUnifiedSubscription(channel.external_id, credentials.accessToken, config.appId, fetchFn);
+  try { await ensureUnifiedSubscription(channel.external_id, credentials.accessToken, config.appId, fetchFn); }
+  catch (error) {
+    logWarn("instagram.subscription_unconfirmed", { clientId: actor.clientId, channelId, error });
+    await recordBlocked(actor, actor.clientId, channelId, "message_delivery");
+    throw new InstagramConnectionError("message_delivery");
+  }
   const updated = await query(`update channels set settings=settings||'{"connectionState":"connected"}'::jsonb,
     last_health_status='healthy',last_health_check_at=now(),updated_at=now() where client_id=$1 and id=$2 and date_trunc('milliseconds',updated_at)=$3 and status<>'active' returning id`,
     [actor.clientId, channelId, channel.updated_at]);

@@ -18,7 +18,7 @@ Every other doc is listed in [docs/README.md](docs/README.md).
 
 - Next.js 16 App Router and React 19. **This Next.js has breaking changes from
   older versions:** read `node_modules/next/dist/docs/` before writing Next code.
-- PostgreSQL (Neon when hosted), plain `pg`, no ORM. Migrations are in `db/migrations/` (now up to 085).
+- PostgreSQL (Neon when hosted), plain `pg`, no ORM. Migrations are in `db/migrations/` (now up to 086).
 - Two Node workers run on the same code and database: `PRONTO_WORKER_ROLE=customer`
   (customer messages and replies) and `owner` (rule checking, uploads, gap finding).
   `pnpm worker` alone runs both roles in one process. There's no Redis or queue service.

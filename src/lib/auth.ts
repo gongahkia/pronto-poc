@@ -303,6 +303,11 @@ export async function changePassword(
     "update users set password_hash = $2, session_version = session_version + 1 where id = $1 returning *",
     [actor.userId, passwordHash],
   );
+  // A reset link given out earlier must not undo this change.
+  if (actor.clientId) await query(
+    "update password_reset_links set revoked_at = now() where client_id = $1 and user_id = $2 and used_at is null and revoked_at is null",
+    [actor.clientId, actor.userId],
+  );
   const current = await currentSessionPayload();
   await establishSession(updated.rows[0], { mfa: current?.mfa === true });
   await recordAuditLog({

@@ -1,4 +1,4 @@
-import { expirePilotConnections } from "../src/lib/channels/instagram-pilot";
+import { expirePilotConnections, retryBlockedActivations } from "../src/lib/channels/instagram-pilot";
 import { flushRetryableOutboundMessages, markStaleOutboundUncertain } from "../src/lib/channels/outbox";
 import { expireExhaustedInboundLeases } from "../src/lib/channels/inbox";
 import { processInboundJob } from "../src/lib/channels/inbox-worker";
@@ -43,6 +43,8 @@ const customerTasks: WorkerTask[] = [
 const periodicTasks: WorkerTask[] = [
   // PRONTO_OUTAGE_RESUME_MINUTES; at most once a minute.
   { name: "outage_recovery", run: async () => { await (await import("../src/lib/channels/outage-recovery")).resumeAfterOutage(); } },
+  // Connected accounts that couldn't be switched on yet; at most once a minute.
+  { name: "blocked_activations", run: async () => { await retryBlockedActivations(); } },
   { name: "chope_availability", run: () => refreshDueChopeAvailability() },
   // PRONTO_RETENTION_DAYS; runs at most hourly; never throws.
   { name: "retention_sweep", run: async () => { await (await import("../src/lib/privacy-erase")).runRetentionSweep(); } },

@@ -171,6 +171,16 @@ can be revoked before acceptance. The console does not send invitation emails or
 recover old raw invitation tokens. Create another invitation when needed. Do not
 paste private links into shared chats, recordings or issue trackers.
 
+When a business user forgets their password, an operator signed in to the admin
+can create a one-time reset link: `POST /api/operator/password-resets` with
+`{"clientId", "email"}`. First make sure who is asking, then share the link
+privately. It works once, expires after 24 hours and replaces earlier links.
+Agent keys can't create one. The person sets a new password through
+`POST /api/auth/password-reset` with `{"token", "email", "password"}`, is signed
+out everywhere and signs in as usual, two-step verification included. The
+`/reset-password` page and the admin button are not built yet, so the link
+doesn't open a page until they are.
+
 Use the existing operator APIs/CLI to prepare onboarding details, evidence and
 blockers, then submit each stage for business approval. Saving changes resets that stage's approval. The console
 cannot approve as the business. Channel activation uses the existing exact

@@ -90,6 +90,23 @@ suite("chats after an outage, and edited messages", () => {
     select client_id,conversation_id,id,'selfserve_handover','Refunds go to a person.',1,$3::escalation_status from messages where client_id=$1 and external_message_id=$2`, [client, mid, status]);
 
   describe("after an outage", () => {
+    it("leaves a chat with the owner while the business is over its share of the AI account", async () => {
+      const quiet = randomUUID(), model = "share-outage-fixture";
+      await outage();
+      try {
+        await query("insert into clients(id,name,slug,vertical,brand_voice) values($1::uuid,'Sample Cafe',$1::text,'fnb','Clear')", [quiet]);
+        await query("insert into private_pilot_settings(client_id,daily_call_limit,daily_token_limit,paused) values($1,100,100000,false)", [quiet]);
+        await query(`insert into channels(client_id,kind,name,status,settings) values($1,'instagram','Fixture','active','{"privatePilot":true}')`, [quiet]);
+        await query("insert into provider_account_limits(provider,model,limit_requests,remaining_requests) values('groq',$1,20,5)", [model]);
+        await query("insert into agent_usage_events(client_id,provider,model,operation) select $1,'groq',$2,'generation' from generate_series(1,15)", [client, model]);
+        expect(await resume()).toBe(0);
+        await query("update provider_account_limits set remaining_requests=15 where model=$1", [model]);
+        expect(await resume()).toBe(1);
+      } finally {
+        await query("delete from provider_account_limits where model=$1", [model]);
+        await query("delete from clients where id=$1", [quiet]);
+      }
+    });
     it("answers what the customer sent during it, in one reply, and closes the handover", async () => {
       await outage(); await say("m2", "Got parking?");
       expect((await work())?.outcome).toBe("skipped");
