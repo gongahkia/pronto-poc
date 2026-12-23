@@ -52,7 +52,7 @@ describe("inbound burst control", () => {
 
   it("answers later unclaimed messages in one turn and marks them coalesced", async () => {
     database(0, [later(2), later(3)]);
-    expect(await prepareCustomerTurn(job)).toEqual({ kind: "turn", text: "Message 1\nMessage 2\nMessage 3", messageIds: ["m1", "m2", "m3"] });
+    expect(await prepareCustomerTurn(job)).toEqual({ kind: "turn", text: "Message 1\nMessage 2\nMessage 3", messageIds: ["m1", "m2", "m3"], edits: 0 });
     expect(updates()).toHaveLength(1);
     expect(updates()[0][1]).toEqual(["client", ["job-2", "job-3"], "job-1"]);
   });

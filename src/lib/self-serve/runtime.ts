@@ -127,7 +127,7 @@ export async function selfServeTriage(
   // over later, when the reply step finds no supporting rule.
   if (!rules.length && !config.conflicts.length) return null;
   // Loaded lazily: the harness imports the provider adapters, which import this module.
-  const [{ runStructuredAgent }, { triageAgent, readTriageMatch }] = await Promise.all([import("@/lib/harness/run"), import("./triage-agent")]);
+  const [{ runStructuredAgent }, { triageAgent, readTriageMatch, isInformationOnly }] = await Promise.all([import("@/lib/harness/run"), import("./triage-agent")]);
   const output = await runStructuredAgent(triageAgent, { clientId }, {
     message,
     history,
@@ -149,6 +149,7 @@ export async function selfServeTriage(
   }
   const rule = rules[match - 1];
   if (!rule) throw new Error("Invalid handover classification.");
+  if (isInformationOnly(output.value.ruleAsksForHandover, rule.content)) return null;
   return {
     reasonCode: "selfserve_handover",
     reasonDetail: `Business rule ${match} (${rule.content.slice(0, 160)}): ${output.value.reason}`,

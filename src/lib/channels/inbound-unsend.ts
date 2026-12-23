@@ -17,7 +17,7 @@ export const UNSENT_BODY = "[Message unsent by the customer]";
 
 export type Unsend = { threadId: string; externalMessageId: string };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Messages customers unsent. The business's own unsent messages are ignored. */
@@ -59,19 +59,24 @@ export async function removeUnsentMessage(channel: Pick<Channel, "id" | "client_
     if (!message) return false;
     await db.query("delete from knowledge_review_items where client_id = $1 and message_id = $2", [channel.client_id, message.id]);
     // A reply already being delivered ("sending") is checked again just before it is sent.
-    const waiting = await db.query<WaitingReply>(
-      `select id, client_id, metadata from outbound_messages where client_id = $1 and conversation_id = $2
-         and status in ('pending', 'failed') and metadata->>'purpose' = 'agent_answer'
-         and (metadata->>'customerMessageId' = $3 or metadata->'turnMessageIds' ? $3) for update`,
-      [channel.client_id, conversation.id, message.id]);
-    for (const reply of waiting.rows) await withdrawReply(db, reply);
+    const waiting = await waitingRepliesFor(db, channel.client_id, conversation.id, message.id);
+    for (const reply of waiting) await withdrawReply(db, reply);
     logInfo("inbox.message_unsent", { clientId: channel.client_id, conversationId: conversation.id,
-      messageId: message.id, repliesCancelled: waiting.rows.length });
+      messageId: message.id, repliesCancelled: waiting.length });
     return true;
   });
 }
 
 type WaitingReply = { id: string; client_id: string; metadata: Record<string, unknown> };
+
+/** Replies to this message that are queued but not being sent yet. */
+export async function waitingRepliesFor(db: Queryable, clientId: string, conversationId: string, messageId: string): Promise<WaitingReply[]> {
+  return (await db.query<WaitingReply>(
+    `select id, client_id, metadata from outbound_messages where client_id = $1 and conversation_id = $2
+       and status in ('pending', 'failed') and metadata->>'purpose' = 'agent_answer'
+       and (metadata->>'customerMessageId' = $3 or metadata->'turnMessageIds' ? $3) for update`,
+    [clientId, conversationId, messageId])).rows;
+}
 
 /** The customer messages a queued reply answers. */
 export function answeredMessageIds(metadata: Record<string, unknown>): string[] {
@@ -79,10 +84,13 @@ export function answeredMessageIds(metadata: Record<string, unknown>): string[] 
   return ids.filter((id): id is string => typeof id === "string");
 }
 
-export async function anyUnsent(db: Queryable, clientId: string, messageIds: string[]): Promise<boolean> {
-  return Boolean((await db.query(
-    "select 1 from messages where client_id = $1 and id::text = any($2::text[]) and metadata ? 'unsentAt' limit 1",
-    [clientId, messageIds])).rowCount);
+/** True when a message was unsent, or edited more often than when its answer was written (`edits`). */
+export async function turnChanged(db: Queryable, clientId: string, messageIds: string[], edits: number): Promise<boolean> {
+  const row = (await db.query<{ unsent: boolean; edits: number }>(
+    `select coalesce(bool_or(metadata ? 'unsentAt'), false) unsent, coalesce(sum((metadata->>'edits')::int), 0)::int edits
+     from messages where client_id = $1 and id::text = any($2::text[])`,
+    [clientId, messageIds])).rows[0];
+  return Boolean(row && (row.unsent || row.edits !== edits));
 }
 
 /** Deletes a reply that was never sent, and answers the messages the customer kept. */

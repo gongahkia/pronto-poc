@@ -41,6 +41,8 @@ const customerTasks: WorkerTask[] = [
   { name: "staff_notifications", run: () => flushStaffNotifications(batchLimit) },
 ];
 const periodicTasks: WorkerTask[] = [
+  // PRONTO_OUTAGE_RESUME_MINUTES; at most once a minute.
+  { name: "outage_recovery", run: async () => { await (await import("../src/lib/channels/outage-recovery")).resumeAfterOutage(); } },
   { name: "chope_availability", run: () => refreshDueChopeAvailability() },
   // PRONTO_RETENTION_DAYS; runs at most hourly; never throws.
   { name: "retention_sweep", run: async () => { await (await import("../src/lib/privacy-erase")).runRetentionSweep(); } },

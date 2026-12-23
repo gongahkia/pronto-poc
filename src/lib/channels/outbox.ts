@@ -1,5 +1,5 @@
 import { pilotSettings } from "@/lib/private-pilot";
-import { answeredMessageIds, anyUnsent, withdrawReply } from "@/lib/channels/inbound-unsend";
+import { answeredMessageIds, turnChanged, withdrawReply } from "@/lib/channels/inbound-unsend";
 import { privatePilotEnabled } from "@/lib/pilot-policy";
 import {selfServeUIEnabled} from '@/lib/self-serve/settings';
 import {getSettings} from '@/lib/self-serve/store';
@@ -271,10 +271,11 @@ async function deliverClaimedOutbound(outbound: OutboundMessage, options: Outbou
             [outbound.client_id,outbound.channel_id,outbound.external_thread_id,String(outbound.metadata.customerMessageId??''),ownerQuietResumeMinutes()]);
           if(superseded.rowCount) return suppress('A native owner reply superseded this customer turn', 'native_owner_reply');
         }
-        if (outbound.metadata.purpose === "agent_answer" && await anyUnsent(db, outbound.client_id, answeredMessageIds(outbound.metadata))) {
+        if (outbound.metadata.purpose === "agent_answer" && await turnChanged(db, outbound.client_id,
+            answeredMessageIds(outbound.metadata), Number(outbound.metadata.turnEdits ?? 0))) {
           await withdrawReply(db, outbound);
           outcomeRowWritten = true; finalState = "suppressed"; acceptanceState = "not_attempted";
-          logDeliveryDebug("delivery.suppressed", { reason: "message_unsent" });
+          logDeliveryDebug("delivery.suppressed", { reason: "message_unsent_or_edited" });
           return false;
         }
         const open = await db.query<{ id: string }>(

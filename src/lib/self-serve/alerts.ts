@@ -80,7 +80,7 @@ export function handoverAlertText(
       ? `Reminder: ${customer} on ${channelName} is still waiting for you${minutesWaiting ? ` (${minutesWaiting} minutes so far)` : ""}.`
       : `Pronto needs your help with ${customer} on ${channelName}.`,
     `Why: ${alertLine(handoverWhy(escalation.reason_code ?? null, escalation.reason_detail ?? null), 220)}`,
-    `Reply directly in the original ${escalation.channel_kind} conversation. Pronto stays paused in this conversation until you reply.`,
+    `Reply directly in the original ${escalation.channel_kind} conversation.${escalation.reason_code === "operational_failure" ? "" : " Pronto stays paused in this conversation until you reply."}`,
     ...(native ? [`Open ${escalation.channel_kind === "instagram" ? "Instagram" : escalation.channel_kind}: ${native}`] : []),
     `View in Pronto: ${appBaseUrl()}/client/conversations/${escalation.conversation_id}`,
     "",

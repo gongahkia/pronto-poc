@@ -1,3 +1,4 @@
+import { OUTAGE_CODES, outageResumeMinutes } from "./outage-recovery";
 import { pilotSettings } from "@/lib/private-pilot";
 import { processingFailure } from "@/lib/agent/processing-error";
 import { query, transaction, type Queryable } from "@/lib/db";
@@ -212,5 +213,7 @@ async function handOverDeadInboundJob(db: Queryable,
   if (simulator.rowCount) return;
   await openOperationalHandover(db, { clientId: job.client_id, conversationId: job.conversation_id,
     customerMessageId: job.message_id, reasonCode: OPERATIONAL_FAILURE_REASON,
-    reasonDetail: `Pronto stopped processing this message automatically (${failureCode}). Reply from your messaging app; an operator can retry it after the cause is fixed.` });
+    reasonDetail: `Pronto stopped processing this message automatically (${failureCode}). Reply from your messaging app; ${OUTAGE_CODES.includes(failureCode) && outageResumeMinutes()
+      ? "if the AI service recovers soon, Pronto may answer it unless you reply first."
+      : "an operator can retry it after the cause is fixed."}` });
 }

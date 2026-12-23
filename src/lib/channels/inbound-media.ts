@@ -209,11 +209,13 @@ export async function readInboundMedia(
     if (ready.length < row.images.length) notes.push("[The customer also sent a picture that could not be opened.]");
     // Private documents always go to a person. So does a picture we couldn't open, unless they also wrote something.
     const unsupported = isPrivate ? "private_document" : readings.length || caption ? null : row.unsupported ?? "image";
-    await query(
-      `update messages set body=$3,metadata=metadata||$4::jsonb where id=$1 and client_id=$2 and metadata->'imageReading' is null and not metadata ? 'unsentAt'`,
+    const saved = await query(
+      `update messages set body=$3,metadata=metadata||$4::jsonb where id=$1 and client_id=$2 and metadata->'imageReading' is null and not metadata ? 'unsentAt' and body=$5`,
       [row.id, job.client_id, [caption, ...notes].filter(Boolean).join("\n"),
         { unsupportedMediaType: unsupported, imageReading: { model: IMAGE_MODEL.model, read: readings.length,
-          sent: row.images.length, privateDocument: isPrivate } }]);
+          sent: row.images.length, privateDocument: isPrivate } }, row.body]);
+    // Unsent or edited meanwhile: the retry starts from what the message says now.
+    if (!saved.rowCount) throw new Error("The message changed while its picture was being read.");
     logInfo("inbox.images_read", { clientId: job.client_id, jobId: job.id, read: readings.length, sent: row.images.length, isPrivate });
   }
   return rows.length;
