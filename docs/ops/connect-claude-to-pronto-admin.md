@@ -44,8 +44,8 @@ Everything Claude changes is recorded under your name, like your own clicks.
 Two things stay with you because they need your authenticator code: erasing a
 customer's data and creating operator accounts.
 
-A key also can't add, invite or remove people, or create password reset links:
-a login made with a key would still work after you revoke the key. Do those
+A key also can't add, invite or remove people, change staff permissions, or
+create password reset links: access given with a key would outlast the key. Do those
 yourself, signed in as an operator. The one exception is setting up a new
 business, which returns the invitation link for its owner. Deleting a business is
 off limits to keys too, because it can't be undone.
