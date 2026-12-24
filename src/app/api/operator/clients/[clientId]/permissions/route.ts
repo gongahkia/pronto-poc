@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
+import { refuseAgentKey } from "@/lib/http/agent-key";
 import { assertSameOrigin } from "@/lib/http/csrf";
 import { isStaffCapability, setStaffCapability } from "@/lib/staff-permissions";
 
 export async function POST(request: Request, context: { params: Promise<{ clientId: string }> }) {
   const csrf = assertSameOrigin(request);
   if (csrf) return csrf;
+  const refused = refuseAgentKey(request, "change staff permissions");
+  if (refused) return refused;
   const actor = await requireUser("operator");
   const { clientId } = await context.params;
   const form = await request.formData();

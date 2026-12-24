@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ query: vi.fn(), createClient: vi.fn(async () => "c1"), invite: vi.fn(), revoke: vi.fn(async () => {}), link: vi.fn(), erase: vi.fn(async () => ({})), exportAll: vi.fn(async () => ({ client: { slug: "sample-bistro" }, exportedAt: "2026-12-23" })) }));
+const mocks = vi.hoisted(() => ({ query: vi.fn(), permit: vi.fn(async () => {}), createClient: vi.fn(async () => "c1"), invite: vi.fn(), revoke: vi.fn(async () => {}), link: vi.fn(), erase: vi.fn(async () => ({})), exportAll: vi.fn(async () => ({ client: { slug: "sample-bistro" }, exportedAt: "2026-12-23" })) }));
 vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ userId: "op", role: "operator", clientId: null })) }));
 vi.mock("@/lib/db", () => ({ query: mocks.query }));
 vi.mock("@/lib/audit", () => ({ recordAuditLog: vi.fn() }));
@@ -9,6 +9,8 @@ vi.mock("@/lib/create-client", () => ({ createClient: mocks.createClient, Client
 vi.mock("@/lib/workspace-invitations", () => ({ inviteWorkspaceOwner: mocks.invite, revokeWorkspaceInvitation: mocks.revoke }));
 vi.mock("@/lib/password-reset", () => ({ createPasswordResetLink: mocks.link }));
 vi.mock("@/lib/offboarding", () => ({ deleteClientForOffboarding: mocks.erase, buildClientOffboardingExport: mocks.exportAll }));
+vi.mock("@/lib/staff-permissions", () => ({ isStaffCapability: () => true, setStaffCapability: mocks.permit }));
+import { POST as setPermission } from "@/app/api/operator/clients/[clientId]/permissions/route";
 import { POST as offboard } from "@/app/api/operator/offboarding/route";
 import { POST as addUser } from "@/app/api/operator/clients/[clientId]/users/route";
 import { POST as removeUser } from "@/app/api/operator/clients/[clientId]/users/[userId]/delete/route";
@@ -57,4 +59,11 @@ it("never creates an operator from a business's user list, even in the browser",
   const response = await addUser(send(browser, { name: "New", email: "new@fixture.invalid", password: "fixture-password", role: "operator" }), params);
   expect(response.status).toBe(400); expect((await response.json()).error).toContain("authenticator code");
   expect(mocks.query.mock.calls.some(([sql]) => String(sql).includes("insert into users"))).toBe(false);
+});
+
+it("never lets an agent key change staff permissions, but a signed-in operator still can", async () => {
+  const change = { userId: "u1", capability: "fixture", action: "grant", evidence: "Owner asked" };
+  const refused = await setPermission(send(agent, change), params);
+  expect(refused.status).toBe(403); expect((await refused.json()).error).toContain("change staff permissions"); expect(mocks.permit).not.toHaveBeenCalled();
+  expect((await setPermission(send(browser, change), params)).status).toBe(200); expect(mocks.permit).toHaveBeenCalledTimes(1);
 });

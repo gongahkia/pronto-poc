@@ -202,7 +202,7 @@ export const adminTools: Record<string, AdminTool> = {
   },
   admin_api: {
     description:
-      "Call any admin API route as yourself, for things the other tools don't cover: e.g. POST /api/operator/errors/{id}/acknowledge, POST /api/operator/inbound-jobs/{id}/retry (form clientId), GET /api/operator/channel-health, /api/operator/private-pilot, /api/operator/staff-configuration, /api/operator/knowledge, /api/operator/agent-config, /api/operator/channels. Paths must start with /api/operator/ or /api/escalations. Send json for JSON routes or form for form routes. Actions that need an authenticator code (erasing customer data, creating operators) are refused. So are adding, inviting or removing people, password reset links and deleting a business: the operator does those in the admin.",
+      "Call any admin API route as yourself, for things the other tools don't cover: e.g. POST /api/operator/errors/{id}/acknowledge, POST /api/operator/inbound-jobs/{id}/retry (form clientId), GET /api/operator/channel-health, /api/operator/private-pilot, /api/operator/staff-configuration, /api/operator/knowledge, /api/operator/agent-config, /api/operator/channels. Paths must start with /api/operator/ or /api/escalations. Send json for JSON routes or form for form routes. Actions that need an authenticator code (erasing customer data, creating operators) are refused. So are adding, inviting or removing people, changing staff permissions, password reset links and deleting a business: the operator does those in the admin.",
     input: z.object({
       method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
       path: z.string().max(300),
