@@ -12,6 +12,8 @@ import { hasStaffCapability } from "@/lib/staff-permissions";
 import { selfServeUIEnabled } from "@/lib/self-serve/settings";
 import { notFound } from "next/navigation";
 import { SessionControls } from "@/components/auth/session-controls";
+import { ChatRetentionSetting } from "@/components/chat-retention-setting";
+import { getChatRetention } from "@/lib/chat-retention";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +45,8 @@ export default async function SettingsPage({
   const canManageInstagram = pilot &&
     await hasStaffCapability(user, user.clientId, "channel.activate") &&
     await hasStaffCapability(user, user.clientId, "knowledge.approve");
+  const retention = await hasStaffCapability(user, user.clientId, "escalation.policy.manage")
+    ? await getChatRetention(user.clientId) : null;
   const callsByPurpose = usage.breakdown;
   const totalCalls = callsByPurpose.reduce((sum, row) => sum + row.calls, 0);
   const n = (value: number) => value.toLocaleString("en-SG");
@@ -93,6 +97,7 @@ export default async function SettingsPage({
           fieldClassName="ss-field"
         />
       </section>
+      {retention && <ChatRetentionSetting initial={retention} />}
       <section className="ss-panel">
         <div className="ss-row ss-wrap">
           <h2>Workspace usage</h2>

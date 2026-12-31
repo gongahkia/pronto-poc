@@ -11,7 +11,7 @@ export const dynamic='force-dynamic';
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; next?: string; signedOut?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; signedOut?: string; reset?: string }>;
 }) {
   const params = await searchParams;
   const returnTo = safeReturnTo(params.next);
@@ -35,6 +35,11 @@ export default async function LoginPage({
         {params.signedOut === "all" ? (
           <p role="status" className="mb-4 rounded-md border border-line px-3 py-2 text-sm">
             You were signed out of all devices.
+          </p>
+        ) : null}
+        {params.reset === "done" && !params.error ? (
+          <p role="status" className="mb-4 rounded-md border border-line px-3 py-2 text-sm">
+            Password changed. Sign in with your new password.
           </p>
         ) : null}
         <form action="/api/auth/login" method="post" className="space-y-4">
@@ -65,6 +70,9 @@ export default async function LoginPage({
             Sign in
           </button>
         </form>
+        {privatePilotEnabled() && !returnTo?.startsWith("/admin") ? (
+          <p className="mt-4 text-sm text-muted">Forgot your password? Ask your Pronto contact for a reset link.</p>
+        ) : null}
       </section>
     </main>
   );

@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Sparkles, X, Send, LoaderCircle, Check, RotateCcw } from "lucide-react";
+import { Sparkles, X, Send, LoaderCircle, Check, RotateCcw, History, MessageCircle } from "lucide-react";
 import { useWorkspace } from "@/components/self-serve/workspace";
 import { ChatMarkdown } from "./chat-markdown";
+import { ChangeList } from "./change-list";
 
 type Proposal = { tool: string; args: Record<string, unknown>; summary: string };
 type Message = {
@@ -67,6 +68,7 @@ export function ProntoAiWidget() {
   const router = useRouter();
   const path = usePathname() ?? "";
   const [open, setOpen] = useState(false);
+  const [showChanges, setShowChanges] = useState(false);
   const [messages, setMessages] = useState<Message[]>([GREETING]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
@@ -88,7 +90,7 @@ export function ProntoAiWidget() {
       /* ignore */
     }
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
-  }, [messages, open]);
+  }, [messages, open, showChanges]);
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open]);
@@ -217,14 +219,23 @@ export function ProntoAiWidget() {
               <Sparkles size={16} />
             </span>
             <div>
-              <h2>Pronto AI</h2>
-              <p>Help with setting up and using Pronto</p>
+              <h2>{showChanges ? "Changes" : "Pronto AI"}</h2>
+              <p>{showChanges ? "Made by Pronto AI" : "Help with setting up and using Pronto"}</p>
             </div>
+            <button
+              className="pai-icon"
+              aria-label={showChanges ? "Back to chat" : "What Pronto AI changed"}
+              title={showChanges ? "Back to chat" : "Changes"}
+              onClick={() => setShowChanges(!showChanges)}
+            >
+              {showChanges ? <MessageCircle size={16} /> : <History size={16} />}
+            </button>
             <button
               className="pai-icon"
               aria-label="Start a new chat"
               title="New chat"
               onClick={() => {
+                setShowChanges(false);
                 setMessages([GREETING]);
                 setError("");
               }}
@@ -235,6 +246,7 @@ export function ProntoAiWidget() {
               <X size={18} />
             </button>
           </header>
+          {showChanges ? <ChangeList onUndone={async () => { await refresh().catch(() => undefined); router.refresh(); }} /> : <>
           <div className="pai-messages" ref={list} aria-live="polite">
             {messages.map((message, index) => (
               <div key={index} className={`pai-message pai-${message.role}`}>
@@ -321,6 +333,7 @@ export function ProntoAiWidget() {
               <Send size={16} />
             </button>
           </form>
+          </>}
         </section>
       )}
       <button

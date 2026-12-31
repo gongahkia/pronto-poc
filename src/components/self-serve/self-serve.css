@@ -252,6 +252,10 @@
 .selfserve .ss-secondary:hover:not(:disabled) {
   background: #f5f8ff;
 }
+.ss-inline-link {
+  color: var(--ss-blue);
+  font-weight: 600;
+}
 .ss-link,
 .ss-text-button {
   color: var(--ss-blue);
@@ -1912,6 +1916,56 @@
 }
 .pai-error {
   color: #b42318;
+}
+.pai-empty,
+.pai-notice {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ss-muted);
+}
+.pai-notice {
+  color: #146c43;
+}
+.pai-changes {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pai-changes li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--ss-border);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.pai-changes li:first-child {
+  padding-top: 0;
+}
+.pai-changes li:last-child {
+  border-bottom: 0;
+}
+.pai-changes p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pai-changes small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ss-muted);
+}
+.pai-undo {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ss-blue);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
 }
 .pai-spin {
   animation: pai-spin 1s linear infinite;
