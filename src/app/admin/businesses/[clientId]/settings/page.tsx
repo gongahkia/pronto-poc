@@ -5,6 +5,8 @@ import { requireConsoleOperator } from "@/lib/operator-console-auth";
 import { consoleBusiness } from "@/lib/operator-console";
 import { Panel, dateLabel } from "@/components/admin/primitives";
 import { ActionForm, Field } from "@/components/admin/action-form";
+import { ChatRetentionForm } from "@/components/admin/chat-retention-form";
+import { getChatRetention } from "@/lib/chat-retention";
 export default async function BusinessSettings({
   params,
 }: {
@@ -16,6 +18,7 @@ export default async function BusinessSettings({
   const data = await consoleBusiness(actor, clientId);
   if (!data) notFound();
   const { business, settings } = data;
+  const retention = await getChatRetention(clientId);
   return (
     <>
       <Link
@@ -126,6 +129,41 @@ export default async function BusinessSettings({
               )}
             </div>
           ))}
+        </Panel>
+        <Panel id="password-reset" title="Password reset">
+          {data.staff.length === 0 ? (
+            <p className="text-sm text-muted">No business accounts yet.</p>
+          ) : (
+            <>
+              <p className="text-sm text-muted">
+                Make sure who is asking first, then share the link privately. It
+                works once and expires after 24 hours. A new link cancels the old
+                one.
+              </p>
+              <ActionForm
+                endpoint="/api/operator/password-resets"
+                json
+                values={{ clientId }}
+                label="Create reset link"
+                linkName="reset link"
+                linkNote="Copy it now: it can’t be shown again, only replaced."
+              >
+                <label className="block text-sm">
+                  <span className="mb-1 block text-muted">Who needs it</span>
+                  <select name="email" required className="w-full min-w-0 rounded-lg border border-line bg-input px-3 py-2">
+                    {data.staff.map((user) => (
+                      <option key={user.id} value={user.email}>
+                        {user.name} · {user.email}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </ActionForm>
+            </>
+          )}
+        </Panel>
+        <Panel id="chat-retention" title="How long to keep chats">
+          <ChatRetentionForm clientId={clientId} initial={retention} />
         </Panel>
       </div>
       <Panel

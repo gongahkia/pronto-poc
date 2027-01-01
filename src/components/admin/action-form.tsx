@@ -12,6 +12,8 @@ export function ActionForm({
   confirmTone = "default",
   redirectCreated = false,
   disabled = false,
+  linkName = "invitation",
+  linkNote = "Private invitation. Share only with the named owner; expires in 48 hours.",
 }: {
   endpoint: string;
   values?: Record<string, string | number | boolean>;
@@ -22,6 +24,9 @@ export function ActionForm({
   confirmTone?: "default" | "danger";
   redirectCreated?: boolean;
   disabled?: boolean;
+  /** What a one-time link in the result is called, and the advice shown with it. */
+  linkName?: string;
+  linkNote?: string;
 }) {
   const router = useRouter();
   const [askConfirm, confirmDialog] = useConfirmDialog();
@@ -94,10 +99,7 @@ export function ActionForm({
       )}
       {invitation && (
         <div className="rounded-lg border border-warning bg-warning-bg p-3 text-sm">
-          <p>
-            Private invitation. Share only with the named owner; expires in 48
-            hours.
-          </p>
+          <p>{linkNote}</p>
           <a href={invitation} className="mt-2 block break-all text-accent">
             {invitation}
           </a>
@@ -107,13 +109,13 @@ export function ActionForm({
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(invitation);
-                setMessage("Invitation copied.");
+                setMessage(`${linkName[0].toUpperCase()}${linkName.slice(1)} copied.`);
               } catch {
-                setMessage("Select and copy the invitation link.");
+                setMessage(`Select and copy the ${linkName}.`);
               }
             }}
           >
-            Copy invitation
+            Copy {linkName}
           </button>
           <button
             type="button"
