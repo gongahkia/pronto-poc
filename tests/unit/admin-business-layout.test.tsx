@@ -1,5 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+vi.mock("next/navigation", () => ({ notFound: vi.fn(), useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/lib/chat-retention", () => ({
+  getChatRetention: async () => ({ active: true, days: 180, usesDefault: true, defaultDays: 180, minDays: 30, maxDays: 730, lockedByPronto: false }),
+}));
 vi.mock("@/lib/operator-console-auth", () => ({
   requireConsoleOperator: async () => ({ role: "operator" }),
 }));
@@ -78,6 +82,7 @@ describe("business overview and settings", () => {
       "Reply controls",
       "Owner invitations",
       "Staff permissions",
+      "How long to keep chats",
     ])
       expect(screen.getByText(text)).toBeTruthy();
   });
