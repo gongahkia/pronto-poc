@@ -5,6 +5,8 @@ import { requireConsoleOperator } from "@/lib/operator-console-auth";
 import { consoleBusiness } from "@/lib/operator-console";
 import { Panel, dateLabel } from "@/components/admin/primitives";
 import { ActionForm, Field } from "@/components/admin/action-form";
+import { ChatRetentionForm } from "@/components/admin/chat-retention-form";
+import { getChatRetention } from "@/lib/chat-retention";
 export default async function BusinessSettings({
   params,
 }: {
@@ -16,6 +18,7 @@ export default async function BusinessSettings({
   const data = await consoleBusiness(actor, clientId);
   if (!data) notFound();
   const { business, settings } = data;
+  const retention = await getChatRetention(clientId);
   return (
     <>
       <Link
@@ -158,6 +161,9 @@ export default async function BusinessSettings({
               </ActionForm>
             </>
           )}
+        </Panel>
+        <Panel id="chat-retention" title="How long to keep chats">
+          <ChatRetentionForm clientId={clientId} initial={retention} />
         </Panel>
       </div>
       <Panel

@@ -8,6 +8,7 @@ import { PasswordReset } from "@/components/password-reset";
 import { ChatRetentionSetting } from "@/components/chat-retention-setting";
 import { ChangeList } from "@/components/pronto-ai/change-list";
 import { ActionForm } from "@/components/admin/action-form";
+import { ChatRetentionForm } from "@/components/admin/chat-retention-form";
 import { INSTAGRAM_CONNECTION_MESSAGES } from "@/lib/channels/instagram-connection-result";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); window.history.replaceState(null, "", "/"); });
 const stubFetch = (...responses: Response[]) => {
@@ -105,6 +106,25 @@ describe("chat retention", () => {
     render(<ChatRetentionSetting initial={{ ...initial, active: false, defaultDays: null, days: null }} />);
     expect(screen.getByText(/chats aren’t being deleted/)).toBeTruthy();
     expect(screen.queryByText(/are deleted after/)).toBeNull();
+  });
+  it("lets an operator lock it without a deletion warning when the period stays the same", async () => {
+    const fetcher = stubFetch(Response.json({ ...initial, lockedByPronto: true }));
+    render(<ChatRetentionForm clientId="client-1" initial={initial} />);
+    expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByLabelText(/Lock it/)); fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved.");
+    expect(body(fetcher)).toEqual({ clientId: "client-1", days: null, locked: true });
+  });
+  it("warns an operator before changing the period", async () => {
+    const fetcher = stubFetch(Response.json({ ...initial, days: 60, usesDefault: false }));
+    render(<ChatRetentionForm clientId="client-1" initial={initial} />);
+    fireEvent.change(screen.getByLabelText(/Days to keep chats/), { target: { value: "60" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("alertdialog").hasAttribute("open")).toBe(true));
+    expect(fetcher).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("alertdialog").querySelectorAll("button")[1]);
+    await screen.findByText("Saved.");
+    expect(body(fetcher)).toEqual({ clientId: "client-1", days: 60, locked: false });
   });
 });
 
